@@ -2,6 +2,8 @@
 
 让 Cindy 里的 AI 像人一样处理 Word、Excel、PowerPoint 和 PDF：把页面渲染成图片看版面、在格式之间转换、重算公式、精确读取和修改文档，并在任务右侧栏里逐页给你预览。
 
+GitHub：[RuisongZhou/cindy-office](https://github.com/RuisongZhou/cindy-office)。遇到问题或有建议，欢迎[提 issue](https://github.com/RuisongZhou/cindy-office/issues)。
+
 ## 提供的能力
 
 | 工具 | 作用 |
@@ -26,9 +28,9 @@
   - 没有 Microsoft Office（以及 Windows、Linux 上）、处理 OpenDocument 和 CSV 文件，或 Office 应用没有响应时，改用 LibreOffice。macOS：`brew install --cask libreoffice` 或到 <https://www.libreoffice.org/download/> 下载；Windows：`winget install TheDocumentFoundation.LibreOffice`；Linux：用发行版的 `libreoffice` 软件包。
   - WPS Office 用不了：它在 macOS 上没有提供自动化接口。
 - **Poppler**（可选），PDF 页面渲染更快更清晰。没有时会改用 macOS QuickLook 或 LibreOffice。
-- **OfficeCLI**，用于读取、编辑、检查和填充文档。在本插件的设置里点「一键安装 OfficeCLI」：插件从 GitHub 下载 [OfficeCLI](https://github.com/iOfficeAI/OfficeCLI) 官方发布版（Apache-2.0，约 35 MB），失败时改用它的官方镜像，并核对 SHA-256（macOS 上还核对 AionUi Inc. 的开发者签名）。只装进插件自己的文件夹，不改 PATH、不往其它 AI 工具里装技能，也不开启它的自动更新。你自己装过的 OfficeCLI 也能直接用。
+- **OfficeCLI**（可选），用于读取、编辑、检查和填充文档。请自行安装：`brew install officecli`（macOS / Linux）、`scoop install officecli`（Windows）或 `npm install -g @officecli/officecli`，详见[安装说明](https://github.com/RuisongZhou/cindy-office/blob/main/docs/officecli-install.zh-CN.md)。不装的话，只有基于 OfficeCLI 的工具不可用。
 
-除非你在设置里点安装，插件不会下载任何东西。设置页和 `document_status` 都能看到检测结果。
+插件不会下载或安装任何东西。设置页和 `document_status` 都能看到检测结果。
 
 ## 文件与隐私
 

@@ -45,8 +45,6 @@ const METHODS = {
   'office/preview-page': ops.previewPage,
   'office/preview-check': ops.previewCheck,
   'office/preview-forget': ops.previewForget,
-  'office/officecli-state': officecli.state,
-  'office/officecli-start': officecli.start,
   'office/inspect': officecli.inspect,
   'office/edit': officecli.edit,
   'office/check': officecli.check,

@@ -34,7 +34,6 @@ const TEXT = {
       + 'Do not describe the pages from this result; use document_render if you need to see them.',
     unknownRequest: 'Unknown request.',
     requestFailed: 'The request failed.',
-    unknownAction: 'Unknown action.',
     unknownTool: (name) => `The Office plugin has no tool named ${name}.`,
   },
   zh: {
@@ -53,7 +52,6 @@ const TEXT = {
       + '不要根据这个结果描述页面内容；需要查看时用 document_render。',
     unknownRequest: '未知的请求。',
     requestFailed: '请求失败。',
-    unknownAction: '未知的操作。',
     unknownTool: (name) => `Office 插件没有名为 ${name} 的工具。`,
   },
 };
@@ -316,19 +314,10 @@ servePage(channel, {
   forget: (m) => worker('office/preview-forget', { sessionId: m.session, docId: m.docId }, m.reqId),
 }, true);
 
-// The settings page only chooses an action; the worker decides what to download and from where.
-// It asks for what is on this computer first and for the latest release (network) separately,
-// so the page is usable before GitHub answers.
+// The settings page only reads what is installed on this computer; nothing is downloaded.
 const settingsChannel = new BroadcastChannel('office-kit-settings');
 servePage(settingsChannel, {
-  officecli: (m) => worker('office/officecli-state', { refresh: m.refresh === true }, m.reqId),
-  latest: (m) => worker('office/officecli-state', { checkLatest: true, refresh: m.refresh === true }, m.reqId),
   engines: (m) => worker('office/status', { refresh: m.refresh === true }, m.reqId),
-  job: (m) => worker('office/officecli-state', {}, m.reqId),
-  start: (m) => {
-    if (!['install', 'update', 'remove'].includes(m.action)) throw new ToolError('INVALID_ARGS', t('unknownAction'));
-    return worker('office/officecli-start', { action: m.action }, m.reqId);
-  },
 }, false);
 
 cindy.onHostMessage(async (msg) => {

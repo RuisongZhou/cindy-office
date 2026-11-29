@@ -50,6 +50,8 @@
     font: 11px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text-secondary, #5c5c58); white-space: pre-wrap; overflow-wrap: anywhere; }
   .foot { margin: 12px 0 0; color: var(--text-tertiary, #8a8a86); font-size: 12px; }
   .foot a, .hint a { color: inherit; }
+  .cmds { margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--border-default, #e4e4e0); border-radius: 8px; overflow-x: auto;
+    font: 12px/1.7 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; user-select: all; }
   .hint { margin: 8px 0 0; color: var(--text-secondary, #5c5c58); font-size: 12px; overflow-wrap: anywhere; }
 </style>
 </head>
@@ -85,23 +87,12 @@
     <dl class="facts" id="oc-facts" hidden>
       <dt id="oc-label-version"></dt><dd id="oc-version"></dd>
       <dt id="oc-label-path"></dt><dd id="oc-path" class="mono"></dd>
-      <dt id="oc-label-source"></dt><dd id="oc-source"></dd>
     </dl>
-    <div class="actions">
-      <button type="button" class="primary" id="oc-main" disabled></button>
-      <button type="button" id="oc-check" disabled></button>
-      <button type="button" class="link" id="oc-remove" hidden></button>
-      <span class="status" id="oc-status" role="status" aria-live="polite"></span>
+    <div id="oc-howto" hidden>
+      <p class="hint" id="oc-howto-lead"></p>
+      <pre class="cmds" id="oc-cmds"></pre>
     </div>
-    <div class="progress" id="oc-progress" hidden>
-      <div class="row head-row"><span id="oc-step"></span><span class="num" id="oc-percent"></span></div>
-      <div class="bar" id="oc-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" hidden><div id="oc-fill"></div></div>
-      <div class="row foot-row"><span id="oc-detail"></span><span class="num" id="oc-rate"></span></div>
-    </div>
-    <details class="log" id="oc-log" hidden>
-      <summary id="oc-log-title"></summary>
-      <pre id="oc-log-lines"></pre>
-    </details>
+    <p class="status" id="oc-status" role="status" aria-live="polite"></p>
     <p class="foot" id="oc-foot"></p>
   </section>
 

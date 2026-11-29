@@ -2,6 +2,8 @@
 
 Lets the AI in Cindy see and work on Word, Excel, PowerPoint and PDF files the way a person would: render pages to images, convert between formats, recalculate formulas, read and edit documents precisely, and show you the document page by page in the task's right sidebar.
 
+GitHub: [RuisongZhou/cindy-office](https://github.com/RuisongZhou/cindy-office). Found a problem or have a suggestion? [Open an issue](https://github.com/RuisongZhou/cindy-office/issues).
+
 ## What it adds
 
 | Tool | What it does |
@@ -26,9 +28,9 @@ It also installs an **office** skill that tells the AI how to edit Office files 
   - LibreOffice is used without Microsoft Office (and on Windows and Linux), for OpenDocument and CSV files, and whenever an Office app does not respond. macOS: `brew install --cask libreoffice` or <https://www.libreoffice.org/download/>. Windows: `winget install TheDocumentFoundation.LibreOffice`. Linux: your distribution's `libreoffice` packages.
   - WPS Office cannot be used: on macOS it offers no automation interface.
 - **Poppler** (optional) for faster, sharper PDF pages. Without it the plugin uses macOS QuickLook or LibreOffice.
-- **OfficeCLI** for reading, editing, checking and filling documents. Click **Install OfficeCLI** in this plugin's settings. The plugin downloads the official release of [OfficeCLI](https://github.com/iOfficeAI/OfficeCLI) (Apache-2.0, about 35 MB) from GitHub, falling back to OfficeCLI's own mirror, and checks its SHA-256 (on macOS also the developer signature of AionUi Inc.). It goes into the plugin's own folder: your PATH, other AI tools and OfficeCLI's self-update stay untouched. An OfficeCLI you installed yourself is used too.
+- **OfficeCLI** (optional) for reading, editing, checking and filling documents. Install it yourself: `brew install officecli` (macOS / Linux), `scoop install officecli` (Windows) or `npm install -g @officecli/officecli`. See the [install guide](https://github.com/RuisongZhou/cindy-office/blob/main/docs/officecli-install.md). Without it, only the OfficeCLI-based tools are unavailable.
 
-The plugin downloads nothing unless you click Install in its settings. The settings page and `document_status` show what was found.
+The plugin does not download or install anything. The settings page and `document_status` show what was found.
 
 ## Files and privacy
 

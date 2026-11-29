@@ -25,7 +25,7 @@ Read and edit `.docx/.xlsx/.pptx` (OfficeCLI):
 - `document_reference` — exact element and property names; look them up instead of guessing.
 
 `document_status` shows which engines are installed. When a tool reports Office, LibreOffice or OfficeCLI missing or not responding, pass its hint on
-to the user (OfficeCLI is a one-click install in the plugin's settings) instead of working around it.
+to the user (the plugin does not install OfficeCLI; the user installs it themselves, e.g. `brew install officecli`, guide: https://github.com/RuisongZhou/cindy-office/blob/main/docs/officecli-install.md) instead of working around it.
 
 ## Choosing how to work
 

@@ -1,61 +1,37 @@
 'use strict';
 // OfficeCLI (https://github.com/iOfficeAI/OfficeCLI, Apache-2.0) integration:
-// - finds an OfficeCLI the plugin installed, or one the user installed (Homebrew, Scoop, npm…);
-// - installs / updates / removes the plugin's own copy when the user clicks in the settings page:
-//   official GitHub release (mirror d.officecli.ai as fallback), SHA-256 and size checked,
-//   Developer ID team checked on macOS, version probed before it is activated;
+// - finds an OfficeCLI the user installed themselves (Homebrew, Scoop, npm, the official script…);
+//   the plugin never downloads, installs or updates it;
 // - runs it without side effects: no self-update, no skill installs into other agents,
 //   no background "resident" processes, and its HOME redirected into the plugin's folder.
 
 const fs = require('node:fs');
-const fsp = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
-const crypto = require('node:crypto');
 const util = require('./util.cjs');
 const { OfficeError } = util;
 const paths = require('./paths.cjs');
 const { rememberedVersion } = require('./engines.cjs');
 const { t } = require('./i18n.cjs');
 
-const REPO = 'https://github.com/iOfficeAI/OfficeCLI';
-const API_LATEST = 'https://api.github.com/repos/iOfficeAI/OfficeCLI/releases/latest';
-const MIRROR = 'https://d.officecli.ai';
-const ORIGINS = ['https://api.github.com', 'https://github.com', 'https://release-assets.githubusercontent.com',
-  'https://objects.githubusercontent.com', MIRROR];
-const MAC_TEAM_ID = '52JQX2HUSC'; // Developer ID Application: AionUi Inc.
-const MAX_BINARY_BYTES = 160 * 1024 * 1024;
-const VERSION_RE = /^\d+\.\d+\.\d+$/;
 const OFFICE_EXTS = ['.docx', '.xlsx', '.pptx'];
 const MAX_OUTPUT_CHARS = 80000;
 const win = process.platform === 'win32';
 
 // ----------------------------------------------------------------------------- places
 
-function managedDir() {
+/** The plugin's own folder: only holds the HOME OfficeCLI runs with, never a program. */
+function dataDir() {
   if (process.env.OFFICE_KIT_TEST_ROOT) return path.join(process.env.OFFICE_KIT_TEST_ROOT, 'officecli');
   const home = os.homedir();
   if (process.platform === 'darwin') return path.join(home, 'Library', 'Application Support', 'cindy-office-kit', 'officecli');
   if (win) return path.join(process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local'), 'cindy-office-kit', 'officecli');
   return path.join(home, '.local', 'share', 'cindy-office-kit', 'officecli');
 }
-const managedBinary = () => path.join(managedDir(), win ? 'officecli.exe' : 'officecli');
-
-function assetName() {
-  const arch = { x64: 'x64', arm64: 'arm64' }[process.arch];
-  if (!arch) return null;
-  if (process.platform === 'darwin') return `officecli-mac-${arch}`;
-  if (win) return `officecli-win-${arch}.exe`;
-  if (process.platform === 'linux') {
-    const glibc = process.report && process.report.getReport().header.glibcVersionRuntime;
-    return glibc ? `officecli-linux-${arch}` : `officecli-linux-alpine-${arch}`;
-  }
-  return null;
-}
 
 /** Environment for every OfficeCLI run: nothing outside the plugin's folder changes. */
 function runEnv() {
-  const home = path.join(managedDir(), 'home');
+  const home = path.join(dataDir(), 'home');
   fs.mkdirSync(home, { recursive: true });
   return {
     ...process.env,
@@ -92,11 +68,11 @@ function probeVersion(file) {
 
 let detected = null;
 let detectedAt = 0;
-/** The OfficeCLI to use: the plugin's own copy first, then one already installed by the user. */
+/** The OfficeCLI the user installed. */
 async function detect(force) {
   if (!force && detected !== null && Date.now() - detectedAt < 30000) return detected;
   let found = false;
-  const candidates = [{ file: managedBinary(), source: 'plugin' }, ...pathCandidates().map((file) => ({ file, source: 'system' }))];
+  const candidates = pathCandidates().map((file) => ({ file, source: 'system' }));
   for (const c of candidates) {
     if (!util.isExecutable(c.file)) continue;
     const version = await probeVersion(c.file);
@@ -114,217 +90,9 @@ function requireOfficeCli(found) {
   return found;
 }
 
-// ------------------------------------------------------------------------- downloading
-
-function failInstall(code, message) {
-  throw Object.assign(new Error(message || code), { installCode: code });
-}
-
-async function fetchAllowed(url, { timeoutMs = 20000, headers } = {}) {
-  const signal = AbortSignal.timeout(timeoutMs);
-  for (let hop = 0; hop < 5; hop++) {
-    const target = new URL(url);
-    if (!ORIGINS.includes(target.origin) || target.username || target.password) failInstall('source', t('instRefused', target.origin));
-    const response = await fetch(target, { redirect: 'manual', signal, headers: { 'User-Agent': 'cindy-office-kit', ...(headers || {}) } })
-      .catch((e) => failInstall('network', t('instUnreachable', target.host, e && e.message)));
-    if (response.ok && response.body) return response;
-    const location = response.headers.get('location');
-    if (response.body) await response.body.cancel().catch(() => {});
-    if (![301, 302, 303, 307, 308].includes(response.status) || !location) failInstall('network', t('instHttp', target.host, response.status));
-    url = new URL(location, target).href;
-  }
-  return failInstall('network', t('instRedirects'));
-}
-
-async function fetchText(url, limit, opts) {
-  const response = await fetchAllowed(url, opts);
-  const chunks = [];
-  let size = 0;
-  for await (const chunk of response.body) {
-    size += chunk.byteLength;
-    if (size > limit) failInstall('source', t('instSize'));
-    chunks.push(chunk);
-  }
-  return Buffer.concat(chunks).toString('utf8');
-}
-
-/** Latest release: version, expected SHA-256 and size of this platform's binary, download URLs. */
-async function latestRelease() {
-  const asset = assetName();
-  if (!asset) failInstall('unsupported', t('instUnsupported', `${process.platform}/${process.arch}`));
-  try {
-    const release = JSON.parse(await fetchText(API_LATEST, 512 * 1024, { headers: { Accept: 'application/vnd.github+json' } }));
-    const version = String(release.tag_name || '').replace(/^v/, '');
-    const item = (release.assets || []).find((a) => a.name === asset);
-    const digest = item && /^sha256:([a-f0-9]{64})$/.exec(String(item.digest || ''));
-    if (VERSION_RE.test(version) && item && digest && Number.isSafeInteger(item.size)) {
-      return { version, asset, sha256: digest[1], size: item.size, checksumSource: 'checksumApi',
-        urls: [`${REPO}/releases/download/v${version}/${asset}`, `${MIRROR}/releases/download/v${version}/${asset}`] };
-    }
-  } catch { /* fall back to redirects + SHA256SUMS (API rate limit or blocked) */ }
-  let version = null;
-  for (const base of [REPO, MIRROR]) {
-    try {
-      const response = await fetch(`${base}/releases/latest`, { redirect: 'manual', signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'cindy-office-kit' } });
-      const m = /\/releases\/tag\/v(\d+\.\d+\.\d+)$/.exec(response.headers.get('location') || '');
-      if (m) { version = m[1]; break; }
-    } catch { /* try the next */ }
-  }
-  if (!version) failInstall('network', t('instNoRelease'));
-  for (const base of [REPO, MIRROR]) {
-    try {
-      const sums = await fetchText(`${base}/releases/download/v${version}/SHA256SUMS`, 64 * 1024);
-      const line = sums.split(/\r?\n/).map((l) => l.trim().split(/\s+/)).find((parts) => parts[1] === asset || parts[1] === `*${asset}`);
-      if (line && /^[a-f0-9]{64}$/.test(line[0])) {
-        return { version, asset, sha256: line[0], size: null, checksumSource: base === REPO ? 'checksumGithubSums' : 'checksumMirrorSums',
-          urls: [`${REPO}/releases/download/v${version}/${asset}`, `${MIRROR}/releases/download/v${version}/${asset}`] };
-      }
-    } catch { /* try the next */ }
-  }
-  return failInstall('source', t('instNoChecksum'));
-}
-
-async function downloadTo(release, file, onBytes) {
-  let lastError;
-  for (const url of release.urls) {
-    try {
-      await fsp.rm(file, { force: true });
-      const response = await fetchAllowed(url, { timeoutMs: 15 * 60 * 1000 });
-      const declared = Number(response.headers.get('content-length'));
-      const total = release.size || (Number.isSafeInteger(declared) && declared > 0 ? declared : undefined);
-      const hash = crypto.createHash('sha256');
-      const out = fs.createWriteStream(file, { flags: 'wx', mode: 0o600 });
-      let received = 0;
-      let stalled;
-      const reader = response.body.getReader();
-      try {
-        for (;;) {
-          const read = await Promise.race([reader.read(), new Promise((_, reject) => { stalled = setTimeout(() => reject(new Error(t('instStalled'))), 60000); })]);
-          clearTimeout(stalled);
-          if (read.done) break;
-          received += read.value.byteLength;
-          if (received > MAX_BINARY_BYTES || (release.size && received > release.size)) failInstall('integrity', t('instTooLarge'));
-          hash.update(read.value);
-          if (!out.write(read.value)) await new Promise((r) => out.once('drain', r));
-          onBytes(received, total);
-        }
-      } finally {
-        clearTimeout(stalled);
-        await new Promise((r) => out.end(r));
-      }
-      if (release.size && received !== release.size) failInstall('integrity', t('instIncomplete'));
-      if (hash.digest('hex') !== release.sha256) failInstall('integrity', t('instShaMismatch'));
-      return { url, bytes: received };
-    } catch (error) {
-      lastError = error;
-      if (error && error.installCode === 'integrity') throw error;
-    }
-  }
-  throw lastError || failInstall('network', t('instFailed'));
-}
-
-async function verifyMacSignature(file) {
-  if (process.platform !== 'darwin') return null;
-  const check = await util.run('/usr/bin/codesign', ['--verify', '--strict', file], { timeoutMs: 60000 });
-  if (check.code !== 0) failInstall('signature', t('instBadSignature'));
-  const info = await util.run('/usr/bin/codesign', ['-dv', '--verbose=2', file], { timeoutMs: 60000 });
-  const team = /TeamIdentifier=(\S+)/.exec(info.stderr || '');
-  if (!team || team[1] !== MAC_TEAM_ID) failInstall('signature', t('instWrongTeam'));
-  return MAC_TEAM_ID;
-}
-
-// --------------------------------------------------------------- install state machine
-
-const STEPS = { install: ['resolve', 'download', 'verify', 'probe', 'activate'], update: ['resolve', 'download', 'verify', 'probe', 'activate'], remove: ['remove'] };
-let job = null;        // the current or last install / update / remove
-let latestCache = null;
-
-function snapshot() {
-  if (!job) return null;
-  const { action, step, steps, loaded, total, startedAt, endedAt, log, result, error, version } = job;
-  return { action, step, index: steps.indexOf(step) + 1, count: steps.length, loaded, total, startedAt, endedAt, log: log.slice(-60), result, error, version, active: !endedAt };
-}
-
 function cleanLog(text) {
   const home = os.homedir();
   return String(text).replace(new RegExp(home.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), '~').slice(0, 240);
-}
-
-async function state(params) {
-  const found = await detect(Boolean(params && params.refresh));
-  let latest = null;
-  if (params && params.checkLatest) {
-    if (!latestCache || Date.now() - latestCache.at > 10 * 60 * 1000 || params.refresh) {
-      try { latestCache = { at: Date.now(), value: await latestRelease() }; } catch (e) { latestCache = { at: Date.now(), error: e.message }; }
-    }
-    latest = latestCache.value ? { version: latestCache.value.version } : { error: latestCache.error };
-  }
-  return {
-    result: {
-      installed: found ? { version: found.version, path: cleanLog(found.path), source: found.source } : null,
-      managedPath: cleanLog(managedBinary()),
-      latest,
-      job: snapshot(),
-      platformSupported: Boolean(assetName()),
-    },
-  };
-}
-
-function start(params) {
-  const action = params && params.action;
-  if (!STEPS[action]) throw new OfficeError('INVALID_ARGS', t('unknownAction'));
-  if (job && !job.endedAt) return { result: { job: snapshot(), busy: true } };
-  job = { action, steps: STEPS[action], step: STEPS[action][0], loaded: 0, total: 0, startedAt: Date.now(), endedAt: 0, log: [], result: null, error: null, version: null };
-  const note = (text) => { job.log.push({ at: Date.now() - job.startedAt, text: cleanLog(text) }); };
-  const step = (id) => { job.step = id; job.loaded = 0; job.total = 0; };
-  (async () => {
-    if (action === 'remove') {
-      await fsp.rm(managedDir(), { recursive: true, force: true });
-      note(t('logRemoved'));
-      job.result = 'removed';
-      return;
-    }
-    step('resolve');
-    const release = await latestRelease();
-    job.version = release.version;
-    note(t('logLatest', release.version, release.asset, t(release.checksumSource)));
-    const current = await probeVersion(managedBinary());
-    if (current === release.version) { note(t('logAlreadyInstalled')); job.result = 'current'; return; }
-    await fsp.mkdir(managedDir(), { recursive: true });
-    const stage = await fsp.mkdtemp(path.join(managedDir(), '.stage-'));
-    try {
-      const file = path.join(stage, win ? 'officecli.exe' : 'officecli');
-      step('download');
-      const got = await downloadTo(release, file, (loaded, total) => { job.loaded = loaded; job.total = total || 0; });
-      note(t('logDownloaded', (got.bytes / 1048576).toFixed(1), new URL(got.url).host));
-      step('verify');
-      note(t('logShaOk'));
-      if (!win) await fsp.chmod(file, 0o755);
-      const team = await verifyMacSignature(file);
-      if (team) note(t('logSigned', team));
-      step('probe');
-      const probed = await util.run(file, ['--version'], { env: runEnv(), timeoutMs: 30000 });
-      const version = (`${probed.stdout}\n${probed.stderr}`.match(/(\d+\.\d+\.\d+)/) || [])[1];
-      if (probed.code !== 0 || version !== release.version) failInstall('verify', t('instBadVersion', version, release.version));
-      note(`officecli --version → ${version}`);
-      step('activate');
-      await fsp.rename(file, managedBinary()).catch((error) => {
-        if (['EBUSY', 'EPERM', 'EACCES'].includes(error.code)) failInstall('busy', t('instBusy'));
-        throw error;
-      });
-      job.result = action === 'update' ? 'updated' : 'installed';
-      note(t('logInstalledTo', managedBinary()));
-    } finally {
-      await fsp.rm(stage, { recursive: true, force: true }).catch(() => {});
-    }
-  })().catch((error) => {
-    job.error = { code: error.installCode || 'failed', message: cleanLog(error.message || t('instGenericFailure')) };
-    note(job.error.message);
-  }).finally(() => {
-    job.endedAt = Date.now();
-    detected = null;
-  });
-  return { result: { job: snapshot() } };
 }
 
 // ----------------------------------------------------------------------------- running
@@ -614,4 +382,4 @@ async function status() {
     : { available: false, install: t('ocInstallHint') };
 }
 
-module.exports = { state, start, inspect, edit, check, fill, reference, status };
+module.exports = { inspect, edit, check, fill, reference, status };

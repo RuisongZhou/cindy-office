@@ -3,7 +3,8 @@
   "minCindyVersion": "0.1.148",
   "id": "office-kit",
   "name": "Office",
-  "description": "Render, convert, recalculate, inspect and edit Word, Excel, PowerPoint and PDF files on this computer with Microsoft Office (LibreOffice when Office is not installed) and OfficeCLI, and preview them in the task's sidebar.",
+  "icon": "assets/icon.png",
+  "description": "Read, edit, convert and preview Word, Excel, PowerPoint and PDF files.",
   "whenToUse": "Checking how a Word, Excel, PowerPoint or PDF file looks, reading its structure, editing an existing docx/xlsx/pptx precisely, converting formats or legacy doc/xls/ppt, recalculating Excel formulas, finding document problems, filling templates, or previewing a document for the user.",
   "readme": {
     "en": "README.md",
@@ -13,7 +14,7 @@
     "en": "locales/en.json",
     "zh-CN": "locales/zh-CN.json"
   },
-  "version": "1.1.0",
+  "version": "0.11.2",
   "entry": "main.js",
   "launch": "on-demand",
   "command": "office",
@@ -178,7 +179,7 @@
     },
     {
       "name": "document_inspect",
-      "description": "Read the structure and content of a .docx, .xlsx or .pptx in the task's working folder with OfficeCLI, as JSON with stable element paths (e.g. /body/p[3], /Sheet1/B2, /slide[2]/shape[1]) to use in document_edit. Give one of: view (overview), path (one element and its children), or selector (CSS-like search). Formula cells report both the saved and the recomputed value. Read-only; needs OfficeCLI (one-click install in the plugin's settings).",
+      "description": "Read the structure and content of a .docx, .xlsx or .pptx in the task's working folder with OfficeCLI, as JSON with stable element paths (e.g. /body/p[3], /Sheet1/B2, /slide[2]/shape[1]) to use in document_edit. Give one of: view (overview), path (one element and its children), or selector (CSS-like search). Formula cells report both the saved and the recomputed value. Read-only; needs OfficeCLI installed by the user.",
       "approval": "auto",
       "parameters": {
         "type": "object",
