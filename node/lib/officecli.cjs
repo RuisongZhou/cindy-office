@@ -15,6 +15,8 @@ const crypto = require('node:crypto');
 const util = require('./util.cjs');
 const { OfficeError } = util;
 const paths = require('./paths.cjs');
+const { rememberedVersion } = require('./engines.cjs');
+const { t } = require('./i18n.cjs');
 
 const REPO = 'https://github.com/iOfficeAI/OfficeCLI';
 const API_LATEST = 'https://api.github.com/repos/iOfficeAI/OfficeCLI/releases/latest';
@@ -77,20 +79,15 @@ function pathCandidates() {
   return out;
 }
 
-const versionCache = new Map();
-async function probeVersion(file) {
-  let stat;
-  try { stat = fs.statSync(file); } catch { return null; }
-  const key = `${file}:${stat.mtimeMs}:${stat.size}`;
-  if (versionCache.has(key)) return versionCache.get(key);
-  let version = null;
-  try {
-    const r = await util.run(file, ['--version'], { env: runEnv(), timeoutMs: 20000 });
-    const m = `${r.stdout}\n${r.stderr}`.match(/(\d+\.\d+\.\d+)/);
-    if (r.code === 0 && m) version = m[1];
-  } catch { /* not runnable */ }
-  versionCache.set(key, version);
-  return version;
+/** `officecli --version`, run once per binary and remembered across worker restarts. */
+function probeVersion(file) {
+  return rememberedVersion(file, async () => {
+    try {
+      const r = await util.run(file, ['--version'], { env: runEnv(), timeoutMs: 20000 });
+      const m = `${r.stdout}\n${r.stderr}`.match(/(\d+\.\d+\.\d+)/);
+      return r.code === 0 && m ? m[1] : null;
+    } catch { return null; }
+  });
 }
 
 let detected = null;
@@ -112,8 +109,7 @@ async function detect(force) {
 
 function requireOfficeCli(found) {
   if (!found) {
-    throw new OfficeError('OFFICECLI_UNAVAILABLE', 'OfficeCLI is not installed, so this tool cannot run.',
-      'Ask the user to open Cindy → Plugins → Office and click "Install OfficeCLI" (one click, about 35 MB). Meanwhile python-docx / openpyxl / python-pptx can do simpler edits.');
+    throw new OfficeError('OFFICECLI_UNAVAILABLE', t('ocMissing'), t('ocMissingHint'));
   }
   return found;
 }
@@ -128,16 +124,16 @@ async function fetchAllowed(url, { timeoutMs = 20000, headers } = {}) {
   const signal = AbortSignal.timeout(timeoutMs);
   for (let hop = 0; hop < 5; hop++) {
     const target = new URL(url);
-    if (!ORIGINS.includes(target.origin) || target.username || target.password) failInstall('source', `Refused to download from ${target.origin}.`);
+    if (!ORIGINS.includes(target.origin) || target.username || target.password) failInstall('source', t('instRefused', target.origin));
     const response = await fetch(target, { redirect: 'manual', signal, headers: { 'User-Agent': 'cindy-office-kit', ...(headers || {}) } })
-      .catch((e) => failInstall('network', `Could not reach ${target.host}: ${e && e.message}`));
+      .catch((e) => failInstall('network', t('instUnreachable', target.host, e && e.message)));
     if (response.ok && response.body) return response;
     const location = response.headers.get('location');
     if (response.body) await response.body.cancel().catch(() => {});
-    if (![301, 302, 303, 307, 308].includes(response.status) || !location) failInstall('network', `${target.host} answered HTTP ${response.status}.`);
+    if (![301, 302, 303, 307, 308].includes(response.status) || !location) failInstall('network', t('instHttp', target.host, response.status));
     url = new URL(location, target).href;
   }
-  return failInstall('network', 'Too many redirects.');
+  return failInstall('network', t('instRedirects'));
 }
 
 async function fetchText(url, limit, opts) {
@@ -146,7 +142,7 @@ async function fetchText(url, limit, opts) {
   let size = 0;
   for await (const chunk of response.body) {
     size += chunk.byteLength;
-    if (size > limit) failInstall('source', 'Unexpected response size.');
+    if (size > limit) failInstall('source', t('instSize'));
     chunks.push(chunk);
   }
   return Buffer.concat(chunks).toString('utf8');
@@ -155,14 +151,14 @@ async function fetchText(url, limit, opts) {
 /** Latest release: version, expected SHA-256 and size of this platform's binary, download URLs. */
 async function latestRelease() {
   const asset = assetName();
-  if (!asset) failInstall('unsupported', `OfficeCLI has no build for ${process.platform}/${process.arch}.`);
+  if (!asset) failInstall('unsupported', t('instUnsupported', `${process.platform}/${process.arch}`));
   try {
     const release = JSON.parse(await fetchText(API_LATEST, 512 * 1024, { headers: { Accept: 'application/vnd.github+json' } }));
     const version = String(release.tag_name || '').replace(/^v/, '');
     const item = (release.assets || []).find((a) => a.name === asset);
     const digest = item && /^sha256:([a-f0-9]{64})$/.exec(String(item.digest || ''));
     if (VERSION_RE.test(version) && item && digest && Number.isSafeInteger(item.size)) {
-      return { version, asset, sha256: digest[1], size: item.size, checksumSource: 'GitHub release',
+      return { version, asset, sha256: digest[1], size: item.size, checksumSource: 'checksumApi',
         urls: [`${REPO}/releases/download/v${version}/${asset}`, `${MIRROR}/releases/download/v${version}/${asset}`] };
     }
   } catch { /* fall back to redirects + SHA256SUMS (API rate limit or blocked) */ }
@@ -174,18 +170,18 @@ async function latestRelease() {
       if (m) { version = m[1]; break; }
     } catch { /* try the next */ }
   }
-  if (!version) failInstall('network', 'Could not find the latest OfficeCLI release on GitHub or its mirror.');
+  if (!version) failInstall('network', t('instNoRelease'));
   for (const base of [REPO, MIRROR]) {
     try {
       const sums = await fetchText(`${base}/releases/download/v${version}/SHA256SUMS`, 64 * 1024);
       const line = sums.split(/\r?\n/).map((l) => l.trim().split(/\s+/)).find((parts) => parts[1] === asset || parts[1] === `*${asset}`);
       if (line && /^[a-f0-9]{64}$/.test(line[0])) {
-        return { version, asset, sha256: line[0], size: null, checksumSource: base === REPO ? 'GitHub SHA256SUMS' : 'mirror SHA256SUMS',
+        return { version, asset, sha256: line[0], size: null, checksumSource: base === REPO ? 'checksumGithubSums' : 'checksumMirrorSums',
           urls: [`${REPO}/releases/download/v${version}/${asset}`, `${MIRROR}/releases/download/v${version}/${asset}`] };
       }
     } catch { /* try the next */ }
   }
-  return failInstall('source', 'The release has no checksum for this platform.');
+  return failInstall('source', t('instNoChecksum'));
 }
 
 async function downloadTo(release, file, onBytes) {
@@ -203,11 +199,11 @@ async function downloadTo(release, file, onBytes) {
       const reader = response.body.getReader();
       try {
         for (;;) {
-          const read = await Promise.race([reader.read(), new Promise((_, reject) => { stalled = setTimeout(() => reject(new Error('stalled')), 60000); })]);
+          const read = await Promise.race([reader.read(), new Promise((_, reject) => { stalled = setTimeout(() => reject(new Error(t('instStalled'))), 60000); })]);
           clearTimeout(stalled);
           if (read.done) break;
           received += read.value.byteLength;
-          if (received > MAX_BINARY_BYTES || (release.size && received > release.size)) failInstall('integrity', 'The download is larger than expected.');
+          if (received > MAX_BINARY_BYTES || (release.size && received > release.size)) failInstall('integrity', t('instTooLarge'));
           hash.update(read.value);
           if (!out.write(read.value)) await new Promise((r) => out.once('drain', r));
           onBytes(received, total);
@@ -216,24 +212,24 @@ async function downloadTo(release, file, onBytes) {
         clearTimeout(stalled);
         await new Promise((r) => out.end(r));
       }
-      if (release.size && received !== release.size) failInstall('integrity', 'The download is incomplete.');
-      if (hash.digest('hex') !== release.sha256) failInstall('integrity', 'The download does not match the published SHA-256.');
+      if (release.size && received !== release.size) failInstall('integrity', t('instIncomplete'));
+      if (hash.digest('hex') !== release.sha256) failInstall('integrity', t('instShaMismatch'));
       return { url, bytes: received };
     } catch (error) {
       lastError = error;
       if (error && error.installCode === 'integrity') throw error;
     }
   }
-  throw lastError || failInstall('network', 'Download failed.');
+  throw lastError || failInstall('network', t('instFailed'));
 }
 
 async function verifyMacSignature(file) {
   if (process.platform !== 'darwin') return null;
   const check = await util.run('/usr/bin/codesign', ['--verify', '--strict', file], { timeoutMs: 60000 });
-  if (check.code !== 0) failInstall('signature', 'The binary\'s code signature is not valid.');
+  if (check.code !== 0) failInstall('signature', t('instBadSignature'));
   const info = await util.run('/usr/bin/codesign', ['-dv', '--verbose=2', file], { timeoutMs: 60000 });
   const team = /TeamIdentifier=(\S+)/.exec(info.stderr || '');
-  if (!team || team[1] !== MAC_TEAM_ID) failInstall('signature', 'The binary is not signed by OfficeCLI\'s developer (AionUi Inc.).');
+  if (!team || team[1] !== MAC_TEAM_ID) failInstall('signature', t('instWrongTeam'));
   return MAC_TEAM_ID;
 }
 
@@ -276,7 +272,7 @@ async function state(params) {
 
 function start(params) {
   const action = params && params.action;
-  if (!STEPS[action]) throw new OfficeError('INVALID_ARGS', 'Unknown action.');
+  if (!STEPS[action]) throw new OfficeError('INVALID_ARGS', t('unknownAction'));
   if (job && !job.endedAt) return { result: { job: snapshot(), busy: true } };
   job = { action, steps: STEPS[action], step: STEPS[action][0], loaded: 0, total: 0, startedAt: Date.now(), endedAt: 0, log: [], result: null, error: null, version: null };
   const note = (text) => { job.log.push({ at: Date.now() - job.startedAt, text: cleanLog(text) }); };
@@ -284,46 +280,45 @@ function start(params) {
   (async () => {
     if (action === 'remove') {
       await fsp.rm(managedDir(), { recursive: true, force: true });
-      note('Removed the plugin\'s copy of OfficeCLI.');
+      note(t('logRemoved'));
       job.result = 'removed';
       return;
     }
     step('resolve');
     const release = await latestRelease();
     job.version = release.version;
-    note(`Latest OfficeCLI ${release.version} (${release.asset}); checksum from ${release.checksumSource}.`);
+    note(t('logLatest', release.version, release.asset, t(release.checksumSource)));
     const current = await probeVersion(managedBinary());
-    if (current === release.version) { note('Already installed.'); job.result = 'current'; return; }
+    if (current === release.version) { note(t('logAlreadyInstalled')); job.result = 'current'; return; }
     await fsp.mkdir(managedDir(), { recursive: true });
     const stage = await fsp.mkdtemp(path.join(managedDir(), '.stage-'));
     try {
       const file = path.join(stage, win ? 'officecli.exe' : 'officecli');
       step('download');
       const got = await downloadTo(release, file, (loaded, total) => { job.loaded = loaded; job.total = total || 0; });
-      note(`Downloaded ${(got.bytes / 1048576).toFixed(1)} MB from ${new URL(got.url).host}.`);
+      note(t('logDownloaded', (got.bytes / 1048576).toFixed(1), new URL(got.url).host));
       step('verify');
-      note('SHA-256 matches the release.');
+      note(t('logShaOk'));
       if (!win) await fsp.chmod(file, 0o755);
       const team = await verifyMacSignature(file);
-      if (team) note(`Signed by AionUi Inc. (team ${team}).`);
+      if (team) note(t('logSigned', team));
       step('probe');
       const probed = await util.run(file, ['--version'], { env: runEnv(), timeoutMs: 30000 });
       const version = (`${probed.stdout}\n${probed.stderr}`.match(/(\d+\.\d+\.\d+)/) || [])[1];
-      if (probed.code !== 0 || version !== release.version) failInstall('verify', `The downloaded binary reports ${version || 'no version'} instead of ${release.version}.`);
+      if (probed.code !== 0 || version !== release.version) failInstall('verify', t('instBadVersion', version, release.version));
       note(`officecli --version → ${version}`);
       step('activate');
       await fsp.rename(file, managedBinary()).catch((error) => {
-        if (['EBUSY', 'EPERM', 'EACCES'].includes(error.code)) failInstall('busy', 'OfficeCLI is in use; try again in a moment.');
+        if (['EBUSY', 'EPERM', 'EACCES'].includes(error.code)) failInstall('busy', t('instBusy'));
         throw error;
       });
-      versionCache.clear();
       job.result = action === 'update' ? 'updated' : 'installed';
-      note(`Installed to ${managedBinary()}.`);
+      note(t('logInstalledTo', managedBinary()));
     } finally {
       await fsp.rm(stage, { recursive: true, force: true }).catch(() => {});
     }
   })().catch((error) => {
-    job.error = { code: error.installCode || 'failed', message: cleanLog(error.message || 'Failed.') };
+    job.error = { code: error.installCode || 'failed', message: cleanLog(error.message || t('instGenericFailure')) };
     note(job.error.message);
   }).finally(() => {
     job.endedAt = Date.now();
@@ -335,8 +330,8 @@ function start(params) {
 // ----------------------------------------------------------------------------- running
 
 async function runCli(found, args, { cwd, timeoutMs = 120000, tick } = {}) {
-  const r = await util.run(found.path, args, { env: runEnv(), cwd, timeoutMs, maxCapture: 8 * 1024 * 1024, onTick: tick ? () => tick('OfficeCLI is still working…') : undefined });
-  if (r.timedOut) throw new OfficeError('ENGINE_TIMEOUT', `OfficeCLI did not finish within ${Math.round(timeoutMs / 1000)} seconds.`);
+  const r = await util.run(found.path, args, { env: runEnv(), cwd, timeoutMs, maxCapture: 8 * 1024 * 1024, onTick: tick ? () => tick(t('tickOfficeCliWorking')) : undefined });
+  if (r.timedOut) throw new OfficeError('ENGINE_TIMEOUT', t('ocTimeout', Math.round(timeoutMs / 1000)));
   return r;
 }
 
@@ -356,7 +351,7 @@ function failure(env, fallback) {
   const err = (env && env.error) || {};
   const message = typeof err === 'string' ? err : err.error || env.message || (env.text || '').split('\n').slice(-3).join(' ') || fallback;
   return new OfficeError(err.code ? `OFFICECLI_${String(err.code).toUpperCase()}` : 'OFFICECLI_FAILED', String(message).slice(0, 600),
-    err.suggestion ? String(err.suggestion).slice(0, 400) : 'Use document_reference to check element and property names, or document_inspect to find the right path.');
+    err.suggestion ? String(err.suggestion).slice(0, 400) : t('ocDefaultHint'));
 }
 
 function bound(value) {
@@ -369,8 +364,7 @@ function officeSource(input, ctx) {
   const source = paths.resolveInput(input, ctx);
   const ext = path.extname(source.path).toLowerCase();
   if (!OFFICE_EXTS.includes(ext)) {
-    throw new OfficeError('UNSUPPORTED_FORMAT', `OfficeCLI works with .docx, .xlsx and .pptx; ${source.display} is ${ext || 'another type'}.`,
-      'Convert it first with document_convert (e.g. doc → docx, xls → xlsx, ppt → pptx).');
+    throw new OfficeError('UNSUPPORTED_FORMAT', t('officeOnly', source.display, ext), t('officeOnlyHint'));
   }
   return source;
 }
@@ -388,7 +382,7 @@ async function inspect(params, tick) {
     args = ['get', source.path, String(params.path), '--depth', String(depth), '--json'];
   } else {
     const view = params.view || 'outline';
-    if (!['outline', 'text', 'annotated', 'stats', 'issues'].includes(view)) throw new OfficeError('INVALID_ARGS', 'view must be outline, text, annotated, stats or issues.');
+    if (!['outline', 'text', 'annotated', 'stats', 'issues'].includes(view)) throw new OfficeError('INVALID_ARGS', t('viewValues'));
     args = ['view', source.path, view, '--json'];
     if (Number.isInteger(params.start)) args.push('--start', String(params.start));
     if (Number.isInteger(params.end)) args.push('--end', String(params.end));
@@ -397,9 +391,9 @@ async function inspect(params, tick) {
   }
   const r = await runCli(found, args, { cwd: source.root, tick });
   const env = envelope(r);
-  if (env.success === false) throw failure(env, 'OfficeCLI could not read the document.');
+  if (env.success === false) throw failure(env, t('ocReadFailed'));
   const out = bound(env.data !== undefined ? env.data : env.text);
-  return { result: { input: source.display, data: out.value, ...(out.truncated ? { truncated: true, note: 'Output was cut; narrow it with path, selector, start/end or maxLines.' } : {}) } };
+  return { result: { input: source.display, data: out.value, ...(out.truncated ? { truncated: true, note: t('noteOutputCut') } : {}) } };
 }
 
 const EDIT_COMMANDS = ['set', 'add', 'remove', 'move', 'swap', 'raw-set'];
@@ -411,37 +405,37 @@ const FILE_EXT = /\.(png|jpe?g|gif|svg|webp|bmp|tiff?|emf|wmf|ico|heic|mp4|mov|m
 function checkFileProps(op, root, index) {
   for (const [key, value] of Object.entries(op.props || {})) {
     if (typeof value !== 'string') continue;
-    if (/^file:/i.test(value)) throw new OfficeError('PATH_NOT_ALLOWED', `operations[${index}].props.${key}: file: URLs are not allowed; pass a path inside the working folder.`);
+    if (/^file:/i.test(value)) throw new OfficeError('PATH_NOT_ALLOWED', t('fileUrl', index, key));
     if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value) || /^data:/i.test(value) || !FILE_EXT.test(value.trim())) continue;
     const resolved = path.resolve(root, value.trim().replace(/^~(?=$|[\\/])/, os.homedir()));
     const real = paths.realpath(resolved) || resolved;
     if (!paths.isInside(real, root)) {
-      throw new OfficeError('PATH_NOT_ALLOWED', `operations[${index}].props.${key} points outside the task's working folder (${value}).`, 'Copy the file into the working folder first.');
+      throw new OfficeError('PATH_NOT_ALLOWED', t('propOutside', index, key, value), t('copyFirstHint'));
     }
   }
 }
 
 function checkOperations(operations, root) {
   if (!Array.isArray(operations) || !operations.length || operations.length > 200) {
-    throw new OfficeError('INVALID_ARGS', 'operations must be an array of 1–200 objects.');
+    throw new OfficeError('INVALID_ARGS', t('opsArray'));
   }
   return operations.map((op, i) => {
-    if (!op || typeof op !== 'object' || Array.isArray(op)) throw new OfficeError('INVALID_ARGS', `operations[${i}] must be an object.`);
-    if (!EDIT_COMMANDS.includes(op.command)) throw new OfficeError('INVALID_ARGS', `operations[${i}].command must be one of ${EDIT_COMMANDS.join(', ')}.`);
-    if (op.props !== undefined && (!op.props || typeof op.props !== 'object' || Array.isArray(op.props))) throw new OfficeError('INVALID_ARGS', `operations[${i}].props must be an object.`);
+    if (!op || typeof op !== 'object' || Array.isArray(op)) throw new OfficeError('INVALID_ARGS', t('opObject', i));
+    if (!EDIT_COMMANDS.includes(op.command)) throw new OfficeError('INVALID_ARGS', t('opCommand', i, EDIT_COMMANDS.join(', ')));
+    if (op.props !== undefined && (!op.props || typeof op.props !== 'object' || Array.isArray(op.props))) throw new OfficeError('INVALID_ARGS', t('opProps', i));
     const unknown = Object.keys(op).filter((key) => !OP_FIELDS.has(key));
-    if (unknown.length) throw new OfficeError('INVALID_ARGS', `operations[${i}] has unknown field(s): ${unknown.join(', ')}.`, `Allowed: ${[...OP_FIELDS].join(', ')}.`);
+    if (unknown.length) throw new OfficeError('INVALID_ARGS', t('opUnknown', i, unknown.join(', ')), t('opAllowed', [...OP_FIELDS].join(', ')));
     const clean = {};
     for (const key of OP_FIELDS) {
       if (key === 'props' || op[key] === undefined || op[key] === null) continue;
       if (key === 'index' ? !Number.isInteger(op[key]) || op[key] < 0 : typeof op[key] !== 'string') {
-        throw new OfficeError('INVALID_ARGS', `operations[${i}].${key} must be ${key === 'index' ? 'a non-negative integer' : 'a string'}.`);
+        throw new OfficeError('INVALID_ARGS', key === 'index' ? t('opInteger', i, key) : t('opString', i, key));
       }
       clean[key] = op[key];
     }
     const props = {};
     for (const [k, v] of Object.entries(op.props || {})) {
-      if (v === null || typeof v === 'object') throw new OfficeError('INVALID_ARGS', `operations[${i}].props.${k} must be a string, number or boolean.`);
+      if (v === null || typeof v === 'object') throw new OfficeError('INVALID_ARGS', t('opPropScalar', i, k));
       props[k] = String(v);
     }
     if (Object.keys(props).length) clean.props = props;
@@ -477,19 +471,19 @@ async function validationErrors(found, file, cwd) {
 
 async function edit(params, tick) {
   const ctx = params.ctx || {};
-  if (ctx.readOnly) throw new OfficeError('READ_ONLY_TASK', 'The task is read-only (plan mode); documents cannot be edited.', 'Leave plan mode, then edit.');
+  if (ctx.readOnly) throw new OfficeError('READ_ONLY_TASK', t('readOnlyEdit'), t('readOnlyEditHint'));
   const found = requireOfficeCli(await detect());
   const create = params.create === true;
   const source = create ? paths.resolveNewFile(params.input, ctx, OFFICE_EXTS) : officeSource(params.input, ctx);
   if (create && source.exists && !params.overwrite) {
-    throw new OfficeError('OUTPUT_EXISTS', `${source.display} already exists.`, 'Edit it without create, or pass overwrite:true when the user wants it replaced.');
+    throw new OfficeError('OUTPUT_EXISTS', t('alreadyExists', source.display), t('createExistsHint'));
   }
   const ops = checkOperations(params.operations, source.root);
   let target = { path: source.path, display: source.display, inPlace: !create };
   if (params.output) {
     const out = paths.resolveNewFile(params.output, ctx, [path.extname(source.path).toLowerCase()]);
-    if (out.path === source.path) throw new OfficeError('INVALID_ARGS', 'output is the input file; omit output to edit in place.');
-    if (out.exists && !params.overwrite) throw new OfficeError('OUTPUT_EXISTS', `${out.display} already exists.`, 'Choose another output, or overwrite:true when the user asked for it.');
+    if (out.path === source.path) throw new OfficeError('INVALID_ARGS', t('outputIsInputEdit'));
+    if (out.exists && !params.overwrite) throw new OfficeError('OUTPUT_EXISTS', t('alreadyExists', out.display), t('chooseAnotherOutputHint'));
     target = { path: out.path, display: out.display, inPlace: false };
   }
 
@@ -500,14 +494,14 @@ async function edit(params, tick) {
     let before = null;
     if (create) {
       const made = envelope(await runCli(found, ['create', working, '--json'], { cwd: source.root }));
-      if (made.success === false) throw failure(made, 'OfficeCLI could not create the document.');
+      if (made.success === false) throw failure(made, t('ocCreateFailed'));
     } else {
       await fsp.copyFile(source.path, working);
       before = await validationErrors(found, working, source.root);
     }
     const opsFile = path.join(scratch, 'operations.json');
     await fsp.writeFile(opsFile, JSON.stringify(ops));
-    tick(`Applying ${ops.length} change(s) with OfficeCLI…`);
+    tick(t('tickApplying', ops.length));
     const env = envelope(await runCli(found, ['batch', working, '--input', opsFile, '--json'], { cwd: source.root, timeoutMs: 300000, tick }));
     const data = env.data || {};
     const results = Array.isArray(data.results) ? data.results.map((r) => ({
@@ -516,8 +510,8 @@ async function edit(params, tick) {
       ...(r.suggestion ? { suggestion: String(r.suggestion).slice(0, 300) } : {}),
     })) : undefined;
     if (env.success === false || (data.summary && data.summary.failed > 0)) {
-      const err = failure(env, 'OfficeCLI rejected the changes.');
-      err.message = `Nothing was changed: ${err.message}${results ? ` Results: ${JSON.stringify(results.filter((r) => !r.success)).slice(0, 1500)}` : ''}`;
+      const err = failure(env, t('ocRejected'));
+      err.message = t('nothingChanged', err.message) + (results ? t('failedResults', JSON.stringify(results.filter((r) => !r.success)).slice(0, 1500)) : '');
       throw err;
     }
     const after = await validationErrors(found, working, source.root);
@@ -530,8 +524,8 @@ async function edit(params, tick) {
     }
     await util.publishFile(working, target.path, target.inPlace || Boolean(params.overwrite));
     const notes = [];
-    if (after !== null && before !== null && after > before) notes.push(`Schema validation errors rose from ${before} to ${after}; run document_check for details.`);
-    if (backup) notes.push('The previous version is kept for 24 hours at backup.');
+    if (after !== null && before !== null && after > before) notes.push(t('noteValidationRose', before, after));
+    if (backup) notes.push(t('noteBackupKept'));
     return {
       result: {
         file: target.display, created: create || undefined, applied: ops.length,
@@ -547,7 +541,7 @@ async function edit(params, tick) {
 async function check(params, tick) {
   const found = requireOfficeCli(await detect());
   const source = officeSource(params.input, params.ctx || {});
-  tick('Validating with OfficeCLI…');
+  tick(t('tickValidating'));
   const validation = envelope(await runCli(found, ['validate', source.path, '--json'], { cwd: source.root, timeoutMs: 120000 }));
   const schemaErrors = schemaErrorsOf(validation);
   const args = ['view', source.path, 'issues', '--json', '--limit', '200'];
@@ -562,29 +556,29 @@ async function check(params, tick) {
       schemaErrors: schemaErrors.slice(0, 40),
       issueCount: issues ? (issuesEnv.data.count ?? issues.length) : null,
       issues: issues ? issues.slice(0, 120).map((i) => ({ type: i.subtype, severity: i.severity, path: i.path, message: String(i.message || '').slice(0, 300), context: i.context })) : null,
-      ...(issues ? {} : { issuesError: String((issuesEnv.error && (issuesEnv.error.error || issuesEnv.error)) || issuesEnv.text || 'The issue check failed.').slice(0, 300) }),
+      ...(issues ? {} : { issuesError: String((issuesEnv.error && (issuesEnv.error.error || issuesEnv.error)) || issuesEnv.text || t('issueCheckFailed')).slice(0, 300) }),
     },
   };
 }
 
 async function fill(params, tick) {
   const ctx = params.ctx || {};
-  if (ctx.readOnly) throw new OfficeError('READ_ONLY_TASK', 'The task is read-only (plan mode); no file can be written.');
+  if (ctx.readOnly) throw new OfficeError('READ_ONLY_TASK', t('readOnlyWrite'), t('readOnlyEditHint'));
   const found = requireOfficeCli(await detect());
   const template = officeSource(params.template, ctx);
   const ext = path.extname(template.path).toLowerCase();
   const out = paths.resolveNewFile(params.output, ctx, [ext]);
-  if (out.path === template.path) throw new OfficeError('INVALID_ARGS', 'output must differ from the template.');
-  if (out.exists && !params.overwrite) throw new OfficeError('OUTPUT_EXISTS', `${out.display} already exists.`, 'Choose another output, or overwrite:true when the user asked for it.');
-  if (!params.data || typeof params.data !== 'object' || Array.isArray(params.data)) throw new OfficeError('INVALID_ARGS', 'data must be an object of placeholder values.');
+  if (out.path === template.path) throw new OfficeError('INVALID_ARGS', t('outputDiffersTemplate'));
+  if (out.exists && !params.overwrite) throw new OfficeError('OUTPUT_EXISTS', t('alreadyExists', out.display), t('chooseAnotherOutputHint'));
+  if (!params.data || typeof params.data !== 'object' || Array.isArray(params.data)) throw new OfficeError('INVALID_ARGS', t('dataObject'));
   const scratch = await util.makeTempDir(paths.dirs().work, 'fill-');
   try {
     const dataFile = path.join(scratch, 'data.json');
     await fsp.writeFile(dataFile, JSON.stringify(params.data));
     const produced = path.join(scratch, `filled${ext}`);
-    tick('Filling the template with OfficeCLI…');
+    tick(t('tickFilling'));
     const env = envelope(await runCli(found, ['merge', template.path, produced, '--data', dataFile, '--json'], { cwd: template.root, timeoutMs: 120000 }));
-    if (env.success === false || !util.isFile(produced)) throw failure(env, 'OfficeCLI could not fill the template.');
+    if (env.success === false || !util.isFile(produced)) throw failure(env, t('ocFillFailed'));
     await util.publishFile(produced, out.path, Boolean(params.overwrite));
     const report = env.data && typeof env.data === 'object' ? { ...env.data } : env.data;
     if (report && typeof report === 'object') delete report.output; // a scratch path, not useful to the caller
@@ -597,27 +591,27 @@ async function fill(params, tick) {
 async function reference(params) {
   const found = requireOfficeCli(await detect());
   const format = String(params.format || '');
-  if (!['docx', 'xlsx', 'pptx'].includes(format)) throw new OfficeError('INVALID_ARGS', 'format must be docx, xlsx or pptx.');
+  if (!['docx', 'xlsx', 'pptx'].includes(format)) throw new OfficeError('INVALID_ARGS', t('refFormat'));
   const args = ['help', format];
   if (params.command) {
-    if (!/^[a-z-]{2,20}$/.test(params.command)) throw new OfficeError('INVALID_ARGS', 'command is a word such as set, add, query or remove.');
+    if (!/^[a-z-]{2,20}$/.test(params.command)) throw new OfficeError('INVALID_ARGS', t('refCommand'));
     args.push(params.command);
     if (params.element) {
-      if (!/^[A-Za-z][A-Za-z0-9-]{0,40}$/.test(params.element)) throw new OfficeError('INVALID_ARGS', 'element is a word such as shape, paragraph, cell or chart.');
+      if (!/^[A-Za-z][A-Za-z0-9-]{0,40}$/.test(params.element)) throw new OfficeError('INVALID_ARGS', t('refElement'));
       args.push(params.element);
     }
   }
   const r = await runCli(found, args, { timeoutMs: 30000 });
   const text = (r.stdout || r.stderr || '').trim();
-  if (!text) throw new OfficeError('OFFICECLI_FAILED', 'OfficeCLI returned no help for that topic.');
-  return { result: { topic: args.slice(1).join(' '), help: text.length > 40000 ? `${text.slice(0, 40000)}\n… (cut; ask for a narrower topic)` : text } };
+  if (!text) throw new OfficeError('OFFICECLI_FAILED', t('refNoHelp'));
+  return { result: { topic: args.slice(1).join(' '), help: text.length > 40000 ? `${text.slice(0, 40000)}\n${t('refCut')}` : text } };
 }
 
 async function status() {
   const found = await detect(true);
   return found
     ? { available: true, version: found.version, path: cleanLog(found.path), source: found.source }
-    : { available: false, install: 'One click: Cindy → Plugins → Office → Install OfficeCLI.' };
+    : { available: false, install: t('ocInstallHint') };
 }
 
 module.exports = { state, start, inspect, edit, check, fill, reference, status };

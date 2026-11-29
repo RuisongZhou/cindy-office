@@ -14,6 +14,7 @@ const soffice = require('./soffice.cjs');
 const pdf = require('./pdf.cjs');
 const ooxml = require('./ooxml.cjs');
 const { dirs, realpath, resolveInput, resolveOutput, display } = require('./paths.cjs');
+const { t } = require('./i18n.cjs');
 
 const MAX_RENDER_PAGES = 20;
 const INLINE_LONG_SIDE = 1100;
@@ -46,12 +47,12 @@ async function documentPdf(eng, source, mode, tick) {
     await fsp.utimes(cached, now, now).catch(() => {});
     return { file: cached, cached: true, key };
   }
-  tick('Converting with LibreOffice…');
+  tick(t('tickConverting'));
   const filter = mode === 'render' ? formats.renderPdfFilter(source.family) : formats.CONVERT_FILTERS[source.family].pdf;
-  const result = await soffice.convert(eng, { input: source.path, filter, onTick: () => tick('LibreOffice is still converting…') });
+  const result = await soffice.convert(eng, { input: source.path, filter, onTick: () => tick(t('tickStillConverting')) });
   try {
     const produced = result.files.find((f) => f.toLowerCase().endsWith('.pdf'));
-    if (!produced) throw new OfficeError('CONVERSION_FAILED', 'LibreOffice did not produce a PDF.');
+    if (!produced) throw new OfficeError('CONVERSION_FAILED', t('noPdfProduced'));
     await fsp.mkdir(dirs().pdf, { recursive: true });
     await fsp.rename(produced, cached).catch(async () => { await fsp.copyFile(produced, cached); });
   } finally {
@@ -89,11 +90,11 @@ async function fontReport(source, doc) {
 
 function parsePages(pages, pageCount) {
   if (pages === undefined || pages === null) return null;
-  if (!Array.isArray(pages) || !pages.length) throw new OfficeError('INVALID_ARGS', 'pages must be a non-empty array of page numbers starting at 1.');
+  if (!Array.isArray(pages) || !pages.length) throw new OfficeError('INVALID_ARGS', t('pagesArray'));
   const list = [];
   for (const p of pages) {
-    if (!Number.isInteger(p) || p < 1) throw new OfficeError('INVALID_ARGS', `Invalid page number ${JSON.stringify(p)}; pages start at 1.`);
-    if (p > pageCount) throw new OfficeError('INVALID_ARGS', `Page ${p} does not exist; the document has ${pageCount} page(s).`);
+    if (!Number.isInteger(p) || p < 1) throw new OfficeError('INVALID_ARGS', t('badPage', JSON.stringify(p)));
+    if (p > pageCount) throw new OfficeError('INVALID_ARGS', t('noSuchPage', p, pageCount));
     if (!list.includes(p)) list.push(p);
   }
   return list;
@@ -101,14 +102,14 @@ function parsePages(pages, pageCount) {
 
 function clampDpi(dpi) {
   if (dpi === undefined || dpi === null) return 144;
-  if (!Number.isInteger(dpi) || dpi < 24 || dpi > 600) throw new OfficeError('INVALID_ARGS', 'dpi must be an integer from 24 to 600.');
+  if (!Number.isInteger(dpi) || dpi < 24 || dpi > 600) throw new OfficeError('INVALID_ARGS', t('dpiRange'));
   return dpi;
 }
 
 function checkRenderer(renderer) {
   if (renderer === undefined || renderer === null || renderer === 'auto') return 'auto';
   if (renderer === 'poppler' || renderer === 'libreoffice') return renderer;
-  throw new OfficeError('INVALID_ARGS', 'renderer must be "auto", "poppler" or "libreoffice".');
+  throw new OfficeError('INVALID_ARGS', t('rendererValues'));
 }
 
 async function encodeInline(eng, info, pdfFile, page, rendered, scratch, renderer) {
@@ -152,18 +153,18 @@ async function render(params, tick) {
   const renderer = checkRenderer(params.renderer);
   const eng = await engines.detectEngines();
   if (source.family === 'pdf' && !eng.poppler && !eng.quicklook && !eng.soffice) {
-    throw new OfficeError('ENGINE_UNAVAILABLE', 'No PDF renderer is available on this computer.', `${engines.installHints().poppler} ${engines.installHints().libreoffice}`);
+    throw new OfficeError('ENGINE_UNAVAILABLE', t('noPdfRenderer'), `${engines.installHints().poppler} ${engines.installHints().libreoffice}`);
   }
   const pdfDoc = await documentPdf(eng, source, 'render', tick);
   const info = await pdf.inspect(pdfDoc.file);
-  if (!info.pageCount) throw new OfficeError('RENDER_FAILED', 'The document has no pages to render.');
+  if (!info.pageCount) throw new OfficeError('RENDER_FAILED', t('noPagesToRender'));
   const labels = await pageLabels(source, info.pageCount);
   let pages = parsePages(params.pages, info.pageCount);
   if (params.sheet !== undefined && params.sheet !== null) {
-    if (source.family !== 'calc') throw new OfficeError('INVALID_ARGS', 'sheet only applies to spreadsheets.');
-    if (!labels) throw new OfficeError('INVALID_ARGS', 'The sheets of this workbook could not be matched to pages.', 'Pass pages instead; each visible sheet is one page in sheet order.');
+    if (source.family !== 'calc') throw new OfficeError('INVALID_ARGS', t('sheetOnlySpreadsheets'));
+    if (!labels) throw new OfficeError('INVALID_ARGS', t('sheetsUnmatched'), t('sheetsUnmatchedHint'));
     const index = labels.indexOf(params.sheet);
-    if (index < 0) throw new OfficeError('INVALID_ARGS', `No visible sheet named ${JSON.stringify(params.sheet)}.`, `Visible sheets: ${labels.join(', ')}.`);
+    if (index < 0) throw new OfficeError('INVALID_ARGS', t('noVisibleSheet', JSON.stringify(params.sheet)), t('visibleSheets', labels.join(', ')));
     pages = [index + 1];
   }
   let truncated = 0;
@@ -171,7 +172,7 @@ async function render(params, tick) {
     pages = Array.from({ length: Math.min(info.pageCount, MAX_RENDER_PAGES) }, (_, i) => i + 1);
     truncated = info.pageCount - pages.length;
   } else if (pages.length > MAX_RENDER_PAGES) {
-    throw new OfficeError('INVALID_ARGS', `Render at most ${MAX_RENDER_PAGES} pages per call.`);
+    throw new OfficeError('INVALID_ARGS', t('maxRenderPages', MAX_RENDER_PAGES));
   }
 
   const outDir = path.join(dirs().renders, `${Date.now()}-${util.randomId(4)}`);
@@ -183,11 +184,11 @@ async function render(params, tick) {
   const scratch = await util.makeTempDir(path.join(dirs().temp, 'work'), 'inline-');
   try {
   for (const page of pages) {
-    tick(`Rendering page ${page} of ${info.pageCount}…`);
+    tick(t('tickRenderingOf', page, info.pageCount));
     // Small sheets export as tiny pages; raise their resolution so the text stays readable.
     const natural = pdf.pixelSize(info.pages[page - 1], dpi, Infinity).longSide;
     const pageDpi = source.family === 'calc' && natural < 900 ? Math.min(600, Math.ceil((dpi * 900) / natural)) : dpi;
-    const r = await pdf.renderPage(eng, info, pdfDoc.file, page, { dpi: pageDpi, maxSide: 4096, format: 'png', outFile: path.join(outDir, `${stem}-p${page}.png`), renderer, onTick: () => tick(`Rendering page ${page}…`) });
+    const r = await pdf.renderPage(eng, info, pdfDoc.file, page, { dpi: pageDpi, maxSide: 4096, format: 'png', outFile: path.join(outDir, `${stem}-p${page}.png`), renderer, onTick: () => tick(t('tickRendering', page)) });
     usedRenderer = r.renderer;
     rendered.push({ page, label: labels ? labels[page - 1] : undefined, path: r.file, width: r.width, height: r.height });
     if (images.length < 2) {
@@ -199,10 +200,10 @@ async function render(params, tick) {
     await util.removeQuietly(scratch);
   }
   const notes = [];
-  if (truncated > 0) notes.push(`Only the first ${pages.length} of ${info.pageCount} pages were rendered; pass pages to render others.`);
-  if (rendered.length > images.length) notes.push('Pages not shown inline are saved as PNG files; open them with your image or file reading tool when needed.');
-  if (source.family !== 'pdf') notes.push('Rendered with LibreOffice; layout can differ slightly from Microsoft Office, especially when fonts are substituted.');
-  if (source.family === 'calc') notes.push('Each visible sheet is rendered as one page. Formulas show their saved results; run document_recalculate first when values may be stale.');
+  if (truncated > 0) notes.push(t('noteTruncatedPages', pages.length, info.pageCount));
+  if (rendered.length > images.length) notes.push(t('notePngSaved'));
+  if (source.family !== 'pdf') notes.push(t('noteLoLayout'));
+  if (source.family === 'calc') notes.push(t('noteSheetPages'));
   return {
     result: {
       input: source.display,
@@ -225,26 +226,24 @@ async function convert(params, tick) {
   const source = resolveInput(params.input, ctx);
   const format = String(params.format || '').toLowerCase().replace(/^\./, '');
   if (source.family === 'pdf') {
-    throw new OfficeError('UNSUPPORTED_FORMAT', 'PDF files cannot be converted back to Office formats with these tools.',
-      'Use document_render to look at the pages, or a PDF text extractor (e.g. pypdf) to read the text.');
+    throw new OfficeError('UNSUPPORTED_FORMAT', t('pdfNoBack'), t('pdfNoBackHint'));
   }
   const filters = formats.CONVERT_FILTERS[source.family];
   if (!filters[format]) {
-    throw new OfficeError('UNSUPPORTED_FORMAT', `This ${formats.FAMILY_LABEL[source.family]} file cannot be converted to ${format || '(missing format)'}.`,
-      `Choose one of: ${Object.keys(filters).join(', ')}.`);
+    throw new OfficeError('UNSUPPORTED_FORMAT', t('cannotConvertTo', formats.FAMILY_LABEL[source.family], format), t('chooseOneOf', Object.keys(filters).join(', ')));
   }
-  if (params.sheet !== undefined && format !== 'csv') throw new OfficeError('INVALID_ARGS', 'sheet only applies to CSV output.');
+  if (params.sheet !== undefined && format !== 'csv') throw new OfficeError('INVALID_ARGS', t('sheetOnlyCsv'));
   const eng = await engines.detectEngines();
   const ext = `.${format}`;
   if (format === 'csv') return convertCsv(eng, source, ctx, params, tick);
 
-  tick('Converting with LibreOffice…');
-  const result = await soffice.convert(eng, { input: source.path, filter: filters[format], onTick: () => tick('LibreOffice is still converting…') });
+  tick(t('tickConverting'));
+  const result = await soffice.convert(eng, { input: source.path, filter: filters[format], onTick: () => tick(t('tickStillConverting')) });
   try {
     const produced = result.files.find((f) => f.toLowerCase().endsWith(ext)) || result.files[0];
     const target = resolveOutput(source, ctx, params.output, ext);
     if (target.path === source.path) {
-      throw new OfficeError('OUTPUT_IS_INPUT', 'The output would replace the input file.', 'Choose a different output path; the original is kept by default.');
+      throw new OfficeError('OUTPUT_IS_INPUT', t('outputIsInput'), t('outputIsInputHint'));
     }
     await util.publishFile(produced, target.path, Boolean(params.overwrite) && !target.temporary);
     const bytes = (await fsp.stat(target.path)).size;
@@ -254,7 +253,7 @@ async function convert(params, tick) {
         format,
         output: display(target.path, source.root),
         bytes,
-        ...(target.temporary ? { note: 'The task is read-only (plan mode), so the file was saved to a temporary folder instead of the working folder.' } : {}),
+        ...(target.temporary ? { note: t('noteReadOnlyTemp') } : {}),
       },
     };
   } finally {
@@ -266,21 +265,21 @@ async function convertCsv(eng, source, ctx, params, tick) {
   const sheets = await ooxml.workbookSheets(source.path).catch(() => []);
   let number = -1;
   if (params.sheet !== undefined && params.sheet !== null) {
-    if (typeof params.sheet !== 'string') throw new OfficeError('INVALID_ARGS', 'sheet must be the exact worksheet name.');
+    if (typeof params.sheet !== 'string') throw new OfficeError('INVALID_ARGS', t('sheetExactName'));
     const index = sheets.findIndex((s) => s.name === params.sheet);
-    if (index < 0) throw new OfficeError('INVALID_ARGS', `No sheet named ${JSON.stringify(params.sheet)}.`, sheets.length ? `Sheets: ${sheets.map((s) => s.name).join(', ')}.` : undefined);
+    if (index < 0) throw new OfficeError('INVALID_ARGS', t('noSheet', JSON.stringify(params.sheet)), sheets.length ? t('sheetsList', sheets.map((s) => s.name).join(', ')) : undefined);
     number = index + 1;
   } else if (sheets.length <= 1 || path.extname(source.path).toLowerCase() === '.csv') {
     number = 1;
   }
-  tick('Exporting CSV with LibreOffice…');
-  const result = await soffice.convert(eng, { input: source.path, filter: formats.csvFilter(number), onTick: () => tick('LibreOffice is still exporting…') });
+  tick(t('tickExportingCsv'));
+  const result = await soffice.convert(eng, { input: source.path, filter: formats.csvFilter(number), onTick: () => tick(t('tickStillExporting')) });
   try {
     const csvs = result.files.filter((f) => f.toLowerCase().endsWith('.csv'));
-    if (!csvs.length) throw new OfficeError('CONVERSION_FAILED', 'LibreOffice did not produce a CSV file.');
+    if (!csvs.length) throw new OfficeError('CONVERSION_FAILED', t('noCsvProduced'));
     if (csvs.length > 1 && params.output && !/[\\/]$/.test(params.output)
       && !util.isDir(path.isAbsolute(params.output) ? params.output : path.join(source.root, params.output))) {
-      throw new OfficeError('INVALID_ARGS', 'The workbook has several sheets, so output must be a folder (or pass sheet to export one sheet).');
+      throw new OfficeError('INVALID_ARGS', t('csvNeedsFolder'));
     }
     const stem = path.basename(source.path, path.extname(source.path));
     const outputs = [];
@@ -290,7 +289,7 @@ async function convertCsv(eng, source, ctx, params, tick) {
       const safeSheet = sheetName.replace(/[\\/:*?"<>|]/g, '_');
       const fileStem = csvs.length > 1 || params.sheet ? `${stem}-${safeSheet}` : stem;
       const target = resolveOutput(source, ctx, params.output, '.csv', fileStem);
-      if (target.path === source.path) throw new OfficeError('OUTPUT_IS_INPUT', 'The output would replace the input file.');
+      if (target.path === source.path) throw new OfficeError('OUTPUT_IS_INPUT', t('outputIsInput'), t('outputIsInputHint'));
       await util.publishFile(file, target.path, Boolean(params.overwrite) && !target.temporary);
       outputs.push({ sheet: sheetName || undefined, output: display(target.path, source.root), bytes: (await fsp.stat(target.path)).size });
     }
@@ -299,8 +298,7 @@ async function convertCsv(eng, source, ctx, params, tick) {
         input: source.display,
         format: 'csv',
         outputs,
-        note: 'CSV holds the values the workbook has saved; run document_recalculate first if formulas may be stale.'
-          + (ctx.readOnly ? ' The task is read-only (plan mode), so files went to a temporary folder.' : ''),
+        note: [t('noteCsvValues'), ...(ctx.readOnly ? [t('noteCsvReadOnly')] : [])].join(' '),
       },
     };
   } finally {
@@ -314,10 +312,10 @@ async function recalculate(params, tick) {
   const source = resolveInput(params.input, ctx);
   const inputExt = path.extname(source.path).toLowerCase().slice(1);
   if (source.family !== 'calc' || inputExt === 'csv') {
-    throw new OfficeError('UNSUPPORTED_FORMAT', 'document_recalculate needs a workbook (xlsx, xlsm, xls, xlsb or ods).');
+    throw new OfficeError('UNSUPPORTED_FORMAT', t('recalcNeedsWorkbook'));
   }
   const format = String(params.format || (inputExt === 'xlsm' || inputExt === 'ods' || inputExt === 'xls' ? inputExt : 'xlsx')).toLowerCase();
-  if (!formats.RECALC_FILTERS[format]) throw new OfficeError('INVALID_ARGS', `format must be one of ${Object.keys(formats.RECALC_FILTERS).join(', ')}.`);
+  if (!formats.RECALC_FILTERS[format]) throw new OfficeError('INVALID_ARGS', t('formatOneOf', Object.keys(formats.RECALC_FILTERS).join(', ')));
   const eng = await engines.detectEngines();
   const ext = `.${format}`;
   const stem = `${path.basename(source.path, path.extname(source.path))}.recalculated`;
@@ -325,22 +323,22 @@ async function recalculate(params, tick) {
   const replaceInput = params.output && !ctx.readOnly
     && path.resolve(path.isAbsolute(params.output) ? params.output : path.join(source.root, params.output)) === source.path;
   if (replaceInput) {
-    if (!params.overwrite) throw new OfficeError('OUTPUT_EXISTS', 'output is the input workbook itself.', 'Pass overwrite:true only when the user asked to replace the original.');
-    if (path.extname(source.path).toLowerCase() !== ext) throw new OfficeError('INVALID_ARGS', 'Replacing the original requires the same format as the input.');
+    if (!params.overwrite) throw new OfficeError('OUTPUT_EXISTS', t('outputIsWorkbook'), t('outputIsWorkbookHint'));
+    if (path.extname(source.path).toLowerCase() !== ext) throw new OfficeError('INVALID_ARGS', t('replaceSameFormat'));
     target = { path: source.path, temporary: false };
   } else {
     target = resolveOutput(source, ctx, params.output, ext, params.output ? undefined : stem);
   }
 
-  tick('Recalculating with LibreOffice…');
-  const result = await soffice.convert(eng, { input: source.path, filter: formats.RECALC_FILTERS[format], profile: 'recalc', onTick: () => tick('LibreOffice is still recalculating…') });
+  tick(t('tickRecalculating'));
+  const result = await soffice.convert(eng, { input: source.path, filter: formats.RECALC_FILTERS[format], profile: 'recalc', onTick: () => tick(t('tickStillRecalculating')) });
   try {
     const produced = result.files.find((f) => f.toLowerCase().endsWith(ext)) || result.files[0];
     const report = format === 'xlsx' || format === 'xlsm' ? await ooxml.formulaReport(produced).catch(() => null) : null;
     await util.publishFile(produced, target.path, replaceInput || (Boolean(params.overwrite) && !target.temporary));
-    const notes = ['LibreOffice re-saved the workbook. Check charts, pivot tables, conditional formatting and macros against the original before replacing it.'];
-    if (target.temporary) notes.push('The task is read-only (plan mode), so the workbook was saved to a temporary folder.');
-    if (!report) notes.push('Error cells are listed only for xlsx and xlsm output.');
+    const notes = [t('noteRecalcResaved')];
+    if (target.temporary) notes.push(t('noteRecalcReadOnly'));
+    if (!report) notes.push(t('noteErrorCellsXlsx'));
     return {
       result: {
         input: source.display,
@@ -388,15 +386,15 @@ function withIndex(update) {
 }
 
 function checkSession(sessionId) {
-  if (typeof sessionId !== 'string' || !SESSION_RE.test(sessionId)) throw new OfficeError('INVALID_ARGS', 'The preview is not bound to a task.');
+  if (typeof sessionId !== 'string' || !SESSION_RE.test(sessionId)) throw new OfficeError('INVALID_ARGS', t('previewNoTask'));
   return sessionId;
 }
 
 function sessionRecord(index, docId, sessionId) {
-  if (typeof docId !== 'string' || !DOC_RE.test(docId)) throw new OfficeError('INVALID_ARGS', 'Unknown preview.');
+  if (typeof docId !== 'string' || !DOC_RE.test(docId)) throw new OfficeError('INVALID_ARGS', t('unknownPreview'));
   const record = index[docId];
   if (!record || record.sessionId !== sessionId) {
-    throw new OfficeError('PREVIEW_EXPIRED', 'This preview is no longer available.', 'Ask the AI to preview the file again.');
+    throw new OfficeError('PREVIEW_EXPIRED', t('previewExpired'), t('previewExpiredHint'));
   }
   return record;
 }
@@ -408,8 +406,8 @@ async function previewImage(eng, pdfDoc, info, page, tick) {
     const base = path.join(pagesDir, `${pdfDoc.key}-p${page}-${longSide}`);
     let file = [`${base}.jpg`, `${base}.png`].find(util.isFile);
     if (!file) {
-      tick(`Rendering page ${page}…`);
-      const r = await pdf.renderPage(eng, info, pdfDoc.file, page, { dpi: 600, maxSide: longSide, format: 'jpeg', quality: 80, outFile: `${base}.jpg`, renderer: 'auto', onTick: () => tick(`Rendering page ${page}…`) });
+      tick(t('tickRendering', page));
+      const r = await pdf.renderPage(eng, info, pdfDoc.file, page, { dpi: 600, maxSide: longSide, format: 'jpeg', quality: 80, outFile: `${base}.jpg`, renderer: 'auto', onTick: () => tick(t('tickRendering', page)) });
       file = r.file;
     }
     const { width, height } = pdf.pixelSize(info.pages[page - 1], 600, longSide);
@@ -418,7 +416,7 @@ async function previewImage(eng, pdfDoc, info, page, tick) {
       return { data, mimeType: file.endsWith('.png') ? 'image/png' : 'image/jpeg', width, height };
     }
   }
-  throw new OfficeError('RENDER_FAILED', `Page ${page} is too large to preview.`);
+  throw new OfficeError('RENDER_FAILED', t('pageTooLarge', page));
 }
 
 /** Render `page` of a recorded document; withImage:false only prepares and counts pages. */
@@ -426,13 +424,13 @@ async function renderRecord(record, page, tick, withImage) {
   const eng = await engines.detectEngines();
   const real = realpath(record.path);
   if (!real || !util.isFile(real)) {
-    throw new OfficeError('NOT_FOUND', `${record.name} no longer exists at its original location.`, 'Ask the AI to preview the file at its new location.');
+    throw new OfficeError('NOT_FOUND', t('movedFile', record.name), t('movedFileHint'));
   }
   const stat = fs.statSync(real);
   const source = { path: real, family: record.family, root: record.root, display: record.display };
   const pdfDoc = await documentPdf(eng, source, 'render', tick);
   const info = await pdf.inspect(pdfDoc.file);
-  if (!info.pageCount) throw new OfficeError('RENDER_FAILED', 'The document has no pages.');
+  if (!info.pageCount) throw new OfficeError('RENDER_FAILED', t('noPages'));
   const current = Math.min(Math.max(1, Number.isInteger(page) ? page : 1), info.pageCount);
   const view = {
     name: record.name,

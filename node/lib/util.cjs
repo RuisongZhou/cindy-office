@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const { t } = require('./i18n.cjs');
 
 /** A business failure that the logic page turns into a readable tool error. */
 class OfficeError extends Error {
@@ -169,8 +170,7 @@ async function publishFile(from, to, overwrite) {
       await fsp.copyFile(from, to, fs.constants.COPYFILE_EXCL);
     } catch (error) {
       if (error && error.code === 'EEXIST') {
-        throw new OfficeError('OUTPUT_EXISTS', `The output file already exists: ${to}`,
-          'Pass another output path, or overwrite:true when the user wants it replaced.');
+        throw new OfficeError('OUTPUT_EXISTS', t('outputExists', to), t('outputExistsHint'));
       }
       throw error;
     }

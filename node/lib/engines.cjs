@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { run, isExecutable, isDir } = require('./util.cjs');
+const { t } = require('./i18n.cjs');
 
 const platform = process.platform;
 const home = os.homedir();
@@ -82,21 +83,52 @@ function popplerCandidates(name) {
     ...roots.flatMap((root) => globProgramDirs(root, 'poppler', ['Library', 'bin', exe]))].filter(Boolean);
 }
 
-const versionCache = new Map();
+// Program versions, probed once per binary (path, size, modification time) and kept on disk:
+// starting LibreOffice or OfficeCLI only to print a version can take seconds on a cold start,
+// and the settings page and document_status ask for it every time they open.
+let versions = null;
+const versionsFile = () => path.join(pluginDirs().cache, 'versions.json');
 
-async function programVersion(file, args, pattern) {
+function loadVersions() {
+  if (versions) return versions;
+  try { versions = JSON.parse(fs.readFileSync(versionsFile(), 'utf8')); } catch { versions = {}; }
+  if (!versions || typeof versions !== 'object' || Array.isArray(versions)) versions = {};
+  return versions;
+}
+
+function saveVersions() {
+  try {
+    fs.mkdirSync(path.dirname(versionsFile()), { recursive: true });
+    const tmp = `${versionsFile()}.${process.pid}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(versions));
+    fs.renameSync(tmp, versionsFile());
+  } catch { /* only a cache */ }
+}
+
+/** The version `probe()` reports for `file`, remembered until the file changes. */
+async function rememberedVersion(file, probe) {
   let stat;
   try { stat = fs.statSync(file); } catch { return null; }
-  const key = `${file}:${stat.mtimeMs}`;
-  if (versionCache.has(key)) return versionCache.get(key);
-  let version = null;
-  try {
-    const result = await run(file, args, { timeoutMs: 30000 });
-    const match = (result.stdout + '\n' + result.stderr).match(pattern);
-    if (match) version = match[1];
-  } catch { /* leave unknown */ }
-  versionCache.set(key, version);
+  const key = `${file}|${stat.size}|${stat.mtimeMs}`;
+  const known = loadVersions();
+  if (typeof known[key] === 'string') return known[key];
+  const version = await probe();
+  if (version) {
+    for (const old of Object.keys(known)) if (old.startsWith(`${file}|`)) delete known[old];
+    known[key] = version;
+    saveVersions();
+  }
   return version;
+}
+
+function programVersion(file, args, pattern) {
+  return rememberedVersion(file, async () => {
+    try {
+      const result = await run(file, args, { timeoutMs: 30000 });
+      const match = (result.stdout + '\n' + result.stderr).match(pattern);
+      return match ? match[1] : null;
+    } catch { return null; }
+  });
 }
 
 let detected = null;
@@ -126,21 +158,12 @@ async function detectEngines(force = false) {
 
 function installHints() {
   if (platform === 'darwin') {
-    return {
-      libreoffice: 'Install LibreOffice from https://www.libreoffice.org/download/ or run: brew install --cask libreoffice',
-      poppler: 'Optional, for faster and sharper PDF pages: brew install poppler',
-    };
+    return { libreoffice: t('loInstallMac'), poppler: t('popplerInstallMac') };
   }
   if (platform === 'win32') {
-    return {
-      libreoffice: 'Install LibreOffice from https://www.libreoffice.org/download/ or run: winget install TheDocumentFoundation.LibreOffice',
-      poppler: 'Optional: install Poppler for Windows and add its Library\\bin folder to PATH.',
-    };
+    return { libreoffice: t('loInstallWin'), poppler: t('popplerInstallWin') };
   }
-  return {
-    libreoffice: 'Install LibreOffice with your package manager, e.g. sudo apt install libreoffice-writer libreoffice-calc libreoffice-impress (Debian/Ubuntu) or sudo dnf install libreoffice (Fedora).',
-    poppler: 'Optional, for faster PDF pages: sudo apt install poppler-utils (or the poppler-utils package of your distribution).',
-  };
+  return { libreoffice: t('loInstallLinux'), poppler: t('popplerInstallLinux') };
 }
 
 /** Folders with fonts that Microsoft Office installs privately (macOS), used as extra fallbacks. */
@@ -152,4 +175,4 @@ function officeFontDirs() {
   return dirs.filter(isDir);
 }
 
-module.exports = { pluginDirs, detectEngines, installHints, officeFontDirs };
+module.exports = { pluginDirs, detectEngines, installHints, officeFontDirs, rememberedVersion };

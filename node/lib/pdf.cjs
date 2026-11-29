@@ -7,6 +7,7 @@ const path = require('node:path');
 const { run, OfficeError, isFile, makeTempDir, removeQuietly } = require('./util.cjs');
 const soffice = require('./soffice.cjs');
 const { pluginDirs } = require('./engines.cjs');
+const { t } = require('./i18n.cjs');
 
 let pdfLib = null;
 function lib() {
@@ -19,8 +20,7 @@ async function loadPdf(file) {
   try {
     return await lib().PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false, throwOnInvalidObject: false });
   } catch (error) {
-    throw new OfficeError('INVALID_DOCUMENT', `The PDF could not be read: ${String(error && error.message || error).slice(0, 200)}`,
-      'Check that the PDF opens in a PDF viewer and is not damaged.');
+    throw new OfficeError('INVALID_DOCUMENT', t('pdfUnreadable', String(error && error.message || error).slice(0, 200)), t('pdfUnreadableHint'));
   }
 }
 
@@ -92,11 +92,10 @@ async function renderPage(engines, info, pdfFile, pageNumber, options) {
       return { file, width: size.width, height: size.height, renderer: 'poppler', mimeType: wantJpeg ? 'image/jpeg' : 'image/png' };
     }
     if (prefer === 'poppler') {
-      throw new OfficeError('RENDER_FAILED', `Poppler could not render page ${pageNumber}.`, 'Try renderer:"libreoffice".');
+      throw new OfficeError('RENDER_FAILED', t('popplerRenderFailed', pageNumber), t('tryLibreofficeRenderer'));
     }
   } else if (prefer === 'poppler') {
-    throw new OfficeError('ENGINE_UNAVAILABLE', 'Poppler (pdftoppm) is not installed on this computer.',
-      require('./engines.cjs').installHints().poppler);
+    throw new OfficeError('ENGINE_UNAVAILABLE', t('popplerMissing'), require('./engines.cjs').installHints().poppler);
   }
 
   const scratch = await makeTempDir(path.join(pluginDirs().temp, 'work'), 'page-');
@@ -116,7 +115,7 @@ async function renderPage(engines, info, pdfFile, pageNumber, options) {
     const converted = await soffice.convert(engines, { input: single, filter, onTick });
     try {
       const png = converted.files.find((f) => f.toLowerCase().endsWith('.png'));
-      if (!png) throw new OfficeError('RENDER_FAILED', `LibreOffice could not render page ${pageNumber}.`);
+      if (!png) throw new OfficeError('RENDER_FAILED', t('loRenderFailed', pageNumber));
       if (engines.quicklook && wantJpeg) {
         return await finishMacImage(engines, png, outFile, true, options.quality, 'libreoffice');
       }
@@ -140,7 +139,7 @@ async function finishMacImage(engines, png, outFile, wantJpeg, quality, renderer
   } else {
     await fsp.copyFile(png, file);
   }
-  if (!isFile(file)) throw new OfficeError('RENDER_FAILED', 'The page image could not be written.');
+  if (!isFile(file)) throw new OfficeError('RENDER_FAILED', t('imageWriteFailed'));
   const probe = await run(sips, ['-g', 'pixelWidth', '-g', 'pixelHeight', file], { timeoutMs: 30000 });
   const width = Number((probe.stdout.match(/pixelWidth:\s*(\d+)/) || [])[1]) || undefined;
   const height = Number((probe.stdout.match(/pixelHeight:\s*(\d+)/) || [])[1]) || undefined;

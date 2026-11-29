@@ -9,6 +9,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { run, OfficeError, makeTempDir, removeQuietly, isFile } = require('./util.cjs');
 const { pluginDirs, officeFontDirs, installHints } = require('./engines.cjs');
+const { t } = require('./i18n.cjs');
 
 const COMMON_SETTINGS = [
   ['/org.openoffice.Office.Common/Security/Scripting', 'MacroSecurityLevel', '3'],
@@ -99,8 +100,7 @@ function exclusive(task) {
  */
 function convert(engines, { input, filter, profile = 'default', timeoutMs = 180000, onTick }) {
   if (!engines.soffice) {
-    throw new OfficeError('ENGINE_UNAVAILABLE', 'LibreOffice is not installed on this computer, so Office files cannot be rendered or converted.',
-      installHints().libreoffice);
+    throw new OfficeError('ENGINE_UNAVAILABLE', t('loMissing'), installHints().libreoffice);
   }
   return exclusive(async () => {
     const work = await makeTempDir(path.join(pluginDirs().temp, 'work'), 'run-');
@@ -122,14 +122,12 @@ function convert(engines, { input, filter, profile = 'default', timeoutMs = 1800
       ];
       const result = await run(engines.soffice.path, args, { env, cwd: work, timeoutMs, onTick });
       if (result.timedOut) {
-        throw new OfficeError('ENGINE_TIMEOUT', `LibreOffice did not finish within ${Math.round(timeoutMs / 1000)} seconds.`,
-          'Very large or damaged files can take too long; try fewer pages, or open and re-save the file in Office first.');
+        throw new OfficeError('ENGINE_TIMEOUT', t('loTimeout', Math.round(timeoutMs / 1000)), t('loTimeoutHint'));
       }
       const produced = fs.readdirSync(outDir).map((name) => path.join(outDir, name)).filter(isFile);
       if (!produced.length) {
         const detail = (result.stderr || result.stdout || '').split('\n').filter((l) => l && !/fontconfig/i.test(l)).slice(-3).join(' ').slice(0, 400);
-        throw new OfficeError('CONVERSION_FAILED', `LibreOffice could not convert this file${detail ? `: ${detail}` : '.'}`,
-          'Check that the file opens in an Office application and is not password-protected or damaged.');
+        throw new OfficeError('CONVERSION_FAILED', t('conversionFailed', detail), t('conversionFailedHint'));
       }
       return { work, files: produced };
     } catch (error) {

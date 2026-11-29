@@ -254,7 +254,7 @@
     try {
       const reply = await (await fetch('/app-context')).json();
       const locale = String((reply.context && (reply.context.uiLocale || reply.context.locale)) || 'en');
-      lang = locale.toLowerCase().startsWith('zh') ? 'zh' : 'en';
+      lang = locale === 'zh-CN' ? 'zh' : 'en'; // only Simplified Chinese is translated
     } catch {
       lang = 'en';
     }

@@ -1,6 +1,8 @@
 'use strict';
 // Office plugin settings: shows the engines and installs / updates / removes OfficeCLI.
 // The page only names an action; the Node worker decides what to download and verifies it.
+// It shows the last known state at once, asks for what is on this computer first, and checks
+// GitHub for a newer release in the background, so it never waits on the network to be usable.
 
 (() => {
   const TEXT = {
@@ -27,6 +29,7 @@
       popplerOk: (v) => `Installed · ${v || 'unknown version'} — sharper, faster PDF pages`,
       popplerMissing: 'Not installed (optional) — macOS: brew install poppler · Linux: poppler-utils',
       unreachable: 'The Office plugin is not responding. Make sure it is enabled.',
+      loading: 'Loading…', connecting: 'Starting the Office plugin…',
     },
     zh: {
       lead: 'Office 工具在这台电脑上用到的引擎。',
@@ -51,6 +54,7 @@
       popplerOk: (v) => `已安装 · ${v || '版本未知'}，PDF 页面更清晰更快`,
       popplerMissing: '未安装（可选）——macOS：brew install poppler · Linux：poppler-utils',
       unreachable: 'Office 插件没有响应，请确认它已启用。',
+      loading: '读取中…', connecting: '正在启动 Office 插件…',
     },
   };
 
@@ -59,17 +63,32 @@
   const pending = new Map();
   let t = TEXT.en;
   let lang = 'en';
-  let info = null;           // last { engines, officecli }
+  let oc = null;             // OfficeCLI on this computer: { installed, managedPath, platformSupported }
+  let engines = null;        // LibreOffice and Poppler
+  let latest = null;         // newest release: { version } or { error }
+  let fresh = false;         // oc came from the plugin in this visit (not from the cache)
+  let connecting = false;    // the plugin is slow to answer the first request
   let job = null;
   let polling = 0;
   let statusText = '';
   let statusTone = '';
   let rate = { at: 0, loaded: 0, speed: 0 };
 
+  const CACHE_KEY = 'office-kit-settings-v1';
+  function readCache() {
+    try {
+      const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
+      if (cached && typeof cached === 'object') { oc = cached.oc || null; engines = cached.engines || null; latest = cached.latest || null; }
+    } catch { /* no storage */ }
+  }
+  function writeCache() {
+    try { localStorage.setItem(CACHE_KEY, JSON.stringify({ oc, engines, latest })); } catch { /* no storage */ }
+  }
+
   channel.onmessage = (event) => {
     const m = event.data;
     if (!m || m.to !== 'page') return;
-    if (m.type === 'locale') { loadLocale().then(render); return; }
+    if (m.type === 'locale') { loadLocale().then(() => { render(); loadEngines(false); }); return; }
     const entry = m.reqId && pending.get(m.reqId);
     if (!entry) return;
     if (m.type === 'ack') { entry.acked = true; return; }
@@ -101,7 +120,7 @@
     try {
       const reply = await (await fetch('/app-context')).json();
       const locale = String((reply.context && (reply.context.uiLocale || reply.context.locale)) || 'en');
-      lang = locale.toLowerCase().startsWith('zh') ? 'zh' : 'en';
+      lang = locale === 'zh-CN' ? 'zh' : 'en'; // only Simplified Chinese is translated
     } catch { lang = 'en'; }
     t = TEXT[lang];
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
@@ -128,17 +147,16 @@
     link.textContent = `${t.project} ↗`;
     foot.append(link);
 
-    const oc = info && info.officecli;
     const active = Boolean(job && job.active);
     const installed = oc && oc.installed;
-    const latest = oc && oc.latest && oc.latest.version;
-    const newer = installed && latest && compare(latest, installed.version) > 0;
+    const newest = latest && latest.version;
+    const newer = installed && newest && compare(newest, installed.version) > 0;
     // badge
-    if (!info) setBadge($('oc-badge'), '…');
+    if (!oc) setBadge($('oc-badge'), t.loading);
     else if (active) setBadge($('oc-badge'), t.working, 'warning');
     else if (oc && !oc.platformSupported && !installed) setBadge($('oc-badge'), t.unsupported, 'error');
     else if (!installed) setBadge($('oc-badge'), t.notInstalled, job && job.error ? 'error' : '');
-    else if (newer) setBadge($('oc-badge'), t.newer(latest), 'warning');
+    else if (newer) setBadge($('oc-badge'), t.newer(newest), 'warning');
     else setBadge($('oc-badge'), t.installed(installed.version), 'success');
     // facts
     $('oc-facts').hidden = !installed;
@@ -152,16 +170,16 @@
     // superseded by the plugin's own copy, which is preferred when both exist).
     const main = $('oc-main');
     main.hidden = Boolean(installed && !newer);
-    main.textContent = !installed ? t.install : t.update(latest);
-    main.disabled = !info || active || Boolean(oc && !oc.platformSupported);
+    main.textContent = !installed ? t.install : t.update(newest);
+    main.disabled = !oc || active || Boolean(oc && oc.platformSupported === false);
     $('oc-check').textContent = t.checkUpdates;
-    $('oc-check').disabled = !info || active;
+    $('oc-check').disabled = !oc || active;
     $('oc-check').hidden = !installed;
     $('oc-remove').textContent = t.remove;
     $('oc-remove').hidden = !(installed && installed.source === 'plugin');
     $('oc-remove').disabled = active;
-    $('refresh').disabled = !info || active;
-    $('oc-status').textContent = statusText;
+    $('refresh').disabled = !oc || active;
+    $('oc-status').textContent = statusText || (connecting ? t.connecting : '');
     if (statusTone) $('oc-status').dataset.tone = statusTone; else delete $('oc-status').dataset.tone;
     renderProgress();
     renderEngines();
@@ -204,8 +222,7 @@
   }
 
   function renderEngines() {
-    const engines = info && info.engines;
-    if (!engines) { setBadge($('lo-badge'), '…'); $('pp-state').textContent = '…'; return; }
+    if (!engines) { setBadge($('lo-badge'), t.loading); $('pp-state').textContent = t.loading; return; }
     const lo = engines.libreoffice || {};
     setBadge($('lo-badge'), lo.available ? t.installed(lo.version || '') : t.notInstalled, lo.available ? 'success' : 'error');
     $('lo-facts').hidden = !lo.available;
@@ -231,20 +248,51 @@
     return 0;
   }
 
-  async function refresh(checkLatest, force) {
+  /** OfficeCLI on this computer, and a running install job; no network. */
+  async function loadOfficeCli(force) {
     try {
-      info = await ask('engines', { checkLatest, refresh: force });
-      if (info.officecli && info.officecli.job) job = info.officecli.job;
-      if (checkLatest && info.officecli && info.officecli.latest) {
-        const { latest, installed } = info.officecli;
-        if (latest.error) { statusText = t.latestUnknown; statusTone = ''; }
-        else if (installed && compare(latest.version, installed.version) <= 0 && force) { statusText = t.upToDate; statusTone = ''; }
-      }
+      const state = await ask('officecli', { refresh: force });
+      oc = { installed: state.installed, managedPath: state.managedPath, platformSupported: state.platformSupported };
+      fresh = true;
+      if (state.job) job = state.job;
+      writeCache();
     } catch (error) {
-      statusText = error.message; statusTone = 'error';
+      if (!fresh) { statusText = error.message; statusTone = 'error'; }
     }
+    connecting = false;
+    await localeLoaded;
     render();
     if (job && job.active) poll();
+  }
+
+  async function loadEngines(force) {
+    try {
+      const status = await ask('engines', { refresh: force });
+      engines = { libreoffice: status.libreoffice, poppler: status.poppler };
+      writeCache();
+    } catch { /* keep the last known state; the OfficeCLI card reports an unreachable plugin */ }
+    await localeLoaded;
+    render();
+  }
+
+  /** The newest release on GitHub. `announce` reports "up to date" or a failed check in the status line. */
+  async function checkLatest(force, announce) {
+    try {
+      const state = await ask('latest', { refresh: force });
+      oc = { installed: state.installed, managedPath: state.managedPath, platformSupported: state.platformSupported };
+      fresh = true;
+      latest = state.latest;
+      writeCache();
+      if (announce) {
+        if (!latest || latest.error) { statusText = t.latestUnknown; statusTone = ''; }
+        else if (oc.installed && compare(latest.version, oc.installed.version) <= 0) { statusText = t.upToDate; statusTone = ''; }
+        else statusText = '';
+      }
+    } catch (error) {
+      if (announce) { statusText = t.latestUnknown; statusTone = ''; }
+    }
+    await localeLoaded;
+    render();
   }
 
   function poll() {
@@ -256,7 +304,7 @@
         if (!job || !job.active) {
           clearInterval(polling); polling = 0;
           finish();
-          await refresh(false, true);
+          await loadOfficeCli(true);
           return;
         }
       } catch { /* keep polling; the worker may be restarting */ }
@@ -284,17 +332,19 @@
     }
   }
 
-  $('oc-main').onclick = () => {
-    const installed = info && info.officecli && info.officecli.installed;
-    startJob(installed ? 'update' : 'install');
-  };
+  $('oc-main').onclick = () => startJob(oc && oc.installed ? 'update' : 'install');
   $('oc-remove').onclick = () => startJob('remove');
-  $('oc-check').onclick = async () => { statusText = t.checking; statusTone = ''; render(); await refresh(true, true); };
-  $('refresh').onclick = async () => { statusText = ''; await refresh(true, true); };
+  $('oc-check').onclick = async () => { statusText = t.checking; statusTone = ''; render(); await checkLatest(true, true); };
+  $('refresh').onclick = async () => {
+    statusText = ''; statusTone = '';
+    await Promise.all([loadOfficeCli(true), loadEngines(true), checkLatest(true, false)]);
+  };
 
-  (async () => {
-    await loadLocale();
-    render();
-    await refresh(true, false);
-  })();
+  // Show the last known state at once; the plugin may need a few seconds to start.
+  readCache();
+  const localeLoaded = loadLocale().then(render);
+  loadOfficeCli(false);
+  loadEngines(false);
+  checkLatest(false, false);
+  setTimeout(() => { if (!fresh) { connecting = true; render(); } }, 1200);
 })();

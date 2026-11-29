@@ -8,6 +8,7 @@ const util = require('./util.cjs');
 const { OfficeError } = util;
 const formats = require('./formats.cjs');
 const engines = require('./engines.cjs');
+const { t } = require('./i18n.cjs');
 
 const MAX_INPUT_BYTES = 300 * 1024 * 1024;
 
@@ -31,37 +32,33 @@ function isInside(child, parent) {
 
 function requireWorkdir(ctx) {
   if (!ctx || !ctx.workdir) {
-    throw new OfficeError('NO_WORKDIR', 'This task has no working folder, so the Office tools cannot reach files.',
-      'Open the conversation in a project folder, or save the file into the task\'s working folder first.');
+    throw new OfficeError('NO_WORKDIR', t('noWorkdir'), t('noWorkdirHint'));
   }
   if (ctx.local === false) {
-    throw new OfficeError('REMOTE_WORKDIR', 'The task runs in a remote (SSH) workspace; the Office tools only work with files on this computer.',
-      'Copy the file to a local project folder and run the task there.');
+    throw new OfficeError('REMOTE_WORKDIR', t('remoteWorkdir'), t('remoteWorkdirHint'));
   }
   const root = realpath(ctx.workdir);
-  if (!root) throw new OfficeError('NO_WORKDIR', 'The task\'s working folder does not exist on this computer.');
+  if (!root) throw new OfficeError('NO_WORKDIR', t('workdirMissing'));
   return root;
 }
 
 function resolveInput(input, ctx) {
   if (typeof input !== 'string' || !input.trim()) {
-    throw new OfficeError('INVALID_ARGS', 'input must be the path of a file in the task\'s working folder.');
+    throw new OfficeError('INVALID_ARGS', t('inputRequired'));
   }
   const root = requireWorkdir(ctx);
   const raw = path.isAbsolute(input) ? input : path.join(root, input);
   const real = realpath(raw);
-  if (!real) throw new OfficeError('NOT_FOUND', `File not found: ${input}`, 'Check the path; relative paths start at the task\'s working folder.');
+  if (!real) throw new OfficeError('NOT_FOUND', t('notFound', input), t('notFoundHint'));
   if (!isInside(real, root)) {
-    throw new OfficeError('PATH_NOT_ALLOWED', `${input} is outside the task's working folder.`,
-      'Copy the file into the working folder first, then pass the copy.');
+    throw new OfficeError('PATH_NOT_ALLOWED', t('outsideWorkdir', input), t('copyIntoWorkdirHint'));
   }
   const stat = fs.statSync(real);
-  if (!stat.isFile()) throw new OfficeError('INVALID_ARGS', `${input} is not a file.`);
-  if (stat.size > MAX_INPUT_BYTES) throw new OfficeError('INPUT_TOO_LARGE', `${input} is larger than ${MAX_INPUT_BYTES / 1024 / 1024} MB.`);
+  if (!stat.isFile()) throw new OfficeError('INVALID_ARGS', t('notAFile', input));
+  if (stat.size > MAX_INPUT_BYTES) throw new OfficeError('INPUT_TOO_LARGE', t('tooLarge', input, MAX_INPUT_BYTES / 1024 / 1024));
   const family = formats.familyOf(real);
   if (!family) {
-    throw new OfficeError('UNSUPPORTED_FORMAT', `${path.extname(real) || 'This file type'} is not an Office or PDF format the tools support.`,
-      `Supported: ${formats.supportedInputs().join(', ')}.`);
+    throw new OfficeError('UNSUPPORTED_FORMAT', t('unsupportedType', path.extname(real)), t('supported', formats.supportedInputs().join(', ')));
   }
   return { path: real, root, family, size: stat.size, mtimeMs: stat.mtimeMs, display: path.relative(root, real) || path.basename(real) };
 }
@@ -76,13 +73,13 @@ function resolveOutput(source, ctx, output, ext, fallbackStem) {
   if (output === undefined || output === null || output === '') {
     return { path: util.firstFreePath(path.dirname(source.path), stem, ext), temporary: false, chosen: true };
   }
-  if (typeof output !== 'string') throw new OfficeError('INVALID_ARGS', 'output must be a path string.');
+  if (typeof output !== 'string') throw new OfficeError('INVALID_ARGS', t('outputMustBeString'));
   let target = path.isAbsolute(output) ? output : path.join(source.root, output);
   if (/[\\/]$/.test(output) || util.isDir(target)) target = path.join(target, `${stem}${ext}`);
   else if (path.extname(target).toLowerCase() !== ext) target += ext;
   const parent = realpath(path.dirname(target)) || findExistingAncestor(path.dirname(target));
   if (!parent || !isInside(parent, source.root)) {
-    throw new OfficeError('PATH_NOT_ALLOWED', `${output} is outside the task's working folder.`, 'Choose an output path inside the working folder.');
+    throw new OfficeError('PATH_NOT_ALLOWED', t('outsideWorkdir', output), t('chooseOutputInside'));
   }
   const resolved = path.join(realpath(path.dirname(target)) || path.dirname(target), path.basename(target));
   return { path: resolved, temporary: false };
@@ -107,16 +104,16 @@ function display(file, root) {
 
 /** A file that does not exist yet (or may be replaced), inside the working folder. */
 function resolveNewFile(file, ctx, allowedExts) {
-  if (typeof file !== 'string' || !file.trim()) throw new OfficeError('INVALID_ARGS', 'A file path inside the task\'s working folder is required.');
+  if (typeof file !== 'string' || !file.trim()) throw new OfficeError('INVALID_ARGS', t('filePathRequired'));
   const root = requireWorkdir(ctx);
   const target = path.isAbsolute(file) ? file : path.join(root, file);
   const ext = path.extname(target).toLowerCase();
   if (allowedExts && !allowedExts.includes(ext)) {
-    throw new OfficeError('UNSUPPORTED_FORMAT', `${file} must end with ${allowedExts.join(', ')}.`);
+    throw new OfficeError('UNSUPPORTED_FORMAT', t('mustEndWith', file, allowedExts.join(', ')));
   }
   const parent = realpath(path.dirname(target)) || findExistingAncestor(path.dirname(target));
   if (!parent || !isInside(parent, root)) {
-    throw new OfficeError('PATH_NOT_ALLOWED', `${file} is outside the task's working folder.`, 'Choose a path inside the working folder.');
+    throw new OfficeError('PATH_NOT_ALLOWED', t('outsideWorkdir', file), t('choosePathInside'));
   }
   const resolved = path.join(realpath(path.dirname(target)) || path.dirname(target), path.basename(target));
   return { path: resolved, root, exists: fs.existsSync(resolved), display: path.relative(root, resolved) };

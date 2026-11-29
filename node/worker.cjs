@@ -1,12 +1,14 @@
 'use strict';
 // Office plugin worker: one JSON-RPC 2.0 message per line on stdin/stdout. Logs go to stderr.
 // Business failures come back as { ok:false, code, message, hint } results so the logic page
-// can show them; JSON-RPC errors are only used for protocol problems.
+// can show them; JSON-RPC errors are only used for protocol problems. Every request carries
+// Cindy's interface language (params.locale), which the messages it produces follow.
 
 const readline = require('node:readline');
 const ops = require('./lib/ops.cjs');
 const officecli = require('./lib/officecli.cjs');
 const { OfficeError } = require('./lib/util.cjs');
+const { t, withLocale } = require('./lib/i18n.cjs');
 
 const MAX_LINE_BYTES = 1000 * 1000;
 
@@ -15,7 +17,7 @@ function write(message) {
   if (Buffer.byteLength(line) > MAX_LINE_BYTES) {
     process.stdout.write(JSON.stringify({
       jsonrpc: '2.0', id: message.id,
-      result: { ok: false, code: 'RESULT_TOO_LARGE', message: 'The result was too large to return.', hint: 'Render fewer pages or a lower dpi.' },
+      result: { ok: false, code: 'RESULT_TOO_LARGE', message: t('resultTooLarge'), hint: t('resultTooLargeHint') },
     }) + '\n');
     return;
   }
@@ -68,7 +70,7 @@ async function handle(request) {
       return;
     }
     process.stderr.write(`[office-kit] ${request.method} failed: ${error && error.stack || error}\n`);
-    write({ jsonrpc: '2.0', id: request.id, result: { ok: false, code: 'INTERNAL_ERROR', message: `Unexpected error: ${String(error && error.message || error).slice(0, 300)}` } });
+    write({ jsonrpc: '2.0', id: request.id, result: { ok: false, code: 'INTERNAL_ERROR', message: t('unexpected', String(error && error.message || error).slice(0, 300)) } });
   }
 }
 
@@ -81,5 +83,7 @@ readline.createInterface({ input: process.stdin }).on('line', (line) => {
     write({ jsonrpc: '2.0', id: null, error: { code: -32700, message: 'Parse error' } });
     return;
   }
-  if (request && request.id !== undefined && typeof request.method === 'string') handle(request);
+  if (!request || request.id === undefined || typeof request.method !== 'string') return;
+  const locale = request.params && typeof request.params === 'object' ? request.params.locale : undefined;
+  withLocale(locale, () => handle(request));
 });
