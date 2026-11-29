@@ -1,0 +1,312 @@
+'use strict';
+// Office preview in the task's right sidebar. The page has no bridge of its own: it talks to the
+// plugin's logic page (main.js) over a same-origin BroadcastChannel and wakes it with /wake.
+
+(() => {
+  const TEXT = {
+    en: {
+      emptyTitle: 'No document yet',
+      emptyHint: 'Ask the AI to preview a Word, Excel, PowerPoint or PDF file from this task, for example “preview report.docx”.',
+      rendering: (n) => `Rendering page ${n}…`, loading: 'Loading…', checking: 'Reloading…',
+      page: 'page', slide: 'slide', sheet: 'sheet',
+      count: (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'}`, of: (i, n) => `${i} / ${n}`,
+      modified: (d) => `modified ${d}`, fit: 'Fit',
+      prev: 'Previous', next: 'Next', refresh: 'Reload the file', zoomIn: 'Zoom in', zoomOut: 'Zoom out', zoomFit: 'Fit to width',
+      docs: 'Previewed files', pages: 'Go to page',
+      updated: 'The file changed — showing the latest version.', missing: 'The file was moved or deleted.',
+      notRunning: 'The Office plugin is not responding. Check that it is enabled.', failed: 'The page could not be loaded.',
+      alt: (name, unit, i) => `${name}, ${unit} ${i}`,
+    },
+    zh: {
+      emptyTitle: '还没有预览的文档',
+      emptyHint: '让 AI 预览这个任务里的 Word、Excel、PowerPoint 或 PDF 文件，例如「预览一下 report.docx」。',
+      rendering: (n) => `正在渲染第 ${n} 页…`, loading: '正在加载…', checking: '正在重新读取…',
+      page: '页', slide: '页', sheet: '个工作表',
+      count: (n, unit) => `${n} ${unit}`, of: (i, n) => `${i} / ${n}`,
+      modified: (d) => `修改于 ${d}`, fit: '适合',
+      prev: '上一页', next: '下一页', refresh: '重新读取文件', zoomIn: '放大', zoomOut: '缩小', zoomFit: '适合宽度',
+      docs: '已预览的文件', pages: '跳到页',
+      updated: '文件有改动，已显示最新版本。', missing: '文件已被移动或删除。',
+      notRunning: 'Office 插件没有响应，请确认它已启用。', failed: '这一页没能加载出来。',
+      alt: (name, unit, i) => `${name} 第 ${i} ${unit}`,
+    },
+  };
+  const ZOOMS = [1, 1.25, 1.5, 2, 3];
+
+  const session = new URLSearchParams(location.search).get('session') || '';
+  const channel = new BroadcastChannel('office-kit-preview');
+  const $ = (id) => document.getElementById(id);
+  const els = {
+    docs: $('docs'), refresh: $('refresh'), meta: $('meta'), viewer: $('viewer'), stage: $('stage'), img: $('page'),
+    empty: $('empty'), emptyTitle: $('emptyTitle'), emptyHint: $('emptyHint'), overlay: $('overlay'),
+    prev: $('prev'), next: $('next'), pageSelect: $('pageSelect'), zoomOut: $('zoomOut'), zoomFit: $('zoomFit'), zoomIn: $('zoomIn'),
+    status: $('status'),
+  };
+
+  let t = TEXT.en;
+  let lang = 'en';
+  let docs = [];        // [{ docId, name, path, kind, lastPage }]
+  let doc = null;       // last rendered page: { docId, name, path, kind, family, pageCount, page, labels, modifiedAt }
+  let zoom = 0;         // index into ZOOMS
+  let busy = false;
+  let seq = 0;
+  let checking = false;
+  const pending = new Map();
+
+  // ------------------------------------------------------------------ messaging
+
+  channel.onmessage = (event) => {
+    const m = event.data;
+    if (!m || m.to !== 'page') return;
+    const entry = m.reqId ? pending.get(m.reqId) : null;
+    if (m.type === 'ack') { if (entry) entry.acked = true; return; }
+    if (m.type === 'progress') { if (entry && entry.onProgress) entry.onProgress(m.message); return; }
+    if (m.type === 'result') {
+      if (!entry) return;
+      pending.delete(m.reqId);
+      clearInterval(entry.timer);
+      if (m.ok) entry.resolve(m.data);
+      else entry.reject(Object.assign(new Error(m.message || t.failed), { code: m.code }));
+      return;
+    }
+    if (m.type === 'show' && m.session === session) { openDoc(m.docId, m.page, true); return; }
+    if (m.type === 'locale') loadLocale().then(renderChrome);
+  };
+
+  function wake() {
+    return fetch('/wake').catch(() => null);
+  }
+
+  /** Ask main.js; resend (waking it) until it acknowledges, then wait for the result. */
+  function ask(op, fields, onProgress) {
+    const reqId = (crypto.randomUUID && crypto.randomUUID()) || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    const message = Object.assign({ to: 'brain', reqId, session, op }, fields || {});
+    return new Promise((resolve, reject) => {
+      const entry = { resolve, reject, onProgress, acked: false, started: Date.now() };
+      pending.set(reqId, entry);
+      const post = () => { if (!entry.acked && pending.has(reqId)) channel.postMessage(message); };
+      wake().then(post);
+      entry.timer = setInterval(() => {
+        const age = Date.now() - entry.started;
+        if (!entry.acked && age > 20000) {
+          clearInterval(entry.timer); pending.delete(reqId); reject(new Error(t.notRunning));
+        } else if (entry.acked && age > 16 * 60 * 1000) {
+          clearInterval(entry.timer); pending.delete(reqId); reject(new Error(t.failed));
+        } else if (!entry.acked) {
+          wake().then(post);
+        }
+      }, 800);
+    });
+  }
+
+  // ------------------------------------------------------------------ rendering
+
+  function unitWord(d) {
+    const target = d || doc;
+    if (!target) return t.page;
+    if (target.family === 'calc' && target.labels) return t.sheet;
+    if (target.family === 'impress') return t.slide;
+    return t.page;
+  }
+
+  function setStatus(text, error) {
+    els.status.textContent = text || '';
+    els.status.classList.toggle('error', Boolean(error));
+  }
+
+  function setBusy(on, label) {
+    busy = on;
+    els.viewer.classList.toggle('loading', on);
+    els.overlay.textContent = on ? (label || t.loading) : '';
+    renderChrome();
+  }
+
+  function renderChrome() {
+    els.emptyTitle.textContent = t.emptyTitle;
+    els.emptyHint.textContent = t.emptyHint;
+    for (const [el, label] of [[els.prev, t.prev], [els.next, t.next], [els.refresh, t.refresh], [els.zoomIn, t.zoomIn], [els.zoomOut, t.zoomOut], [els.zoomFit, t.zoomFit], [els.docs, t.docs], [els.pageSelect, t.pages]]) {
+      el.title = label;
+      el.setAttribute('aria-label', label);
+    }
+    els.zoomFit.textContent = zoom === 0 ? t.fit : `${Math.round(ZOOMS[zoom] * 100)}%`;
+    els.empty.hidden = Boolean(doc) || busy;
+
+    if (els.docs.options.length !== docs.length || docs.some((d, i) => els.docs.options[i].value !== d.docId)) {
+      els.docs.replaceChildren(...docs.map((d) => {
+        const option = document.createElement('option');
+        option.value = d.docId;
+        // Two previewed files can share a name (e.g. a/deck.pptx and b/deck.pptx): show their paths then.
+        option.textContent = docs.some((o) => o !== d && o.name === d.name) ? d.path : d.name;
+        option.title = d.path;
+        return option;
+      }));
+    }
+    if (doc) els.docs.value = doc.docId;
+
+    if (doc) {
+      const parts = [doc.path || doc.name, doc.kind, t.count(doc.pageCount, unitWord())];
+      const date = new Date(doc.modifiedAt);
+      if (!Number.isNaN(date.getTime())) parts.push(t.modified(date.toLocaleString(lang === 'zh' ? 'zh-CN' : 'en')));
+      els.meta.textContent = parts.join(' · ');
+      els.meta.title = els.meta.textContent;
+      if (els.pageSelect.options.length !== doc.pageCount || els.pageSelect.dataset.doc !== doc.docId) {
+        els.pageSelect.dataset.doc = doc.docId;
+        els.pageSelect.replaceChildren();
+        for (let i = 1; i <= doc.pageCount; i++) {
+          const option = document.createElement('option');
+          option.value = String(i);
+          option.textContent = doc.labels ? doc.labels[i - 1] : t.of(i, doc.pageCount);
+          els.pageSelect.append(option);
+        }
+      }
+      els.pageSelect.value = String(doc.page);
+    } else {
+      els.meta.textContent = '';
+      els.pageSelect.replaceChildren();
+    }
+    const ready = Boolean(doc) && !busy;
+    els.docs.disabled = busy || !docs.length;
+    els.refresh.disabled = !ready;
+    els.prev.disabled = !ready || doc.page <= 1;
+    els.next.disabled = !ready || doc.page >= doc.pageCount;
+    els.pageSelect.disabled = !ready || doc.pageCount < 2;
+    els.zoomOut.disabled = !doc || zoom === 0;
+    els.zoomIn.disabled = !doc || zoom === ZOOMS.length - 1;
+    els.zoomFit.disabled = !doc;
+  }
+
+  function applyZoom() {
+    els.stage.style.width = `${ZOOMS[zoom] * 100}%`;
+    renderChrome();
+  }
+
+  async function loadPage(docId, page, options) {
+    const opts = options || {};
+    const mine = ++seq;
+    setBusy(true, opts.refresh ? t.checking : t.rendering(page || 1));
+    if (!opts.keepStatus) setStatus('');
+    try {
+      const data = await ask('page', { docId, page, refresh: Boolean(opts.refresh) }, (message) => {
+        if (mine === seq && message) els.overlay.textContent = message;
+      });
+      if (mine !== seq) return;
+      const previous = doc;
+      doc = { docId: data.docId, name: data.name, path: data.path, kind: data.kind, family: data.family, pageCount: data.pageCount, page: data.page, labels: data.labels || null, modifiedAt: data.modifiedAt };
+      if (!previous || previous.docId !== doc.docId) els.viewer.scrollTo(0, 0);
+      els.img.src = `data:${data.image.mimeType};base64,${data.image.data}`;
+      els.img.width = data.image.width;
+      els.img.height = data.image.height;
+      els.img.alt = t.alt(doc.name, unitWord(), doc.page);
+      els.img.hidden = false;
+      const listed = docs.find((d) => d.docId === doc.docId);
+      if (listed) listed.lastPage = doc.page;
+      if (opts.announce && data.updated) setStatus(t.updated);
+    } catch (error) {
+      if (mine !== seq) return;
+      if (error.code === 'PREVIEW_EXPIRED' || error.code === 'NOT_FOUND') await refreshList();
+      setStatus(error.message || t.failed, true);
+    } finally {
+      if (mine === seq) setBusy(false);
+    }
+  }
+
+  async function refreshList() {
+    const state = await ask('state', {});
+    docs = state.docs || [];
+    if (doc && !docs.some((d) => d.docId === doc.docId)) {
+      doc = null;
+      els.img.hidden = true;
+    }
+    renderChrome();
+    return state;
+  }
+
+  async function openDoc(docId, page, fromAi) {
+    try {
+      if (!docs.some((d) => d.docId === docId)) await refreshList();
+      else if (fromAi) {
+        // Move the file to the top of the list, as main.js already did.
+        docs = [docs.find((d) => d.docId === docId), ...docs.filter((d) => d.docId !== docId)];
+      }
+    } catch (error) {
+      setStatus(error.message || t.failed, true);
+      return;
+    }
+    await loadPage(docId, page, { refresh: fromAi, announce: false });
+  }
+
+  async function start() {
+    await loadLocale();
+    renderChrome();
+    if (!session) return;
+    try {
+      const state = await refreshList();
+      if (state.current) {
+        const current = docs.find((d) => d.docId === state.current);
+        await loadPage(state.current, current ? current.lastPage : 1);
+      }
+    } catch (error) {
+      setStatus(error.message || t.failed, true);
+    }
+  }
+
+  async function loadLocale() {
+    try {
+      const reply = await (await fetch('/app-context')).json();
+      const locale = String((reply.context && (reply.context.uiLocale || reply.context.locale)) || 'en');
+      lang = locale.toLowerCase().startsWith('zh') ? 'zh' : 'en';
+    } catch {
+      lang = 'en';
+    }
+    t = TEXT[lang];
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+  }
+
+  // Reload by itself when the file changes (e.g. the AI edited it), only while the page is visible.
+  setInterval(async () => {
+    if (!doc || busy || checking || document.visibilityState !== 'visible') return;
+    checking = true;
+    try {
+      const result = await ask('check', { docId: doc.docId });
+      if (!result.exists) setStatus(t.missing, true);
+      else if (result.changed && !busy) {
+        await new Promise((r) => setTimeout(r, 1200)); // let a burst of writes settle
+        await loadPage(doc.docId, doc.page, { refresh: true, announce: true });
+      }
+    } catch { /* plugin asleep or busy; try again on the next tick */ }
+    finally { checking = false; }
+  }, 4000);
+
+  // ------------------------------------------------------------------ controls
+
+  const go = (page) => { if (doc && !busy && page >= 1 && page <= doc.pageCount && page !== doc.page) loadPage(doc.docId, page); };
+  els.prev.onclick = () => doc && go(doc.page - 1);
+  els.next.onclick = () => doc && go(doc.page + 1);
+  els.pageSelect.onchange = () => go(Number(els.pageSelect.value));
+  els.refresh.onclick = () => doc && loadPage(doc.docId, doc.page, { refresh: true, announce: true });
+  els.docs.onchange = () => {
+    const target = docs.find((d) => d.docId === els.docs.value);
+    if (target) loadPage(target.docId, target.lastPage || 1);
+  };
+  els.zoomIn.onclick = () => { if (zoom < ZOOMS.length - 1) { zoom++; applyZoom(); } };
+  els.zoomOut.onclick = () => { if (zoom > 0) { zoom--; applyZoom(); } };
+  els.zoomFit.onclick = () => { zoom = 0; applyZoom(); };
+  els.viewer.addEventListener('keydown', (event) => {
+    if (!doc) return;
+    const key = event.key;
+    if (key === 'ArrowLeft' || key === 'PageUp') { event.preventDefault(); go(doc.page - 1); }
+    else if (key === 'ArrowRight' || key === 'PageDown') { event.preventDefault(); go(doc.page + 1); }
+    else if (key === '+' || key === '=') { event.preventDefault(); els.zoomIn.click(); }
+    else if (key === '-') { event.preventDefault(); els.zoomOut.click(); }
+    else if (key === '0') { event.preventDefault(); els.zoomFit.click(); }
+  });
+  let scrollTimer = 0;
+  els.viewer.addEventListener('scroll', () => {
+    els.viewer.classList.add('is-scrolling');
+    clearTimeout(scrollTimer);
+    scrollTimer = setTimeout(() => els.viewer.classList.remove('is-scrolling'), 2000);
+  }, { passive: true });
+
+  applyZoom();
+  start();
+})();

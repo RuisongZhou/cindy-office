@@ -1,0 +1,45 @@
+---
+name: office
+description: Create, read, edit and check Word, Excel, PowerPoint and PDF files (docx, xlsx, pptx, pdf and legacy doc, xls, ppt). Load before working on such files; it explains how to render pages to check layout, convert formats, recalculate formulas and avoid silent formatting loss.
+---
+
+# Office files
+
+The Office plugin (`office-kit`) runs LibreOffice and OfficeCLI on this computer. Call its tools with
+`ghost_call({ ghost_id: "office-kit", tool, args })`. Paths are relative to the task's working folder;
+copy a file there first if it lives elsewhere.
+
+Look and convert (LibreOffice):
+
+- `document_render` — pages, slides or sheets as images: the first two come back for you to see, every page is saved as a PNG path.
+- `document_convert` — legacy `.doc/.xls/.ppt` to `.docx/.xlsx/.pptx`, or to pdf, csv, odt and more; never overwrites unless asked.
+- `document_recalculate` — recompute every formula, store the results, and list error cells.
+- `document_preview` — open the file for the user in the task's right sidebar; it reloads by itself after you edit the file.
+
+Read and edit `.docx/.xlsx/.pptx` (OfficeCLI):
+
+- `document_inspect` — outline, text, or one element by path / selector, with the paths `document_edit` uses.
+- `document_edit` — set, add, remove, move or swap elements, find and replace; all operations apply together or not at all.
+- `document_check` — schema errors and content problems (stale formulas, overflowing numbers, broken references…).
+- `document_fill` — fill `{{key}}` placeholders of a template into a new file.
+- `document_reference` — exact element and property names; look them up instead of guessing.
+
+`document_status` shows which engines are installed. When a tool reports LibreOffice or OfficeCLI missing, pass its hint on
+to the user (OfficeCLI is a one-click install in the plugin's settings) instead of working around it.
+
+## Choosing how to work
+
+- New document from content: Cindy's built-in `make_docx`, `make_pptx`, `make_xlsx` and `render_pdf` are the quickest.
+- Editing an existing `.docx/.xlsx/.pptx`: `document_inspect` to find paths, `document_edit` to change them. It keeps the rest of the formatting and needs no Python.
+- Without OfficeCLI: python-docx, python-pptx, openpyxl (and pypdf for PDFs). Check with `python3 -c "import docx, pptx, openpyxl"`; if they are missing, ask before installing them into a virtual environment, never system-wide.
+- OfficeCLI, python-docx, python-pptx and openpyxl cannot open `.doc`, `.ppt` or `.xls`; convert them with `document_convert` first.
+
+## Pitfalls that lose content silently
+
+- Word: change text inside runs; assigning `paragraph.text` in python-docx drops the paragraph's run formatting (`document_edit` find/replace keeps it). Chinese, Japanese and Korean text needs a `w:eastAsia` font as well as `run.font.name`.
+- PowerPoint: neither python-pptx nor OfficeCLI tells reliably whether text fits its box; render changed slides and look for overflow and overlap.
+- Excel: openpyxl writes formulas without results, so viewers and `data_only` reads see blanks until you run `document_recalculate`; fix every error cell it reports. Formulas set with `document_edit` get their value computed. Saving a workbook loaded with `data_only=True` replaces formulas with values. Writing a pandas DataFrame over an existing workbook drops its other sheets, formulas and formatting.
+- Renders come from LibreOffice and can differ slightly from Microsoft Office; the result lists fonts that were substituted.
+
+Render the pages you changed when layout matters; text, data or speaker-note edits do not need a render.
+Keep the original file unless the user asks to replace it.

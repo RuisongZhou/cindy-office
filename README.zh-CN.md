@@ -1,0 +1,41 @@
+# Office
+
+让 Cindy 里的 AI 像人一样处理 Word、Excel、PowerPoint 和 PDF：把页面渲染成图片看版面、在格式之间转换、重算公式、精确读取和修改文档，并在任务右侧栏里逐页给你预览。
+
+## 提供的能力
+
+| 工具 | 作用 |
+| --- | --- |
+| `document_render` | 把页面、幻灯片或工作表渲染成 PNG，让 AI 检查版面、文字溢出、重叠和字体。 |
+| `document_convert` | 把旧版 `.doc/.xls/.ppt` 转成 `.docx/.xlsx/.pptx`，或把文档转成 PDF、CSV、ODF、RTF、TXT、HTML。 |
+| `document_recalculate` | 重算全部公式并保存结果，列出 `#REF!`、`#DIV/0!` 等错误单元格。 |
+| `document_preview` | 在任务右侧栏的 **Office** 页签里打开文件：翻页、缩放、在本任务预览过的文件之间切换。文件改动后自动刷新，可以边看边让 AI 改。 |
+| `document_inspect` | 读取 docx / xlsx / pptx 的结构（大纲、正文、按路径或查询读任意元素）。 |
+| `document_edit` | 直接修改 docx / xlsx / pptx 并保留原有格式：文字、查找替换、表格、单元格和公式、幻灯片、形状、图片、图表。所有改动要么一起生效、要么都不生效；旧版本保留一天。 |
+| `document_check` | 找问题：会让 Office 提示修复的结构错误、过期或出错的公式、超出列宽的数字、失效引用等。 |
+| `document_fill` | 把模板里的 `{{key}}` 占位符填好，另存为新文件。 |
+| `document_reference` | 查编辑时要用的准确元素名和属性名。 |
+| `document_status` | 查看本机装了哪些引擎、缺的怎么装。 |
+
+插件还会装一个 **office** 技能，告诉 AI 编辑 Office 文件时怎样避免悄悄丢格式（Word 的 run 格式、中日韩字体、幻灯片文字溢出、Excel 公式结果等）。
+
+## 需要什么
+
+- 本机装有 **LibreOffice**，用来处理 Office 文件。macOS：`brew install --cask libreoffice` 或到 <https://www.libreoffice.org/download/> 下载；Windows：`winget install TheDocumentFoundation.LibreOffice`；Linux：用发行版的 `libreoffice` 软件包。
+- **Poppler**（可选），PDF 页面渲染更快更清晰。没有时会改用 macOS QuickLook 或 LibreOffice。
+- **OfficeCLI**，用于读取、编辑、检查和填充文档。在本插件的设置里点「一键安装 OfficeCLI」：插件从 GitHub 下载 [OfficeCLI](https://github.com/iOfficeAI/OfficeCLI) 官方发布版（Apache-2.0，约 35 MB），失败时改用它的官方镜像，并核对 SHA-256（macOS 上还核对 AionUi Inc. 的开发者签名）。只装进插件自己的文件夹，不改 PATH、不往其它 AI 工具里装技能，也不开启它的自动更新。你自己装过的 OfficeCLI 也能直接用。
+
+除非你在设置里点安装，插件不会下载任何东西。设置页和 `document_status` 都能看到检测结果。
+
+## 文件与隐私
+
+- 全部在本机处理，文件不会离开你的电脑。
+- 只读写任务工作目录里的文件。转换结果写在原文件旁边，除非你要求，否则不会覆盖已有文件；计划模式下输出放在临时文件夹。
+- LibreOffice 使用插件自己的独立配置并禁用宏，不会改动你自己的 LibreOffice 设置。OfficeCLI 不留后台进程、不自动更新，配置放在插件自己的文件夹里。
+- 渲染出的页面在临时文件夹保留一天；转换出的 PDF 和预览图缓存在用户缓存目录（`cindy-office-kit`）里，有容量上限。
+
+## 注意
+
+- 页面由 LibreOffice 渲染，和 Microsoft Office 可能有细微差别，文档用到本机没有的字体时更明显。macOS 上插件会顺带使用 Microsoft Office 自带的字体，并把常见的中日韩 Windows 字体对应到 macOS 上的同类字体。
+- 工作簿里每个可见工作表渲染成一页。
+- `document_recalculate` 会经 LibreOffice 重新保存工作簿；替换原文件前请检查图表、数据透视表和宏。

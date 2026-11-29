@@ -1,0 +1,468 @@
+{
+  "schemaVersion": 3,
+  "minCindyVersion": "0.1.148",
+  "id": "office-kit",
+  "name": "Office",
+  "description": "Render, convert, recalculate, inspect and edit Word, Excel, PowerPoint and PDF files on this computer with LibreOffice and OfficeCLI, and preview them in the task's sidebar.",
+  "whenToUse": "Checking how a Word, Excel, PowerPoint or PDF file looks, reading its structure, editing an existing docx/xlsx/pptx precisely, converting formats or legacy doc/xls/ppt, recalculating Excel formulas, finding document problems, filling templates, or previewing a document for the user.",
+  "readme": {
+    "en": "README.md",
+    "zh-CN": "README.zh-CN.md"
+  },
+  "locales": {
+    "en": "locales/en.json",
+    "zh-CN": "locales/zh-CN.json"
+  },
+  "version": "1.0.0",
+  "entry": "main.js",
+  "launch": "on-demand",
+  "command": "office",
+  "settingsHtml": "settings.html",
+  "sessionContext": true,
+  "taskView": {
+    "title": "Office",
+    "html": "ui/task.html"
+  },
+  "tools": [
+    {
+      "name": "document_render",
+      "description": "Render pages, slides or sheets of a Word, Excel, PowerPoint or PDF file in the task's working folder to PNG images, to check layout, text overflow, overlap and fonts. The first two pages are shown to you; every rendered page is saved as a PNG in a temporary folder and its path returned. Runs LibreOffice (and Poppler when installed) on this computer; the file itself is not changed.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string",
+            "description": "File path, relative to the task's working folder or absolute inside it: doc, docx, docm, odt, rtf, txt, xls, xlsx, xlsm, xlsb, ods, csv, ppt, pptx, pptm, odp or pdf."
+          },
+          "pages": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "maxItems": 20,
+            "description": "One-based pages or slides to render, at most 20. Omit to render the first 20. In a workbook each visible sheet is one page, in sheet order."
+          },
+          "sheet": {
+            "type": "string",
+            "description": "Workbooks only: exact name of a visible sheet to render instead of pages."
+          },
+          "dpi": {
+            "type": "integer",
+            "minimum": 24,
+            "maximum": 600,
+            "description": "Resolution of the saved PNG files, 24-600; default 144."
+          },
+          "renderer": {
+            "type": "string",
+            "enum": [
+              "auto",
+              "poppler",
+              "libreoffice"
+            ],
+            "description": "How PDF pages become images. Omit for the best available (Poppler, then macOS QuickLook, then LibreOffice)."
+          }
+        },
+        "required": [
+          "input"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "document_convert",
+      "description": "Convert a Word, Excel or PowerPoint file in the task's working folder to another format with the LibreOffice on this computer, e.g. legacy doc/xls/ppt to docx/xlsx/pptx so python-docx, openpyxl or python-pptx can open them, or any of them to PDF. Writes the new file next to the source (or to output) without changing the source, and never replaces an existing file unless overwrite is true. In a read-only (plan mode) task the file goes to a temporary folder.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string",
+            "description": "File path, relative to the task's working folder or absolute inside it."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "pdf",
+              "docx",
+              "doc",
+              "odt",
+              "rtf",
+              "txt",
+              "html",
+              "xlsx",
+              "xls",
+              "ods",
+              "csv",
+              "pptx",
+              "ppt",
+              "odp"
+            ],
+            "description": "Target format. Word: pdf, docx, doc, odt, rtf, txt, html. Excel: pdf, xlsx, xls, ods, csv, html. PowerPoint: pdf, pptx, ppt, odp."
+          },
+          "output": {
+            "type": "string",
+            "description": "Destination file or folder inside the working folder. Default: next to the source with the new extension, adding (2), (3)... when the name is taken."
+          },
+          "sheet": {
+            "type": "string",
+            "description": "CSV only: exact worksheet name. Omit to export every sheet of a multi-sheet workbook as its own CSV file."
+          },
+          "overwrite": {
+            "type": "boolean",
+            "description": "Replace an existing output file. Only when the user asked for it."
+          }
+        },
+        "required": [
+          "input",
+          "format"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "document_recalculate",
+      "description": "Recalculate every formula of an Excel or OpenDocument workbook in the task's working folder with LibreOffice and save formulas together with their results, so viewers and data-only readers see real values. Returns the formula count and the error cells found (#REF!, #DIV/0!, #NAME?, #N/A, #VALUE!...). Writes <name>.recalculated.<ext> next to the source by default; LibreOffice re-saves the workbook, so keep the original unless the user asks to replace it.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string",
+            "description": "Workbook path (xlsx, xlsm, xls, xlsb or ods), relative to the task's working folder or absolute inside it."
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "xlsx",
+              "xlsm",
+              "ods",
+              "xls"
+            ],
+            "description": "Output format; default keeps the input's format (xlsb becomes xlsx). Error cells are listed for xlsx and xlsm."
+          },
+          "output": {
+            "type": "string",
+            "description": "Destination file or folder inside the working folder. The input path itself, together with overwrite:true, replaces the original."
+          },
+          "overwrite": {
+            "type": "boolean",
+            "description": "Replace an existing output file, or the original when output is the input path. Only when the user asked for it."
+          }
+        },
+        "required": [
+          "input"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "document_preview",
+      "description": "Open a Word, Excel, PowerPoint or PDF file from the task's working folder in the Office tab of this task's right sidebar, rendered with LibreOffice. The user can page through it, zoom and switch between files previewed in this task, and the preview reloads by itself when the file changes, so it can stay open while you edit the file. Use when the user wants to look at a document; to check the layout yourself use document_render.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string",
+            "description": "File path, relative to the task's working folder or absolute inside it."
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Page, slide or sheet to show; default 1, or the page last shown for this file."
+          }
+        },
+        "required": [
+          "input"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "document_inspect",
+      "description": "Read the structure and content of a .docx, .xlsx or .pptx in the task's working folder with OfficeCLI, as JSON with stable element paths (e.g. /body/p[3], /Sheet1/B2, /slide[2]/shape[1]) to use in document_edit. Give one of: view (overview), path (one element and its children), or selector (CSS-like search). Formula cells report both the saved and the recomputed value. Read-only; needs OfficeCLI (one-click install in the plugin's settings).",
+      "approval": "auto",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string",
+            "description": "File path, relative to the task's working folder or absolute inside it: .docx, .xlsx or .pptx (convert legacy formats with document_convert first)."
+          },
+          "view": {
+            "type": "string",
+            "enum": [
+              "outline",
+              "text",
+              "annotated",
+              "stats",
+              "issues"
+            ],
+            "description": "Overview when no path or selector is given; default outline. annotated shows fonts and sizes per element; issues lists problems."
+          },
+          "path": {
+            "type": "string",
+            "description": "Element path to read, e.g. /body/p[3], /body/tbl[1], /Sheet1/A1:D20, /slide[2]. Use / for the whole document."
+          },
+          "depth": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 5,
+            "description": "Levels of children to include with path; default 1."
+          },
+          "selector": {
+            "type": "string",
+            "description": "CSS-like query, e.g. paragraph[style=Heading1], run:contains(TODO), shape:contains(Revenue), cell:contains(Total), row[Salary>5000]."
+          },
+          "start": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "view text: first paragraph or line."
+          },
+          "end": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "view text: last paragraph or line."
+          },
+          "maxLines": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2000,
+            "description": "view: maximum lines, rows or slides; default 300."
+          },
+          "range": {
+            "type": "string",
+            "description": "Workbooks, view text: a cell range such as Summary!A1:F30."
+          }
+        },
+        "required": [
+          "input"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "document_edit",
+      "description": "Change a .docx, .xlsx or .pptx in the task's working folder with OfficeCLI, keeping all other formatting: set text or properties, find and replace, add or remove elements (paragraphs, runs, tables, cells, formulas, slides, shapes, pictures, charts), move or swap them. All operations apply together or not at all. Edits the file in place (a copy of the previous version is kept for 24 hours) unless output is given; create:true starts a new blank document. Get paths from document_inspect and property names from document_reference instead of guessing. Picture and media files must be inside the working folder. Not available in plan mode; needs OfficeCLI.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string",
+            "description": "File to edit (or create), relative to the task's working folder or absolute inside it: .docx, .xlsx or .pptx."
+          },
+          "operations": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 200,
+            "description": "Applied in order as one batch.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "command": {
+                  "type": "string",
+                  "enum": [
+                    "set",
+                    "add",
+                    "remove",
+                    "move",
+                    "swap",
+                    "raw-set"
+                  ],
+                  "description": "set: change path's properties (props find/replace for text replacement). add: new element of type under parent. remove/move/swap: by path. raw-set: XML fallback."
+                },
+                "path": {
+                  "type": "string",
+                  "description": "Target element path (set, remove, move, swap)."
+                },
+                "parent": {
+                  "type": "string",
+                  "description": "add: parent path, e.g. / for a new slide or sheet, /body, /slide[1], /Sheet1."
+                },
+                "type": {
+                  "type": "string",
+                  "description": "add: element type, e.g. slide, shape, picture, table, chart, paragraph, run, sheet, row, cell."
+                },
+                "props": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean"
+                    ]
+                  },
+                  "description": "Property values, e.g. {\"text\":\"Q4\",\"bold\":true,\"size\":24,\"color\":\"1F4E79\",\"x\":\"2cm\"}, {\"formula\":\"SUM(B2:B9)\"}, {\"find\":\"old\",\"replace\":\"new\"}, {\"src\":\"images/chart.png\"}."
+                },
+                "to": {
+                  "type": "string",
+                  "description": "move: new parent path."
+                },
+                "index": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "description": "move: zero-based position."
+                },
+                "after": {
+                  "type": "string",
+                  "description": "move: place after this path."
+                },
+                "before": {
+                  "type": "string",
+                  "description": "move: place before this path."
+                },
+                "path2": {
+                  "type": "string",
+                  "description": "swap: the second element."
+                },
+                "part": {
+                  "type": "string",
+                  "description": "raw-set: part, e.g. /document, /styles, /slide[1], /Sheet1."
+                },
+                "xpath": {
+                  "type": "string",
+                  "description": "raw-set: XPath of the target node."
+                },
+                "action": {
+                  "type": "string",
+                  "description": "raw-set: append, prepend, replace, remove, setattr …"
+                },
+                "xml": {
+                  "type": "string",
+                  "description": "raw-set: XML fragment."
+                }
+              },
+              "required": [
+                "command"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "create": {
+            "type": "boolean",
+            "description": "Create input as a new blank document first."
+          },
+          "output": {
+            "type": "string",
+            "description": "Write the result to this new file instead of changing input."
+          },
+          "overwrite": {
+            "type": "boolean",
+            "description": "Replace an existing output (or an existing file with create). Only when the user asked."
+          }
+        },
+        "required": [
+          "input",
+          "operations"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "document_check",
+      "description": "Check a .docx, .xlsx or .pptx in the task's working folder for problems with OfficeCLI: OpenXML schema errors that can make Office ask to repair the file, plus content issues such as stale or failing formulas, numbers too wide for their column, broken references, low-contrast text or distorted pictures. Read-only; needs OfficeCLI.",
+      "approval": "auto",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string",
+            "description": "File path, relative to the task's working folder or absolute inside it: .docx, .xlsx or .pptx (convert legacy formats with document_convert first)."
+          },
+          "type": {
+            "type": "string",
+            "description": "Optional issue filter: format, content, structure, or a subtype such as formula_cache_stale."
+          }
+        },
+        "required": [
+          "input"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "document_fill",
+      "description": "Fill a .docx, .xlsx or .pptx template from the task's working folder: replace {{key}} placeholders in text, tables, shapes, headers, footers and chart titles with values from data, and save the result as a new file. The template is not changed. Not available in plan mode; needs OfficeCLI.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "template": {
+            "type": "string",
+            "description": "Template path inside the task's working folder, with {{key}} placeholders."
+          },
+          "output": {
+            "type": "string",
+            "description": "New file to write, same format as the template."
+          },
+          "data": {
+            "type": "object",
+            "description": "Placeholder values, e.g. {\"client\":\"Acme\",\"total\":\"$5,200\"}."
+          },
+          "overwrite": {
+            "type": "boolean",
+            "description": "Replace an existing output. Only when the user asked."
+          }
+        },
+        "required": [
+          "template",
+          "output",
+          "data"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "document_reference",
+      "description": "OfficeCLI's reference for document_edit and document_inspect: the elements of a format, and for a command and element the exact property names, units and accepted values. Use it instead of guessing property names. Read-only; needs OfficeCLI.",
+      "approval": "auto",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "docx",
+              "xlsx",
+              "pptx"
+            ]
+          },
+          "command": {
+            "type": "string",
+            "description": "Optional: set, add, get, query or remove."
+          },
+          "element": {
+            "type": "string",
+            "description": "Optional with command: element type, e.g. shape, picture, chart, paragraph, run, table, cell."
+          }
+        },
+        "required": [
+          "format"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "document_status",
+      "description": "Report which Office engines are installed on this computer (LibreOffice, Poppler, macOS QuickLook, OfficeCLI) with their versions and paths, and how to get what is missing. Read-only.",
+      "approval": "auto",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      }
+    }
+  ],
+  "node": {
+    "entry": "node/worker.cjs",
+    "protocol": "json-rpc-stdio",
+    "lifecycle": "on-demand",
+    "idleTimeoutSeconds": 600
+  },
+  "skill": {
+    "items": [
+      {
+        "dir": "skills/office",
+        "name": "office",
+        "description": "Create, read, edit and check Word, Excel, PowerPoint and PDF files (docx, xlsx, pptx, pdf and legacy doc, xls, ppt). Load before working on such files; it explains how to render pages to check layout, convert formats, recalculate formulas and avoid silent formatting loss."
+      }
+    ]
+  }
+}

@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  /* Colours come from the tokens Cindy injects (Light / Dark / custom themes); the fallbacks only
+     serve old hosts. The page background and color-scheme are left to the host. */
+  body { margin: 0; padding: 16px; font: 13px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text-primary, #1a1a1a); }
+  [hidden] { display: none !important; }
+  .top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+  .top .lead { color: var(--text-secondary, #5c5c58); }
+  .card { border: 1px solid var(--border-default, #e4e4e0); border-radius: 12px; padding: 14px; margin: 0 0 12px; }
+  .head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .title { font-size: 14px; font-weight: 600; }
+  .desc { margin: 4px 0 0; color: var(--text-secondary, #5c5c58); }
+  .badge { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 22px; padding: 0 10px; border-radius: 999px; font-size: 12px; font-weight: 500;
+    background: var(--surface-chip, #efefec); color: var(--text-secondary, #5c5c58); }
+  .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .badge[data-tone="success"] { color: var(--status-success, #2f7d4f); }
+  .badge[data-tone="error"] { color: var(--error-fg, #b42318); }
+  .badge[data-tone="warning"] { color: var(--warning-fg, #b54708); }
+  .facts { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 12px 0 0; }
+  .facts dt { color: var(--text-secondary, #5c5c58); }
+  .facts dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+  .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+  .actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; }
+  button { height: 32px; padding: 0 18px; border-radius: 999px; border: 1px solid var(--border-default, #e4e4e0); background: transparent;
+    color: var(--text-primary, #1a1a1a); font: inherit; font-weight: 500; cursor: pointer; }
+  button.primary { background: var(--text-primary, #1a1a1a); color: var(--surface, #fff); border-color: transparent; }
+  button:hover:not(:disabled) { background: var(--surface-chip, #efefec); }
+  button.primary:hover:not(:disabled) { opacity: .88; background: var(--text-primary, #1a1a1a); }
+  button.link { border: 0; padding: 0 6px; color: var(--text-secondary, #5c5c58); font-weight: 400; }
+  button:disabled { opacity: .5; cursor: default; }
+  button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--focus-ring, #4c8bf5); outline-offset: 2px; }
+  button.icon { width: 32px; padding: 0; display: inline-grid; place-items: center; border: 0; }
+  .status { color: var(--text-secondary, #5c5c58); }
+  .status[data-tone="error"] { color: var(--error-fg, #b42318); }
+  .progress { margin: 12px 0 0; max-width: 520px; }
+  .row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .row > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .progress .head-row { font-size: 12px; color: var(--text-secondary, #5c5c58); }
+  .progress .foot-row { margin-top: 2px; font-size: 11px; color: var(--text-tertiary, #8a8a86); }
+  .num { flex: none; font-variant-numeric: tabular-nums; color: var(--text-tertiary, #8a8a86); }
+  .bar { height: 4px; margin: 6px 0 4px; border-radius: 999px; overflow: hidden; background: var(--surface-chip, rgba(128, 128, 128, .2)); }
+  .bar > div { width: 0; height: 100%; border-radius: inherit; background: var(--text-primary, #1a1a1a); transition: width 150ms ease-out; }
+  details.log { margin: 10px 0 0; font-size: 12px; max-width: 520px; }
+  details.log summary { width: max-content; max-width: 100%; cursor: pointer; color: var(--text-secondary, #5c5c58); }
+  details.log pre { margin: 6px 0 0; max-height: 180px; overflow: auto; padding: 8px 10px; border: 1px solid var(--border-default, #e4e4e0); border-radius: 8px;
+    font: 11px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--text-secondary, #5c5c58); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .foot { margin: 12px 0 0; color: var(--text-tertiary, #8a8a86); font-size: 12px; }
+  .foot a, .hint a { color: inherit; }
+  .hint { margin: 8px 0 0; color: var(--text-secondary, #5c5c58); font-size: 12px; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+  <div class="top">
+    <span class="lead" id="lead"></span>
+    <button type="button" class="icon" id="refresh" disabled>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 7v5h-5M4 17v-5h5"/><path d="M6.1 7a7 7 0 0 1 11.6-1L20 9M4 15l2.3 3a7 7 0 0 0 11.6-1"/></svg>
+    </button>
+  </div>
+
+  <section class="card" aria-labelledby="oc-title">
+    <div class="head">
+      <span class="title" id="oc-title">OfficeCLI</span>
+      <span class="badge" id="oc-badge" role="status" aria-live="polite"></span>
+    </div>
+    <p class="desc" id="oc-desc"></p>
+    <dl class="facts" id="oc-facts" hidden>
+      <dt id="oc-label-version"></dt><dd id="oc-version"></dd>
+      <dt id="oc-label-path"></dt><dd id="oc-path" class="mono"></dd>
+      <dt id="oc-label-source"></dt><dd id="oc-source"></dd>
+    </dl>
+    <div class="actions">
+      <button type="button" class="primary" id="oc-main" disabled></button>
+      <button type="button" id="oc-check" disabled></button>
+      <button type="button" class="link" id="oc-remove" hidden></button>
+      <span class="status" id="oc-status" role="status" aria-live="polite"></span>
+    </div>
+    <div class="progress" id="oc-progress" hidden>
+      <div class="row head-row"><span id="oc-step"></span><span class="num" id="oc-percent"></span></div>
+      <div class="bar" id="oc-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" hidden><div id="oc-fill"></div></div>
+      <div class="row foot-row"><span id="oc-detail"></span><span class="num" id="oc-rate"></span></div>
+    </div>
+    <details class="log" id="oc-log" hidden>
+      <summary id="oc-log-title"></summary>
+      <pre id="oc-log-lines"></pre>
+    </details>
+    <p class="foot" id="oc-foot"></p>
+  </section>
+
+  <section class="card" aria-labelledby="lo-title">
+    <div class="head">
+      <span class="title" id="lo-title">LibreOffice</span>
+      <span class="badge" id="lo-badge" role="status"></span>
+    </div>
+    <p class="desc" id="lo-desc"></p>
+    <dl class="facts" id="lo-facts" hidden>
+      <dt id="lo-label-version"></dt><dd id="lo-version"></dd>
+      <dt id="lo-label-path"></dt><dd id="lo-path" class="mono"></dd>
+    </dl>
+    <p class="hint" id="lo-hint" hidden></p>
+    <dl class="facts">
+      <dt>Poppler</dt><dd id="pp-state"></dd>
+    </dl>
+  </section>
+
+  <script src="/settings.js"></script>
+</body>
+</html>
