@@ -3,7 +3,7 @@
   "minCindyVersion": "0.1.148",
   "id": "office-kit",
   "name": "Office",
-  "description": "Render, convert, recalculate, inspect and edit Word, Excel, PowerPoint and PDF files on this computer with LibreOffice and OfficeCLI, and preview them in the task's sidebar.",
+  "description": "Render, convert, recalculate, inspect and edit Word, Excel, PowerPoint and PDF files on this computer with Microsoft Office (LibreOffice when Office is not installed) and OfficeCLI, and preview them in the task's sidebar.",
   "whenToUse": "Checking how a Word, Excel, PowerPoint or PDF file looks, reading its structure, editing an existing docx/xlsx/pptx precisely, converting formats or legacy doc/xls/ppt, recalculating Excel formulas, finding document problems, filling templates, or previewing a document for the user.",
   "readme": {
     "en": "README.md",
@@ -13,7 +13,7 @@
     "en": "locales/en.json",
     "zh-CN": "locales/zh-CN.json"
   },
-  "version": "1.0.1",
+  "version": "1.1.0",
   "entry": "main.js",
   "launch": "on-demand",
   "command": "office",
@@ -26,7 +26,7 @@
   "tools": [
     {
       "name": "document_render",
-      "description": "Render pages, slides or sheets of a Word, Excel, PowerPoint or PDF file in the task's working folder to PNG images, to check layout, text overflow, overlap and fonts. The first two pages are shown to you; every rendered page is saved as a PNG in a temporary folder and its path returned. Runs LibreOffice (and Poppler when installed) on this computer; the file itself is not changed.",
+      "description": "Render pages, slides or sheets of a Word, Excel, PowerPoint or PDF file in the task's working folder to PNG images, to check layout, text overflow, overlap and fonts. The first two pages are shown to you; every rendered page is saved as a PNG in a temporary folder and its path returned. Uses Microsoft Word, Excel or PowerPoint on this computer when installed, so pages look as they do in Office, otherwise LibreOffice; the result names the program in converter. The file itself is not changed.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -41,7 +41,7 @@
               "minimum": 1
             },
             "maxItems": 20,
-            "description": "One-based pages or slides to render, at most 20. Omit to render the first 20. In a workbook each visible sheet is one page, in sheet order."
+            "description": "One-based pages or slides to render, at most 20. Omit to render the first 20. For a workbook rendered by Excel, pages follow each sheet's print layout; with LibreOffice each visible sheet is one page, in sheet order."
           },
           "sheet": {
             "type": "string",
@@ -71,7 +71,7 @@
     },
     {
       "name": "document_convert",
-      "description": "Convert a Word, Excel or PowerPoint file in the task's working folder to another format with the LibreOffice on this computer, e.g. legacy doc/xls/ppt to docx/xlsx/pptx so python-docx, openpyxl or python-pptx can open them, or any of them to PDF. Writes the new file next to the source (or to output) without changing the source, and never replaces an existing file unless overwrite is true. In a read-only (plan mode) task the file goes to a temporary folder.",
+      "description": "Convert a Word, Excel or PowerPoint file in the task's working folder to another format, e.g. legacy doc/xls/ppt to docx/xlsx/pptx so python-docx, openpyxl or python-pptx can open them, or any of them to PDF. Microsoft Office converts when it is installed and writes the format (pdf, docx, doc, rtf, xlsx, xls, pptx, ppt); LibreOffice does the rest. Writes the new file next to the source (or to output) without changing the source, and never replaces an existing file unless overwrite is true. In a read-only (plan mode) task the file goes to a temporary folder.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -121,7 +121,7 @@
     },
     {
       "name": "document_recalculate",
-      "description": "Recalculate every formula of an Excel or OpenDocument workbook in the task's working folder with LibreOffice and save formulas together with their results, so viewers and data-only readers see real values. Returns the formula count and the error cells found (#REF!, #DIV/0!, #NAME?, #N/A, #VALUE!...). Writes <name>.recalculated.<ext> next to the source by default; LibreOffice re-saves the workbook, so keep the original unless the user asks to replace it.",
+      "description": "Recalculate every formula of an Excel or OpenDocument workbook in the task's working folder and save formulas together with their results, so viewers and data-only readers see real values. Uses Microsoft Excel when installed (xlsx, xlsm, xls output), otherwise LibreOffice. Returns the formula count and the error cells found (#REF!, #DIV/0!, #NAME?, #N/A, #VALUE!...). Writes <name>.recalculated.<ext> next to the source by default; the workbook is re-saved, so keep the original unless the user asks to replace it.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -156,7 +156,7 @@
     },
     {
       "name": "document_preview",
-      "description": "Open a Word, Excel, PowerPoint or PDF file from the task's working folder in the Office tab of this task's right sidebar, rendered with LibreOffice. The user can page through it, zoom and switch between files previewed in this task, and the preview reloads by itself when the file changes, so it can stay open while you edit the file. Use when the user wants to look at a document; to check the layout yourself use document_render.",
+      "description": "Open a Word, Excel, PowerPoint or PDF file from the task's working folder in the Office tab of this task's right sidebar, rendered with Microsoft Office when installed (otherwise LibreOffice). The user can page through it, zoom and switch between files previewed in this task, and the preview reloads by itself when the file changes, so it can stay open while you edit the file. Use when the user wants to look at a document; to check the layout yourself use document_render.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -441,7 +441,7 @@
     },
     {
       "name": "document_status",
-      "description": "Report which Office engines are installed on this computer (LibreOffice, Poppler, macOS QuickLook, OfficeCLI) with their versions and paths, and how to get what is missing. Read-only.",
+      "description": "Report which Office engines are installed on this computer (Microsoft Word, Excel and PowerPoint, LibreOffice, Poppler, macOS QuickLook, OfficeCLI) with their versions and paths, and how to get what is missing. Read-only.",
       "approval": "auto",
       "parameters": {
         "type": "object",

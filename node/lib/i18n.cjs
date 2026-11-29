@@ -51,7 +51,7 @@ const en = {
   popplerInstallWin: 'Optional: install Poppler for Windows and add its Library\\bin folder to PATH.',
   loInstallLinux: 'Install LibreOffice with your package manager, e.g. sudo apt install libreoffice-writer libreoffice-calc libreoffice-impress (Debian/Ubuntu) or sudo dnf install libreoffice (Fedora).',
   popplerInstallLinux: 'Optional, for faster PDF pages: sudo apt install poppler-utils (or the poppler-utils package of your distribution).',
-  loMissing: 'LibreOffice is not installed on this computer, so Office files cannot be rendered or converted.',
+  loMissing: 'Neither Microsoft Office (for doc, docx, xls, xlsx, ppt, pptx…) nor LibreOffice is available for this file, so it cannot be rendered or converted.',
   loTimeout: (s) => `LibreOffice did not finish within ${s} seconds.`,
   loTimeoutHint: 'Very large or damaged files can take too long; try fewer pages, or open and re-save the file in Office first.',
   conversionFailed: (detail) => `LibreOffice could not convert this file${detail ? `: ${detail}` : '.'}`,
@@ -207,6 +207,20 @@ const en = {
   logShaOk: 'SHA-256 matches the release.',
   logSigned: (team) => `Signed by AionUi Inc. (team ${team}).`,
   logInstalledTo: (p) => `Installed to ${p}.`,
+
+  // Microsoft Office
+  tickOffice: (app) => `Opening with Microsoft ${app}…`,
+  tickOfficeStill: (app) => `Microsoft ${app} is still working…`,
+  msNoResponse: (app) => `Microsoft ${app} did not respond.`,
+  msNotOpened: (app) => `Microsoft ${app} did not open the file.`,
+  msWindowHint: (app) => `${app} may be showing a sign-in, activation or other window. Open ${app}, finish or close that window, then try again.`,
+  msNotAllowed: (app) => `Cindy is not allowed to control Microsoft ${app}.`,
+  msNotAllowedHint: (app) => `Allow it in System Settings → Privacy & Security → Automation → Cindy → Microsoft ${app}, then try again.`,
+  msFailed: (app, detail) => `Microsoft ${app} could not process the file: ${detail}`,
+  msNoOutput: (app) => `Microsoft ${app} did not produce the output file.`,
+  noteOfficeFallback: (app, reason) => `Microsoft ${app} could not be used (${reason}); LibreOffice was used instead, so the result can differ from Office.`,
+  noteExcelPages: 'Pages follow each sheet\'s print layout in Excel. Formulas show their saved results; run document_recalculate first when values may be stale.',
+  noteRecalcExcel: (by) => `Recalculated and saved by ${by}.`,
 };
 
 const zh = {
@@ -248,7 +262,7 @@ const zh = {
   popplerInstallWin: '可选：安装 Poppler for Windows，并把它的 Library\\bin 文件夹加入 PATH。',
   loInstallLinux: '用系统的包管理器安装 LibreOffice，例如 sudo apt install libreoffice-writer libreoffice-calc libreoffice-impress（Debian/Ubuntu）或 sudo dnf install libreoffice（Fedora）。',
   popplerInstallLinux: '可选，PDF 页面更快：sudo apt install poppler-utils（或你所用发行版的 poppler-utils 包）。',
-  loMissing: '这台电脑没有安装 LibreOffice，无法渲染或转换 Office 文件。',
+  loMissing: '这个文件既没有可用的 Microsoft Office（处理 doc、docx、xls、xlsx、ppt、pptx 等），也没有安装 LibreOffice，无法渲染或转换。',
   loTimeout: (s) => `LibreOffice 在 ${s} 秒内没有完成。`,
   loTimeoutHint: '文件太大或已损坏时可能耗时过长；可以少处理几页，或先在 Office 里打开并重新保存。',
   conversionFailed: (detail) => `LibreOffice 无法转换这个文件${detail ? `：${detail}` : '。'}`,
@@ -396,6 +410,19 @@ const zh = {
   logShaOk: 'SHA-256 与发布信息一致。',
   logSigned: (team) => `由 AionUi Inc. 签名（团队 ${team}）。`,
   logInstalledTo: (p) => `已安装到 ${p}。`,
+
+  tickOffice: (app) => `正在用 Microsoft ${app} 打开…`,
+  tickOfficeStill: (app) => `Microsoft ${app} 仍在处理…`,
+  msNoResponse: (app) => `Microsoft ${app} 没有响应。`,
+  msNotOpened: (app) => `Microsoft ${app} 没有打开这个文件。`,
+  msWindowHint: (app) => `${app} 可能正显示登录、激活或其他窗口。请打开 ${app}，完成或关掉那个窗口后再试。`,
+  msNotAllowed: (app) => `Cindy 没有获得控制 Microsoft ${app} 的权限。`,
+  msNotAllowedHint: (app) => `请到「系统设置 → 隐私与安全性 → 自动化 → Cindy」里打开 Microsoft ${app}，然后再试。`,
+  msFailed: (app, detail) => `Microsoft ${app} 无法处理这个文件：${detail}`,
+  msNoOutput: (app) => `Microsoft ${app} 没有生成输出文件。`,
+  noteOfficeFallback: (app, reason) => `Microsoft ${app} 这次用不了（${reason}），已改用 LibreOffice，结果可能和 Office 有差别。`,
+  noteExcelPages: '页面按 Excel 里各工作表的打印版式分页。公式显示的是已保存的结果；数值可能过时的话，先运行 document_recalculate。',
+  noteRecalcExcel: (by) => `已由 ${by} 重算并保存。`,
 };
 
 const CATALOGS = { en, zh };

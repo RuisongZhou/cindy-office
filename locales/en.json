@@ -1,4 +1,4 @@
 {
   "name": "Office",
-  "description": "Render, convert, recalculate, inspect and edit Word, Excel, PowerPoint and PDF files on this computer with LibreOffice and OfficeCLI, and preview them in the task's sidebar."
+  "description": "Render, convert, recalculate, inspect and edit Word, Excel, PowerPoint and PDF files on this computer with Microsoft Office (LibreOffice when Office is not installed) and OfficeCLI, and preview them in the task's sidebar."
 }

@@ -5,7 +5,7 @@
 // answers the sidebar and settings pages. Messages follow Cindy's interface language
 // (Simplified Chinese, otherwise English); the worker gets it with every request.
 
-const NODE_TIMEOUT_MS = 120000; // silence window: the worker reports progress while LibreOffice runs
+const NODE_TIMEOUT_MS = 120000; // silence window: the worker reports progress while Office or LibreOffice runs
 const NODE_MAX_TOTAL_MS = 900000;
 const progressTokens = new Map(); // token -> { callId } for tool calls, { reqId } for sidebar requests
 
@@ -323,7 +323,7 @@ const settingsChannel = new BroadcastChannel('office-kit-settings');
 servePage(settingsChannel, {
   officecli: (m) => worker('office/officecli-state', { refresh: m.refresh === true }, m.reqId),
   latest: (m) => worker('office/officecli-state', { checkLatest: true, refresh: m.refresh === true }, m.reqId),
-  engines: (m) => worker('office/status', {}, m.reqId),
+  engines: (m) => worker('office/status', { refresh: m.refresh === true }, m.reqId),
   job: (m) => worker('office/officecli-state', {}, m.reqId),
   start: (m) => {
     if (!['install', 'update', 'remove'].includes(m.action)) throw new ToolError('INVALID_ARGS', t('unknownAction'));

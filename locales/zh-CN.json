@@ -1,16 +1,16 @@
 {
   "name": "Office",
-  "description": "用这台电脑上的 LibreOffice 和 OfficeCLI 渲染、转换、重算、读取和编辑 Word、Excel、PowerPoint 与 PDF 文件，并在任务侧栏里预览。",
+  "description": "用这台电脑上的 Microsoft Office（没有时用 LibreOffice）和 OfficeCLI 渲染、转换、重算、读取和编辑 Word、Excel、PowerPoint 与 PDF 文件，并在任务侧栏里预览。",
   "whenToUse": "需要查看 Word、Excel、PowerPoint 或 PDF 的版面、读取文档结构、精确修改已有 docx/xlsx/pptx、转换格式或打开旧版 doc/xls/ppt、重算 Excel 公式、检查文档问题、填充模板，或给用户预览文档时使用。",
   "tools": {
     "document_render": {
-      "description": "把任务工作目录里 Word、Excel、PowerPoint 或 PDF 文件的页面、幻灯片或工作表渲染成 PNG 图片，用来检查版面、文字溢出、重叠和字体。前两页会直接给你看；每张渲染图都存成临时文件夹里的 PNG 并返回路径。在本机运行 LibreOffice（装了 Poppler 时也会用它），不修改原文件。",
+      "description": "把任务工作目录里 Word、Excel、PowerPoint 或 PDF 文件的页面、幻灯片或工作表渲染成 PNG 图片，用来检查版面、文字溢出、重叠和字体。前两页会直接给你看；每张渲染图都存成临时文件夹里的 PNG 并返回路径。本机装了 Microsoft Word、Excel、PowerPoint 时用它们渲染，效果和在 Office 里一致，否则用 LibreOffice；结果的 converter 字段写明用的是哪个程序。不修改原文件。",
       "parameters": {
         "/properties/input": {
           "description": "文件路径，相对任务工作目录，或工作目录内的绝对路径：doc、docx、docm、odt、rtf、txt、xls、xlsx、xlsm、xlsb、ods、csv、ppt、pptx、pptm、odp 或 pdf。"
         },
         "/properties/pages": {
-          "description": "要渲染的页码或幻灯片序号（从 1 开始），最多 20 个。不填则渲染前 20 页。工作簿里每个可见工作表算一页，按工作表顺序。"
+          "description": "要渲染的页码或幻灯片序号（从 1 开始），最多 20 个。不填则渲染前 20 页。工作簿由 Excel 渲染时按各工作表的打印版式分页；由 LibreOffice 渲染时每个可见工作表算一页，按工作表顺序。"
         },
         "/properties/sheet": {
           "description": "仅工作簿：要渲染的可见工作表的准确名称，代替 pages。"
@@ -24,7 +24,7 @@
       }
     },
     "document_convert": {
-      "description": "用本机 LibreOffice 把任务工作目录里的 Word、Excel 或 PowerPoint 文件转换成其它格式，例如把旧版 doc/xls/ppt 转成 docx/xlsx/pptx 供 python-docx、openpyxl、python-pptx 打开，或转成 PDF。新文件写在原文件旁边（或 output 指定的位置），不修改原文件；除非 overwrite 为 true，否则不会替换已有文件。只读（计划模式）任务会把文件放到临时文件夹。",
+      "description": "把任务工作目录里的 Word、Excel 或 PowerPoint 文件转换成其它格式，例如把旧版 doc/xls/ppt 转成 docx/xlsx/pptx 供 python-docx、openpyxl、python-pptx 打开，或转成 PDF。装了 Microsoft Office 且它能写出目标格式（pdf、docx、doc、rtf、xlsx、xls、pptx、ppt）时由 Office 转换，其余由 LibreOffice 转换。新文件写在原文件旁边（或 output 指定的位置），不修改原文件；除非 overwrite 为 true，否则不会替换已有文件。只读（计划模式）任务会把文件放到临时文件夹。",
       "parameters": {
         "/properties/input": {
           "description": "文件路径，相对任务工作目录，或工作目录内的绝对路径。"
@@ -44,7 +44,7 @@
       }
     },
     "document_recalculate": {
-      "description": "用 LibreOffice 重算任务工作目录里 Excel 或 OpenDocument 工作簿的全部公式，把公式和计算结果一起保存，让查看器和只读数值的程序看到真实结果。返回公式数量和发现的错误单元格（#REF!、#DIV/0!、#NAME?、#N/A、#VALUE! 等）。默认在原文件旁写出 <文件名>.recalculated.<扩展名>；LibreOffice 会重新保存整个工作簿，除非用户要求替换，否则保留原文件。",
+      "description": "重算任务工作目录里 Excel 或 OpenDocument 工作簿的全部公式，把公式和计算结果一起保存，让查看器和只读数值的程序看到真实结果。装了 Microsoft Excel 时用它（输出 xlsx、xlsm、xls），否则用 LibreOffice。返回公式数量和发现的错误单元格（#REF!、#DIV/0!、#NAME?、#N/A、#VALUE! 等）。默认在原文件旁写出 <文件名>.recalculated.<扩展名>；工作簿会被重新保存，除非用户要求替换，否则保留原文件。",
       "parameters": {
         "/properties/input": {
           "description": "工作簿路径（xlsx、xlsm、xls、xlsb 或 ods），相对任务工作目录，或工作目录内的绝对路径。"
@@ -61,7 +61,7 @@
       }
     },
     "document_preview": {
-      "description": "在本任务右侧栏的 Office 页签里打开任务工作目录中的 Word、Excel、PowerPoint 或 PDF 文件，由 LibreOffice 渲染。用户可以翻页、缩放、在本任务预览过的文件之间切换；文件改动后预览会自动刷新，所以你修改文件时它可以一直开着。用户想看文档时使用；你自己检查版面请用 document_render。",
+      "description": "在本任务右侧栏的 Office 页签里打开任务工作目录中的 Word、Excel、PowerPoint 或 PDF 文件，装了 Microsoft Office 时由它渲染（否则用 LibreOffice）。用户可以翻页、缩放、在本任务预览过的文件之间切换；文件改动后预览会自动刷新，所以你修改文件时它可以一直开着。用户想看文档时使用；你自己检查版面请用 document_render。",
       "parameters": {
         "/properties/input": {
           "description": "文件路径，相对任务工作目录，或工作目录内的绝对路径。"
@@ -205,7 +205,7 @@
       }
     },
     "document_status": {
-      "description": "报告这台电脑装了哪些 Office 引擎（LibreOffice、Poppler、macOS QuickLook、OfficeCLI）及其版本和路径，以及缺少的怎么获取。只读。"
+      "description": "报告这台电脑装了哪些 Office 引擎（Microsoft Word、Excel、PowerPoint，LibreOffice，Poppler，macOS QuickLook，OfficeCLI）及其版本和路径，以及缺少的怎么获取。只读。"
     }
   },
   "taskView": {

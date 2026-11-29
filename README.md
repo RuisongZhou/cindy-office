@@ -21,7 +21,10 @@ It also installs an **office** skill that tells the AI how to edit Office files 
 
 ## Requirements
 
-- **LibreOffice** on this computer, for Office files. macOS: `brew install --cask libreoffice` or <https://www.libreoffice.org/download/>. Windows: `winget install TheDocumentFoundation.LibreOffice`. Linux: your distribution's `libreoffice` packages.
+- **Microsoft Office** (macOS) or **LibreOffice**, for Office files.
+  - With Microsoft Word, Excel and PowerPoint installed on a Mac, they render pages, previews and PDFs, convert doc/xls/ppt and recalculate formulas, so what the AI and you see is what Office shows. The first time each app is used, macOS asks whether Cindy may control it.
+  - LibreOffice is used without Microsoft Office (and on Windows and Linux), for OpenDocument and CSV files, and whenever an Office app does not respond. macOS: `brew install --cask libreoffice` or <https://www.libreoffice.org/download/>. Windows: `winget install TheDocumentFoundation.LibreOffice`. Linux: your distribution's `libreoffice` packages.
+  - WPS Office cannot be used: on macOS it offers no automation interface.
 - **Poppler** (optional) for faster, sharper PDF pages. Without it the plugin uses macOS QuickLook or LibreOffice.
 - **OfficeCLI** for reading, editing, checking and filling documents. Click **Install OfficeCLI** in this plugin's settings. The plugin downloads the official release of [OfficeCLI](https://github.com/iOfficeAI/OfficeCLI) (Apache-2.0, about 35 MB) from GitHub, falling back to OfficeCLI's own mirror, and checks its SHA-256 (on macOS also the developer signature of AionUi Inc.). It goes into the plugin's own folder: your PATH, other AI tools and OfficeCLI's self-update stay untouched. An OfficeCLI you installed yourself is used too.
 
@@ -31,11 +34,13 @@ The plugin downloads nothing unless you click Install in its settings. The setti
 
 - Everything runs locally; no file leaves your computer.
 - The tools only read files inside the task's working folder. Converted files are written next to the source and never replace an existing file unless you ask. In plan mode, outputs go to a temporary folder.
-- LibreOffice runs with its own private profile with macros disabled, so your LibreOffice settings are untouched. OfficeCLI runs without background processes or self-updates, with its settings kept in the plugin's folder.
+- Microsoft Office works on a copy of the file inside Office's own container folder, in the background, with alerts suppressed and macros disabled; your Office settings are restored afterwards, and apps the plugin opened quit after two idle minutes when no document is open in them. LibreOffice runs with its own private profile with macros disabled, so your LibreOffice settings are untouched. OfficeCLI runs without background processes or self-updates, with its settings kept in the plugin's folder.
 - Rendered pages are kept in a temporary folder for a day; converted PDFs and preview pages are cached in the user cache folder (`cindy-office-kit`) with size limits.
 
 ## Good to know
 
-- Pages are rendered by LibreOffice, so they can differ slightly from Microsoft Office, especially when a document uses fonts that are not installed. On macOS the plugin also uses fonts that Microsoft Office installed, and maps common Chinese, Japanese and Korean Windows fonts to their macOS counterparts.
-- Each visible sheet of a workbook renders as one page.
-- `document_recalculate` saves the workbook through LibreOffice; check charts, pivot tables and macros before replacing the original.
+- Results name the program that made them (`converter`, `convertedWith`, `recalculatedWith`), and the sidebar shows it under the file name. When an Office app was not usable, the result says why and that LibreOffice stood in.
+- LibreOffice's layout can differ from Microsoft Office (line breaks, row heights, page breaks), especially when a document uses fonts that are not installed. On macOS the plugin then also uses fonts that Microsoft Office installed, and maps common Chinese, Japanese and Korean Windows fonts to their macOS counterparts.
+- Workbooks rendered by Excel follow each sheet's print layout; with LibreOffice each visible sheet renders as one page.
+- `document_recalculate` re-saves the workbook; check charts, pivot tables and macros before replacing the original.
+- Macro-enabled presentations (`.pptm`) always go to LibreOffice, because PowerPoint for Mac cannot be told by script to keep macros off.

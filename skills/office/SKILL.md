@@ -5,11 +5,11 @@ description: Create, read, edit and check Word, Excel, PowerPoint and PDF files 
 
 # Office files
 
-The Office plugin (`office-kit`) runs LibreOffice and OfficeCLI on this computer. Call its tools with
+The Office plugin (`office-kit`) runs Microsoft Office (LibreOffice when Office is not installed) and OfficeCLI on this computer. Call its tools with
 `ghost_call({ ghost_id: "office-kit", tool, args })`. Paths are relative to the task's working folder;
 copy a file there first if it lives elsewhere.
 
-Look and convert (LibreOffice):
+Look and convert (Microsoft Word, Excel and PowerPoint when installed, otherwise LibreOffice):
 
 - `document_render` — pages, slides or sheets as images: the first two come back for you to see, every page is saved as a PNG path.
 - `document_convert` — legacy `.doc/.xls/.ppt` to `.docx/.xlsx/.pptx`, or to pdf, csv, odt and more; never overwrites unless asked.
@@ -24,7 +24,7 @@ Read and edit `.docx/.xlsx/.pptx` (OfficeCLI):
 - `document_fill` — fill `{{key}}` placeholders of a template into a new file.
 - `document_reference` — exact element and property names; look them up instead of guessing.
 
-`document_status` shows which engines are installed. When a tool reports LibreOffice or OfficeCLI missing, pass its hint on
+`document_status` shows which engines are installed. When a tool reports Office, LibreOffice or OfficeCLI missing or not responding, pass its hint on
 to the user (OfficeCLI is a one-click install in the plugin's settings) instead of working around it.
 
 ## Choosing how to work
@@ -39,7 +39,7 @@ to the user (OfficeCLI is a one-click install in the plugin's settings) instead 
 - Word: change text inside runs; assigning `paragraph.text` in python-docx drops the paragraph's run formatting (`document_edit` find/replace keeps it). Chinese, Japanese and Korean text needs a `w:eastAsia` font as well as `run.font.name`.
 - PowerPoint: neither python-pptx nor OfficeCLI tells reliably whether text fits its box; render changed slides and look for overflow and overlap.
 - Excel: openpyxl writes formulas without results, so viewers and `data_only` reads see blanks until you run `document_recalculate`; fix every error cell it reports. Formulas set with `document_edit` get their value computed. Saving a workbook loaded with `data_only=True` replaces formulas with values. Writing a pandas DataFrame over an existing workbook drops its other sheets, formulas and formatting.
-- Renders come from LibreOffice and can differ slightly from Microsoft Office; the result lists fonts that were substituted.
+- Results name the program that rendered or converted the file. Renders by Microsoft Office match what the user sees in Office; renders by LibreOffice can differ in line breaks, row heights and page breaks, and the result lists fonts that were substituted.
 
 Render the pages you changed when layout matters; text, data or speaker-note edits do not need a render.
 Keep the original file unless the user asks to replace it.

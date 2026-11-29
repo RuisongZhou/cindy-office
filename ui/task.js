@@ -9,7 +9,7 @@
       emptyHint: 'Ask the AI to preview a Word, Excel, PowerPoint or PDF file from this task, for example “preview report.docx”.',
       rendering: (n) => `Rendering page ${n}…`, loading: 'Loading…', checking: 'Reloading…',
       page: 'page', slide: 'slide', sheet: 'sheet',
-      count: (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'}`, of: (i, n) => `${i} / ${n}`,
+      count: (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'}`, of: (i, n) => `${i} / ${n}`, by: (name) => `rendered by ${name}`,
       modified: (d) => `modified ${d}`, fit: 'Fit',
       prev: 'Previous', next: 'Next', refresh: 'Reload the file', zoomIn: 'Zoom in', zoomOut: 'Zoom out', zoomFit: 'Fit to width',
       docs: 'Previewed files', pages: 'Go to page',
@@ -22,7 +22,7 @@
       emptyHint: '让 AI 预览这个任务里的 Word、Excel、PowerPoint 或 PDF 文件，例如「预览一下 report.docx」。',
       rendering: (n) => `正在渲染第 ${n} 页…`, loading: '正在加载…', checking: '正在重新读取…',
       page: '页', slide: '页', sheet: '个工作表',
-      count: (n, unit) => `${n} ${unit}`, of: (i, n) => `${i} / ${n}`,
+      count: (n, unit) => `${n} ${unit}`, of: (i, n) => `${i} / ${n}`, by: (name) => `由 ${name} 渲染`,
       modified: (d) => `修改于 ${d}`, fit: '适合',
       prev: '上一页', next: '下一页', refresh: '重新读取文件', zoomIn: '放大', zoomOut: '缩小', zoomFit: '适合宽度',
       docs: '已预览的文件', pages: '跳到页',
@@ -145,6 +145,7 @@
 
     if (doc) {
       const parts = [doc.path || doc.name, doc.kind, t.count(doc.pageCount, unitWord())];
+      if (doc.renderer) parts.push(t.by(doc.renderer));
       const date = new Date(doc.modifiedAt);
       if (!Number.isNaN(date.getTime())) parts.push(t.modified(date.toLocaleString(lang === 'zh' ? 'zh-CN' : 'en')));
       els.meta.textContent = parts.join(' · ');
@@ -191,7 +192,7 @@
       });
       if (mine !== seq) return;
       const previous = doc;
-      doc = { docId: data.docId, name: data.name, path: data.path, kind: data.kind, family: data.family, pageCount: data.pageCount, page: data.page, labels: data.labels || null, modifiedAt: data.modifiedAt };
+      doc = { docId: data.docId, name: data.name, path: data.path, kind: data.kind, family: data.family, pageCount: data.pageCount, page: data.page, labels: data.labels || null, modifiedAt: data.modifiedAt, renderer: data.renderer || null };
       if (!previous || previous.docId !== doc.docId) els.viewer.scrollTo(0, 0);
       els.img.src = `data:${data.image.mimeType};base64,${data.image.data}`;
       els.img.width = data.image.width;

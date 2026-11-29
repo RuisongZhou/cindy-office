@@ -23,8 +23,15 @@
       log: (n) => `Install log (${n})`, elapsed: (s) => `${s}s`,
       ocFoot: 'Downloads the official release from GitHub (falling back to OfficeCLI\'s mirror d.officecli.ai) and checks its SHA-256 — on macOS also the developer signature of AionUi Inc. It goes into this plugin\'s own folder: your PATH, other AI tools and OfficeCLI\'s self-update stay untouched.',
       project: 'Project page',
-      loDesc: 'Renders pages, converts formats, recalculates formulas and drives the sidebar preview.',
+      loDesc: 'Used when Microsoft Office is not installed, cannot open a file (OpenDocument, CSV…) or does not respond.',
       loMissing: 'Install LibreOffice to render, convert and preview: ',
+      loMissingOptional: 'Not needed while Microsoft Office is installed, except for OpenDocument and CSV files: ',
+      msDesc: 'Used first to render pages, preview, export PDF, convert doc/xls/ppt and recalculate formulas, so results look exactly as they do in Office.',
+      msFoot: 'The first time each app is used, macOS asks whether Cindy may control it. The plugin works on copies in the background with macros disabled, and quits apps it opened after two idle minutes.',
+      msMissing: 'Not installed — LibreOffice is used instead, and layout can differ from Office.',
+      msOtherOs: 'Microsoft Office is used on macOS only for now; this computer uses LibreOffice.',
+      appMissing: 'Not installed',
+      appBusy: (version, reason) => `${version} · not usable just now: ${reason}`,
       loLink: 'download LibreOffice',
       popplerOk: (v) => `Installed · ${v || 'unknown version'} — sharper, faster PDF pages`,
       popplerMissing: 'Not installed (optional) — macOS: brew install poppler · Linux: poppler-utils',
@@ -48,8 +55,15 @@
       log: (n) => `安装日志（${n} 条）`, elapsed: (s) => `${s} 秒`,
       ocFoot: '从 GitHub 下载官方发布版（失败时改用 OfficeCLI 官方镜像 d.officecli.ai），核对 SHA-256；macOS 上还会核对 AionUi Inc. 的开发者签名。只装进本插件自己的文件夹，不改 PATH，不往其它 AI 工具里装技能，也不开启它的自动更新。',
       project: '项目主页',
-      loDesc: '负责渲染页面、转换格式、重算公式和侧栏预览。',
+      loDesc: '没有 Microsoft Office、Office 打不开的格式（OpenDocument、CSV 等）或 Office 没有响应时使用。',
       loMissing: '装上 LibreOffice 才能渲染、转换和预览：',
+      loMissingOptional: '已有 Microsoft Office，可以不装；只有 OpenDocument 和 CSV 文件需要它：',
+      msDesc: '渲染页面、侧栏预览、导出 PDF、转换 doc/xls/ppt 和重算公式都优先用它，效果和在 Office 里打开一致。',
+      msFoot: '每个应用第一次使用时，macOS 会询问是否允许 Cindy 控制它。插件只处理文件副本，在后台进行，宏一律禁用；插件打开的应用空闲两分钟后自动退出。',
+      msMissing: '未安装——改用 LibreOffice，版式可能和 Office 有差别。',
+      msOtherOs: '目前只在 macOS 上调用 Microsoft Office；这台电脑使用 LibreOffice。',
+      appMissing: '未安装',
+      appBusy: (version, reason) => `${version} · 暂时用不了：${reason}`,
       loLink: '下载 LibreOffice',
       popplerOk: (v) => `已安装 · ${v || '版本未知'}，PDF 页面更清晰更快`,
       popplerMissing: '未安装（可选）——macOS：brew install poppler · Linux：poppler-utils',
@@ -74,7 +88,7 @@
   let statusTone = '';
   let rate = { at: 0, loaded: 0, speed: 0 };
 
-  const CACHE_KEY = 'office-kit-settings-v1';
+  const CACHE_KEY = 'office-kit-settings-v2';
   function readCache() {
     try {
       const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
@@ -140,6 +154,8 @@
     $('lo-label-version').textContent = t.version;
     $('lo-label-path').textContent = t.path;
     $('lo-desc').textContent = t.loDesc;
+    $('ms-desc').textContent = t.msDesc;
+    $('ms-foot').textContent = t.msFoot;
     const foot = $('oc-foot');
     foot.replaceChildren(document.createTextNode(`${t.ocFoot} `));
     const link = document.createElement('a');
@@ -221,16 +237,34 @@
     $('oc-log-lines').textContent = lines.map((l) => `[${(l.at / 1000).toFixed(1)}s] ${l.text}`).join('\n');
   }
 
+  function renderOffice() {
+    const office = engines && engines.office;
+    const hint = $('ms-hint');
+    if (!office) { setBadge($('ms-badge'), t.loading); $('ms-facts').hidden = true; hint.hidden = true; return; }
+    const apps = office.apps || {};
+    const first = ['word', 'excel', 'powerpoint'].map((k) => apps[k]).find((a) => a && a.installed);
+    setBadge($('ms-badge'), first ? t.installed(first.version || '') : t.notInstalled, first ? 'success' : '');
+    $('ms-facts').hidden = !first;
+    for (const key of ['word', 'excel', 'powerpoint']) {
+      const app = apps[key] || {};
+      $(`ms-${key}`).textContent = !app.installed ? t.appMissing : app.notResponding ? t.appBusy(app.version || '', app.notResponding) : (app.version || '—');
+    }
+    hint.hidden = Boolean(first);
+    hint.textContent = engines.platform && engines.platform !== 'darwin' ? t.msOtherOs : t.msMissing;
+  }
+
   function renderEngines() {
+    renderOffice();
     if (!engines) { setBadge($('lo-badge'), t.loading); $('pp-state').textContent = t.loading; return; }
     const lo = engines.libreoffice || {};
-    setBadge($('lo-badge'), lo.available ? t.installed(lo.version || '') : t.notInstalled, lo.available ? 'success' : 'error');
+    const officeReady = Boolean(engines.office && engines.office.available);
+    setBadge($('lo-badge'), lo.available ? t.installed(lo.version || '') : t.notInstalled, lo.available ? 'success' : officeReady ? '' : 'error');
     $('lo-facts').hidden = !lo.available;
     if (lo.available) { $('lo-version').textContent = lo.version || '—'; $('lo-path').textContent = lo.path || '—'; }
     const hint = $('lo-hint');
     hint.hidden = Boolean(lo.available);
     if (!lo.available) {
-      hint.replaceChildren(document.createTextNode(t.loMissing));
+      hint.replaceChildren(document.createTextNode(officeReady ? t.loMissingOptional : t.loMissing));
       const a = document.createElement('a');
       a.href = 'https://www.libreoffice.org/download/download-libreoffice/';
       a.textContent = `${t.loLink} ↗`;
@@ -268,7 +302,7 @@
   async function loadEngines(force) {
     try {
       const status = await ask('engines', { refresh: force });
-      engines = { libreoffice: status.libreoffice, poppler: status.poppler };
+      engines = { platform: status.platform, office: status.microsoftOffice, libreoffice: status.libreoffice, poppler: status.poppler };
       writeCache();
     } catch { /* keep the last known state; the OfficeCLI card reports an unreachable plugin */ }
     await localeLoaded;

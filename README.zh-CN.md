@@ -21,7 +21,10 @@
 
 ## 需要什么
 
-- 本机装有 **LibreOffice**，用来处理 Office 文件。macOS：`brew install --cask libreoffice` 或到 <https://www.libreoffice.org/download/> 下载；Windows：`winget install TheDocumentFoundation.LibreOffice`；Linux：用发行版的 `libreoffice` 软件包。
+- 本机装有 **Microsoft Office**（macOS）或 **LibreOffice**，用来处理 Office 文件。
+  - Mac 上装了 Microsoft Word、Excel、PowerPoint 时，渲染页面、侧栏预览、导出 PDF、转换 doc/xls/ppt 和重算公式都由它们完成，AI 和你看到的就是 Office 里的样子。每个应用第一次使用时，macOS 会询问是否允许 Cindy 控制它。
+  - 没有 Microsoft Office（以及 Windows、Linux 上）、处理 OpenDocument 和 CSV 文件，或 Office 应用没有响应时，改用 LibreOffice。macOS：`brew install --cask libreoffice` 或到 <https://www.libreoffice.org/download/> 下载；Windows：`winget install TheDocumentFoundation.LibreOffice`；Linux：用发行版的 `libreoffice` 软件包。
+  - WPS Office 用不了：它在 macOS 上没有提供自动化接口。
 - **Poppler**（可选），PDF 页面渲染更快更清晰。没有时会改用 macOS QuickLook 或 LibreOffice。
 - **OfficeCLI**，用于读取、编辑、检查和填充文档。在本插件的设置里点「一键安装 OfficeCLI」：插件从 GitHub 下载 [OfficeCLI](https://github.com/iOfficeAI/OfficeCLI) 官方发布版（Apache-2.0，约 35 MB），失败时改用它的官方镜像，并核对 SHA-256（macOS 上还核对 AionUi Inc. 的开发者签名）。只装进插件自己的文件夹，不改 PATH、不往其它 AI 工具里装技能，也不开启它的自动更新。你自己装过的 OfficeCLI 也能直接用。
 
@@ -31,11 +34,13 @@
 
 - 全部在本机处理，文件不会离开你的电脑。
 - 只读写任务工作目录里的文件。转换结果写在原文件旁边，除非你要求，否则不会覆盖已有文件；计划模式下输出放在临时文件夹。
-- LibreOffice 使用插件自己的独立配置并禁用宏，不会改动你自己的 LibreOffice 设置。OfficeCLI 不留后台进程、不自动更新，配置放在插件自己的文件夹里。
+- Microsoft Office 处理的是放在 Office 自己容器文件夹里的文件副本，在后台进行，期间关闭提示框、禁用宏，结束后恢复你原来的设置；插件打开的应用在没有打开文档时空闲两分钟后自动退出。LibreOffice 使用插件自己的独立配置并禁用宏，不会改动你自己的 LibreOffice 设置。OfficeCLI 不留后台进程、不自动更新，配置放在插件自己的文件夹里。
 - 渲染出的页面在临时文件夹保留一天；转换出的 PDF 和预览图缓存在用户缓存目录（`cindy-office-kit`）里，有容量上限。
 
 ## 注意
 
-- 页面由 LibreOffice 渲染，和 Microsoft Office 可能有细微差别，文档用到本机没有的字体时更明显。macOS 上插件会顺带使用 Microsoft Office 自带的字体，并把常见的中日韩 Windows 字体对应到 macOS 上的同类字体。
-- 工作簿里每个可见工作表渲染成一页。
-- `document_recalculate` 会经 LibreOffice 重新保存工作簿；替换原文件前请检查图表、数据透视表和宏。
+- 结果里会写明是哪个程序处理的（`converter`、`convertedWith`、`recalculatedWith`），侧栏文件名下方也会显示。某个 Office 应用这次用不了时，结果会说明原因，并注明改用了 LibreOffice。
+- LibreOffice 的排版和 Microsoft Office 可能不同（换行、行高、分页），文档用到本机没有的字体时更明显。macOS 上插件这时会顺带使用 Microsoft Office 自带的字体，并把常见的中日韩 Windows 字体对应到 macOS 上的同类字体。
+- 由 Excel 渲染的工作簿按各工作表的打印版式分页；由 LibreOffice 渲染时每个可见工作表算一页。
+- `document_recalculate` 会重新保存工作簿；替换原文件前请检查图表、数据透视表和宏。
+- 启用宏的演示文稿（`.pptm`）一律交给 LibreOffice，因为 Mac 版 PowerPoint 不能用脚本保证宏处于关闭状态。
