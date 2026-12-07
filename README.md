@@ -18,6 +18,23 @@ GitHub: [RuisongZhou/cindy-office](https://github.com/RuisongZhou/cindy-office).
 | `document_fill` | Fills `{{key}}` placeholders of a template into a new file. |
 | `document_reference` | Looks up exact element and property names for editing. |
 | `document_status` | Shows which engines are installed and how to install missing ones. |
+| `presentation_open` | Shows a `.pptx` in the reply as a card: file name, slide count and a sideways-scrolling row of small slides (each about a quarter of the card's width; with many slides the ones near the edges shrink and fade). The card is for finding slides: clicking one opens the deck in the right sidebar at that slide (an open sidebar scrolls there); **Open in sidebar** opens it at the current slide. |
+| `presentation_read_slide` | Gives the AI the text boxes of one slide, with ids, roles and the slide's version. |
+| `presentation_propose_slide_edit` | The AI proposes new text for one slide; you see a before/after comparison in the sidebar and decide whether to apply it. |
+
+### Editing slides together with the AI
+
+When the AI opens a deck, the reply shows it as a **card**. Click a slide in it to open the deck in the **Office** tab of the right sidebar at that slide, so the conversation stays on the left and the slides on the right. Editing, asking the AI and downloading all happen in the sidebar. Previewing any `.pptx` in the sidebar opens the same editor.
+
+- **All slides in one scrolling column.** The slide in the upper part of the view is the current slide (outlined); "Ask AI" works on it. Scrolled to the end, the last slide fills the view and is current. Below the slides there is only the AI panel: requests and proposals.
+- **Click any text on the slide** for a menu: **Ask for a change** opens a chat anchored to that element: describe the change, the request goes into the conversation, and the AI's proposal comes back in the chat with Apply / Discard. Follow-ups (“shorter still”) continue the same thread, and the AI sees the earlier requests and its last proposal. **Edit text** edits it yourself in a small editor. Enter starts a new paragraph, Shift+Enter a line break; changed text keeps the format of the text it replaces. Empty decorative shapes are not offered.
+- **Ask AI to change this slide**: describe the change, optionally with selected text. The request is pinned to that slide and its current version, so you can keep working on other slides. Unsaved changes are saved or discarded before the request goes out.
+- **Proposals** show what changes (word-level comparison) and a rendering of the result. **Apply** saves it, **Discard** drops it, and applied changes can be undone. If the slide changed while the AI was working, the proposal is marked as a conflict and you can ask again from the latest version.
+- **Download** the updated deck; it opens in PowerPoint and WPS.
+
+Changes are saved to a copy, `<name>.edited.pptx`, next to the original; the original is never changed. Parts the editor does not touch (other slides, charts, tables, SmartArt, pictures, media, animations, masters) are copied byte for byte. This version edits text only: charts, tables, SmartArt, pictures, media, ink, footers and slide numbers stay as they are, and text boxes animated paragraph by paragraph keep their number of paragraphs.
+
+Requests from the sidebar are added to the conversation as messages sent by the plugin (Cindy asks you to allow this when the plugin is installed, updated or first used); if that is not possible, the sidebar copies the instruction, with the slide and request id, for you to paste and send.
 
 It also installs an **office** skill that tells the AI how to edit Office files without silently losing formatting (run formatting in Word, East Asian fonts, text overflow in slides, formula results in Excel).
 
@@ -37,6 +54,7 @@ The plugin does not download or install anything. The settings page and `documen
 - Everything runs locally; no file leaves your computer.
 - The tools only read files inside the task's working folder. Converted files are written next to the source and never replace an existing file unless you ask. In plan mode, outputs go to a temporary folder.
 - Microsoft Office works on a copy of the file inside Office's own container folder, in the background, with alerts suppressed and macros disabled; your Office settings are restored afterwards, and apps the plugin opened quit after two idle minutes when no document is open in them. LibreOffice runs with its own private profile with macros disabled, so your LibreOffice settings are untouched. OfficeCLI runs without background processes or self-updates, with its settings kept in the plugin's folder.
+- Slide edits and AI requests are kept per task and per presentation; another task cannot see or apply them. Undo snapshots of the last 30 changes are kept in the user cache folder.
 - Rendered pages are kept in a temporary folder for a day; converted PDFs and preview pages are cached in the user cache folder (`cindy-office-kit`) with size limits.
 
 ## Good to know
@@ -46,3 +64,4 @@ The plugin does not download or install anything. The settings page and `documen
 - Workbooks rendered by Excel follow each sheet's print layout; with LibreOffice each visible sheet renders as one page.
 - `document_recalculate` re-saves the workbook; check charts, pivot tables and macros before replacing the original.
 - Macro-enabled presentations (`.pptm`) always go to LibreOffice, because PowerPoint for Mac cannot be told by script to keep macros off.
+- The editor card (`ui/editor.html`) is generated from the sidebar page; after changing `ui/task.html`, `ui/task.js`, `ui/deck.js` or `ui/embed-shell.js`, run `node scripts/build-editor.cjs`.

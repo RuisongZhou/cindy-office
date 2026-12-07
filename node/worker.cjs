@@ -7,6 +7,7 @@
 const readline = require('node:readline');
 const ops = require('./lib/ops.cjs');
 const officecli = require('./lib/officecli.cjs');
+const deck = require('./lib/deck.cjs');
 const { OfficeError } = require('./lib/util.cjs');
 const { t, withLocale } = require('./lib/i18n.cjs');
 
@@ -50,6 +51,21 @@ const METHODS = {
   'office/check': officecli.check,
   'office/fill': officecli.fill,
   'office/reference': officecli.reference,
+  // presentation editor (sidebar and AI tools)
+  'deck/open': async (params) => ({ result: await deck.openDeck(params) }),
+  'deck/state': async (params) => ({ result: await deck.deckState(params) }),
+  'deck/slide': async (params) => ({ result: await deck.slideDetail(params) }),
+  'deck/thumbs': async (params, tick) => ({ result: await deck.thumbnails(params, tick) }),
+  'deck/save': async (params) => ({ result: await deck.saveSlide(params) }),
+  'deck/undo': async (params) => ({ result: await deck.undo(params) }),
+  'deck/request': async (params) => ({ result: await deck.createRequest(params) }),
+  'deck/request-mark': async (params) => ({ result: await deck.markRequest(params) }),
+  'deck/propose': async (params) => ({ result: await deck.propose(params) }),
+  'deck/proposal-preview': async (params, tick) => ({ result: await deck.proposalPreview(params, tick) }),
+  'deck/resolve': async (params) => ({ result: await deck.resolveProposal(params) }),
+  'deck/export': async (params) => ({ result: await deck.exportChunk(params) }),
+  'deck/read': async (params) => ({ result: await deck.readSlide(params) }),
+  'deck/locate': async (params) => ({ result: await deck.locate(params) }),
 };
 
 async function handle(request) {

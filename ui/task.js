@@ -6,7 +6,7 @@
   const TEXT = {
     en: {
       emptyTitle: 'No document yet',
-      emptyHint: 'Ask the AI to preview a Word, Excel, PowerPoint or PDF file from this task, for example “preview report.docx”.',
+      emptyHint: 'Ask the AI to preview a Word, Excel, PowerPoint or PDF file from this task, for example “preview report.docx”, or open a deck from its card to edit it.',
       rendering: (n) => `Rendering page ${n}…`, loading: 'Loading…', checking: 'Reloading…',
       page: 'page', slide: 'slide', sheet: 'sheet',
       count: (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'}`, of: (i, n) => `${i} / ${n}`, by: (name) => `rendered by ${name}`,
@@ -19,7 +19,7 @@
     },
     zh: {
       emptyTitle: '还没有预览的文档',
-      emptyHint: '让 AI 预览这个任务里的 Word、Excel、PowerPoint 或 PDF 文件，例如「预览一下 report.docx」。',
+      emptyHint: '让 AI 预览这个任务里的 Word、Excel、PowerPoint 或 PDF 文件，例如「预览一下 report.docx」；也可以从演示文稿卡片打开它来编辑。',
       rendering: (n) => `正在渲染第 ${n} 页…`, loading: '正在加载…', checking: '正在重新读取…',
       page: '页', slide: '页', sheet: '个工作表',
       count: (n, unit) => `${n} ${unit}`, of: (i, n) => `${i} / ${n}`, by: (name) => `由 ${name} 渲染`,
@@ -33,8 +33,11 @@
   };
   const ZOOMS = [1, 1.25, 1.5, 2, 3];
 
-  const session = new URLSearchParams(location.search).get('session') || '';
-  const channel = new BroadcastChannel('office-kit-preview');
+  // Inside the editor card (MCP App) the page has no channel to the logic page: OfficeEmbed
+  // (set up by ui/embed-shell.js) carries every request as a presentation_ui tool call instead.
+  const embed = window.OfficeEmbed || null;
+  let session = embed ? '' : new URLSearchParams(location.search).get('session') || '';
+  const channel = embed ? null : new BroadcastChannel('office-kit-preview');
   const $ = (id) => document.getElementById(id);
   const els = {
     docs: $('docs'), refresh: $('refresh'), meta: $('meta'), viewer: $('viewer'), stage: $('stage'), img: $('page'),
@@ -52,10 +55,12 @@
   let seq = 0;
   let checking = false;
   const pending = new Map();
+  // The presentation editor (deck.js) plugs in here; without it the page is a plain preview.
+  const hooks = {};
 
   // ------------------------------------------------------------------ messaging
 
-  channel.onmessage = (event) => {
+  if (channel) channel.onmessage = (event) => {
     const m = event.data;
     if (!m || m.to !== 'page') return;
     const entry = m.reqId ? pending.get(m.reqId) : null;
@@ -69,8 +74,10 @@
       else entry.reject(Object.assign(new Error(m.message || t.failed), { code: m.code }));
       return;
     }
-    if (m.type === 'show' && m.session === session) { openDoc(m.docId, m.page, true); return; }
-    if (m.type === 'locale') loadLocale().then(renderChrome);
+    if (m.type === 'show' && m.session === session) { guard(() => openDoc(m.docId, m.page, true, m.slideId)); return; }
+    if (m.type === 'proposal' && m.session === session) { if (hooks.proposal) hooks.proposal(m); return; }
+    if (m.type === 'requests-changed' && m.session === session) { if (hooks.requestsChanged) hooks.requestsChanged(); return; }
+    if (m.type === 'locale') loadLocale().then(() => { renderChrome(); if (hooks.locale) hooks.locale(); });
   };
 
   function wake() {
@@ -79,6 +86,7 @@
 
   /** Ask main.js; resend (waking it) until it acknowledges, then wait for the result. */
   function ask(op, fields, onProgress) {
+    if (embed) return embed.transport.ask(op, fields || {}, onProgress);
     const reqId = (crypto.randomUUID && crypto.randomUUID()) || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const message = Object.assign({ to: 'brain', reqId, session, op }, fields || {});
     return new Promise((resolve, reject) => {
@@ -143,7 +151,9 @@
     }
     if (doc) els.docs.value = doc.docId;
 
-    if (doc) {
+    if (hooks.active && hooks.active()) {
+      hooks.chrome();
+    } else if (doc) {
       const parts = [doc.path || doc.name, doc.kind, t.count(doc.pageCount, unitWord())];
       if (doc.renderer) parts.push(t.by(doc.renderer));
       const date = new Date(doc.modifiedAt);
@@ -168,9 +178,11 @@
     const ready = Boolean(doc) && !busy;
     els.docs.disabled = busy || !docs.length;
     els.refresh.disabled = !ready;
-    els.prev.disabled = !ready || doc.page <= 1;
-    els.next.disabled = !ready || doc.page >= doc.pageCount;
-    els.pageSelect.disabled = !ready || doc.pageCount < 2;
+    if (!(hooks.active && hooks.active())) {
+      els.prev.disabled = !ready || doc.page <= 1;
+      els.next.disabled = !ready || doc.page >= doc.pageCount;
+      els.pageSelect.disabled = !ready || doc.pageCount < 2;
+    }
     els.zoomOut.disabled = !doc || zoom === 0;
     els.zoomIn.disabled = !doc || zoom === ZOOMS.length - 1;
     els.zoomFit.disabled = !doc;
@@ -202,10 +214,12 @@
       const listed = docs.find((d) => d.docId === doc.docId);
       if (listed) listed.lastPage = doc.page;
       if (opts.announce && data.updated) setStatus(t.updated);
+      return true;
     } catch (error) {
-      if (mine !== seq) return;
+      if (mine !== seq) return false;
       if (error.code === 'PREVIEW_EXPIRED' || error.code === 'NOT_FOUND') await refreshList();
       setStatus(error.message || t.failed, true);
+      return false;
     } finally {
       if (mine === seq) setBusy(false);
     }
@@ -222,7 +236,7 @@
     return state;
   }
 
-  async function openDoc(docId, page, fromAi) {
+  async function openDoc(docId, page, fromAi, slideId) {
     try {
       if (!docs.some((d) => d.docId === docId)) await refreshList();
       else if (fromAi) {
@@ -233,10 +247,17 @@
       setStatus(error.message || t.failed, true);
       return;
     }
+    const listed = docs.find((d) => d.docId === docId);
+    if (hooks.open && listed && listed.editable) { await hooks.open(listed, { fromAi, slideId }); return; }
+    if (hooks.close) hooks.close();
     await loadPage(docId, page, { refresh: fromAi, announce: false });
   }
 
   async function start() {
+    if (embed) {
+      await embed.ready;
+      session = embed.transport.session;
+    }
     await loadLocale();
     renderChrome();
     if (!session) return;
@@ -244,7 +265,8 @@
       const state = await refreshList();
       if (state.current) {
         const current = docs.find((d) => d.docId === state.current);
-        await loadPage(state.current, current ? current.lastPage : 1);
+        if (hooks.open && current && current.editable) await hooks.open(current, {});
+        else await loadPage(state.current, current ? current.lastPage : 1);
       }
     } catch (error) {
       setStatus(error.message || t.failed, true);
@@ -252,6 +274,12 @@
   }
 
   async function loadLocale() {
+    if (embed) {
+      lang = embed.transport.lang();
+      t = TEXT[lang];
+      document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+      return;
+    }
     try {
       const reply = await (await fetch('/app-context')).json();
       const locale = String((reply.context && (reply.context.uiLocale || reply.context.locale)) || 'en');
@@ -272,7 +300,8 @@
       if (!result.exists) setStatus(t.missing, true);
       else if (result.changed && !busy) {
         await new Promise((r) => setTimeout(r, 1200)); // let a burst of writes settle
-        await loadPage(doc.docId, doc.page, { refresh: true, announce: true });
+        if (hooks.active && hooks.active()) await hooks.fileChanged();
+        else await loadPage(doc.docId, doc.page, { refresh: true, announce: true });
       }
     } catch { /* plugin asleep or busy; try again on the next tick */ }
     finally { checking = false; }
@@ -280,23 +309,33 @@
 
   // ------------------------------------------------------------------ controls
 
+  const deckOn = () => Boolean(hooks.active && hooks.active());
   const go = (page) => { if (doc && !busy && page >= 1 && page <= doc.pageCount && page !== doc.page) loadPage(doc.docId, page); };
-  els.prev.onclick = () => doc && go(doc.page - 1);
-  els.next.onclick = () => doc && go(doc.page + 1);
-  els.pageSelect.onchange = () => go(Number(els.pageSelect.value));
-  els.refresh.onclick = () => doc && loadPage(doc.docId, doc.page, { refresh: true, announce: true });
+  els.prev.onclick = () => (deckOn() ? hooks.step(-1) : doc && go(doc.page - 1));
+  els.next.onclick = () => (deckOn() ? hooks.step(1) : doc && go(doc.page + 1));
+  els.pageSelect.onchange = () => (deckOn() ? hooks.select(els.pageSelect.value) : go(Number(els.pageSelect.value)));
+  els.refresh.onclick = () => (deckOn() ? hooks.reload() : doc && loadPage(doc.docId, doc.page, { refresh: true, announce: true }));
   els.docs.onchange = () => {
     const target = docs.find((d) => d.docId === els.docs.value);
-    if (target) loadPage(target.docId, target.lastPage || 1);
+    if (!target) return;
+    guard(async () => {
+      if (target.editable && hooks.open) await hooks.open(target, {});
+      else { if (hooks.close) hooks.close(); await loadPage(target.docId, target.lastPage || 1); }
+    }, () => { if (doc) els.docs.value = doc.docId; });
   };
+  /** Run `action` unless the editor has unsaved changes the user wants to keep. */
+  function guard(action, onCancel) {
+    if (hooks.leave) hooks.leave().then((ok) => (ok ? action() : onCancel && onCancel()));
+    else action();
+  }
   els.zoomIn.onclick = () => { if (zoom < ZOOMS.length - 1) { zoom++; applyZoom(); } };
   els.zoomOut.onclick = () => { if (zoom > 0) { zoom--; applyZoom(); } };
   els.zoomFit.onclick = () => { zoom = 0; applyZoom(); };
   els.viewer.addEventListener('keydown', (event) => {
     if (!doc) return;
     const key = event.key;
-    if (key === 'ArrowLeft' || key === 'PageUp') { event.preventDefault(); go(doc.page - 1); }
-    else if (key === 'ArrowRight' || key === 'PageDown') { event.preventDefault(); go(doc.page + 1); }
+    if (key === 'ArrowLeft' || key === 'PageUp') { event.preventDefault(); els.prev.click(); }
+    else if (key === 'ArrowRight' || key === 'PageDown') { event.preventDefault(); els.next.click(); }
     else if (key === '+' || key === '=') { event.preventDefault(); els.zoomIn.click(); }
     else if (key === '-') { event.preventDefault(); els.zoomOut.click(); }
     else if (key === '0') { event.preventDefault(); els.zoomFit.click(); }
@@ -308,6 +347,15 @@
     scrollTimer = setTimeout(() => els.viewer.classList.remove('is-scrolling'), 2000);
   }, { passive: true });
 
+  window.OfficePreview = {
+    hooks, session, els, ask, loadPage, setStatus, setBusy, renderChrome, refreshList,
+    get t() { return t; }, get lang() { return lang; }, get doc() { return doc; }, get docs() { return docs; },
+    get busy() { return busy; }, clearDoc() { doc = null; els.img.hidden = true; renderChrome(); },
+    embed, loadLocale, start,
+    /** The deck editor loads slide images itself; it reports the file shown so polling and the header keep working. */
+    setDoc(next) { doc = next; renderChrome(); },
+  };
   applyZoom();
-  start();
+  // deck.js registers its hooks before the first request is answered.
+  setTimeout(start, 0);
 })();

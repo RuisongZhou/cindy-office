@@ -1,7 +1,7 @@
 {
   "name": "Office",
-  "description": "读取、编辑、转换和预览 Word、Excel、PowerPoint 与 PDF 文件。",
-  "whenToUse": "需要查看 Word、Excel、PowerPoint 或 PDF 的版面、读取文档结构、精确修改已有 docx/xlsx/pptx、转换格式或打开旧版 doc/xls/ppt、重算 Excel 公式、检查文档问题、填充模板，或给用户预览文档时使用。",
+  "description": "查看、编辑、转换和预览 Word、Excel、PowerPoint 与 PDF 文件，并在侧栏和 AI 一起改幻灯片。",
+  "whenToUse": "需要查看 Word、Excel、PowerPoint 或 PDF 的版面、读取或精确修改 docx/xlsx/pptx、转换格式或打开旧版 doc/xls/ppt、重算 Excel 公式、填充模板、给用户预览文档，或把演示文稿在侧栏打开和用户一起改幻灯片时使用。",
   "tools": {
     "document_render": {
       "description": "把任务工作目录里 Word、Excel、PowerPoint 或 PDF 文件的页面、幻灯片或工作表渲染成 PNG 图片，用来检查版面、文字溢出、重叠和字体。前两页会直接给你看；每张渲染图都存成临时文件夹里的 PNG 并返回路径。本机装了 Microsoft Word、Excel、PowerPoint 时用它们渲染，效果和在 Office 里一致，否则用 LibreOffice；结果的 converter 字段写明用的是哪个程序。不修改原文件。",
@@ -206,6 +206,60 @@
     },
     "document_status": {
       "description": "报告这台电脑装了哪些 Office 引擎（Microsoft Word、Excel、PowerPoint，LibreOffice，Poppler，macOS QuickLook，OfficeCLI）及其版本和路径，以及缺少的怎么获取。只读。"
+    },
+    "presentation_open": {
+      "description": "把任务工作目录里的 .pptx 以卡片形式显示在你的回复里：文件名、页数和一排小幻灯片。用户点其中一页，就在右侧栏的 Office 页签打开并定位到那一页，在那里编辑幻灯片文字，并能让你改某一页；你的修改建议通过 presentation_propose_slide_edit 交回。生成演示文稿后，或用户给你一份要一起改的演示文稿时使用。修改保存为副本（<文件名>.edited.pptx），原文件不会被改。",
+      "parameters": {
+        "/properties/input": {
+          "description": ".pptx 路径，相对任务工作目录，或工作目录内的绝对路径（.ppt / .odp 先用 document_convert 转换）。"
+        },
+        "/properties/slide": {
+          "description": "开始显示的页；默认上次显示的页，或第 1 页。"
+        }
+      }
+    },
+    "presentation_read_slide": {
+      "description": "读取 .pptx 某一页的文本框：shape_id、角色、能否编辑和各段文字，以及这一页的版本和首版保持原样的对象（图表、表格、SmartArt、图片、音视频）。传侧栏修改请求的 request_id，或传 input 加 slide。只读。",
+      "parameters": {
+        "/properties/request_id": {
+          "description": "Office 侧栏发来的修改请求里的 request_id。"
+        },
+        "/properties/input": {
+          "description": "任务工作目录里的 .pptx 路径（没有 request_id 时）。"
+        },
+        "/properties/slide": {
+          "description": "从 1 开始的页码（配合 input）。"
+        }
+      }
+    },
+    "presentation_propose_slide_edit": {
+      "description": "为 .pptx 的某一页提出文本框的新文字。不会写入文件：建议显示在右侧栏 Office 页签里，带修改前后对照，由用户决定应用或放弃（应用后写入 <文件名>.edited.pptx，可以撤销）。回复侧栏的修改请求时传它的 request_id——它固定了用户当时看到的页面和版本，即使用户已经翻到别的页。对话里直接提出的修改则传 input 和 slide。每个要改的文本框给出完整的新段落列表；段内换行用 '\\n'；不改的段落一字不差保留。图表、表格、SmartArt、图片、页脚和动画保持原样。用户在侧栏编辑这份演示文稿时，用它代替 document_edit。",
+      "parameters": {
+        "/properties/request_id": {
+          "description": "侧栏修改请求里的 request_id。"
+        },
+        "/properties/input": {
+          "description": ".pptx 路径（没有 request_id 时）。"
+        },
+        "/properties/slide": {
+          "description": "从 1 开始的页码（配合 input）。"
+        },
+        "/properties/summary": {
+          "description": "一句话说明改了什么，显示在对照上方。"
+        },
+        "/properties/changes": {
+          "description": "要修改的文本框。"
+        },
+        "/properties/changes/items/properties/shape_id": {
+          "description": "请求或 presentation_read_slide 给出的 shape_id。"
+        },
+        "/properties/changes/items/properties/paragraphs": {
+          "description": "这个文本框完整的新段落，按顺序排列。"
+        }
+      }
+    },
+    "presentation_ui": {
+      "description": "仅供演示文稿卡片使用（小幻灯片条，以及在侧栏打开演示文稿）。AI 不要调用：打开演示文稿用 presentation_open，提出修改用 presentation_propose_slide_edit。"
     }
   },
   "taskView": {
