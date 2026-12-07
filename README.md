@@ -11,20 +11,20 @@ GitHub: [RuisongZhou/cindy-office](https://github.com/RuisongZhou/cindy-office).
 | `document_render` | Renders pages, slides or sheets to PNG so the AI can check layout, overflow, overlap and fonts. |
 | `document_convert` | Converts legacy `.doc/.xls/.ppt` to `.docx/.xlsx/.pptx`, or documents to PDF, CSV, ODF, RTF, TXT or HTML. |
 | `document_recalculate` | Recalculates every formula, saves the results and lists error cells such as `#REF!` or `#DIV/0!`. |
-| `document_preview` | Opens the file in the **Office** tab of the task's right sidebar: page through, zoom, switch between files previewed in the task. It reloads by itself when the file changes, so you can watch the AI's edits. |
+| `document_preview` | Opens the file in the **Office** tab of the task's right sidebar. Page through, zoom, and switch between files previewed in the task. It reloads when the file changes. |
 | `document_inspect` | Reads the structure of a docx / xlsx / pptx (outline, text, any element by path or search). |
 | `document_edit` | Edits a docx / xlsx / pptx in place while keeping its formatting: text, find & replace, tables, cells and formulas, slides, shapes, pictures, charts. All changes apply together or not at all; the previous version is kept for a day. |
 | `document_check` | Finds problems: structure errors that make Office ask to repair the file, stale or failing formulas, numbers too wide for their column, broken references. |
 | `document_fill` | Fills `{{key}}` placeholders of a template into a new file. |
 | `document_reference` | Looks up exact element and property names for editing. |
 | `document_status` | Shows which engines are installed and how to install missing ones. |
-| `presentation_open` | Shows a `.pptx` in the reply as a card: file name, slide count and a sideways-scrolling row of small slides (each about a quarter of the card's width; with many slides the ones near the edges shrink and fade). The card is for finding slides: clicking one opens the deck in the right sidebar at that slide (an open sidebar scrolls there); **Open in sidebar** opens it at the current slide. |
+| `presentation_open` | Shows a `.pptx` in the reply as a card with a file name, slide count and a scrolling row of thumbnails. Click a thumbnail to locate that slide in the right sidebar. |
 | `presentation_read_slide` | Gives the AI the text boxes of one slide, with ids, roles and the slide's version. |
 | `presentation_propose_slide_edit` | The AI proposes new text for one slide; you see a before/after comparison in the sidebar and decide whether to apply it. |
 
 ### Editing slides together with the AI
 
-When the AI opens a deck, the reply shows it as a **card**. Click a slide in it to open the deck in the **Office** tab of the right sidebar at that slide, so the conversation stays on the left and the slides on the right. Editing, asking the AI and downloading all happen in the sidebar. Previewing any `.pptx` in the sidebar opens the same editor.
+Click a thumbnail in the reply to open the **Office** sidebar editor at that slide. The editor shows the deck as one vertically scrolling column. Editing, asking the AI and downloading happen there. If the card is no longer connected, reopen the editor from **Office** in the task title bar to keep editing.
 
 - **All slides in one scrolling column.** The slide in the upper part of the view is the current slide (outlined); "Ask AI" works on it. Scrolled to the end, the last slide fills the view and is current. Below the slides there is only the AI panel: requests and proposals.
 - **Click any text on the slide** for a menu: **Ask for a change** opens a chat anchored to that element: describe the change, the request goes into the conversation, and the AI's proposal comes back in the chat with Apply / Discard. Follow-ups (“shorter still”) continue the same thread, and the AI sees the earlier requests and its last proposal. **Edit text** edits it yourself in a small editor. Enter starts a new paragraph, Shift+Enter a line break; changed text keeps the format of the text it replaces. Empty decorative shapes are not offered.
@@ -51,7 +51,8 @@ The plugin does not download or install anything. The settings page and `documen
 
 ## Files and privacy
 
-- Everything runs locally; no file leaves your computer.
+- File conversion, rendering, previewing and manual edits run on the device that hosts the task. These operations do not send documents to an AI model.
+- When you send a slide change request or follow-up, the current task's AI receives your instructions, text from that slide (including text outside the selection), the file path, and relevant earlier requests and suggestions. If the task uses a cloud model, this information may leave the device for processing.
 - The tools only read files inside the task's working folder. Converted files are written next to the source and never replace an existing file unless you ask. In plan mode, outputs go to a temporary folder.
 - Microsoft Office works on a copy of the file inside Office's own container folder, in the background, with alerts suppressed and macros disabled; your Office settings are restored afterwards, and apps the plugin opened quit after two idle minutes when no document is open in them. LibreOffice runs with its own private profile with macros disabled, so your LibreOffice settings are untouched. OfficeCLI runs without background processes or self-updates, with its settings kept in the plugin's folder.
 - Slide edits and AI requests are kept per task and per presentation; another task cannot see or apply them. Undo snapshots of the last 30 changes are kept in the user cache folder.

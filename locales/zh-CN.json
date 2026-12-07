@@ -259,7 +259,7 @@
       }
     },
     "presentation_ui": {
-      "description": "仅供演示文稿卡片使用（小幻灯片条，以及在侧栏打开演示文稿）。AI 不要调用：打开演示文稿用 presentation_open，提出修改用 presentation_propose_slide_edit。"
+      "description": "处理 Office 演示文稿卡片和侧栏编辑器的操作，仅 Office 页面可调用。"
     }
   },
   "taskView": {

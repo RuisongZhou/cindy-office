@@ -26,7 +26,7 @@ Read and edit `.docx/.xlsx/.pptx` (OfficeCLI):
 
 Edit slides together with the user (`.pptx`, no OfficeCLI needed):
 
-- `presentation_open` — after you create a deck, or when the user hands you one to work on, show it as a card; clicking a slide there opens the deck at that slide in the Office tab of the right sidebar, where the user edits it.
+- `presentation_open` — show a deck as a card with slide thumbnails. Clicking a thumbnail opens the **Office** sidebar editor at that slide. The **Office** button in the task title bar also opens the editor.
 - `presentation_read_slide` — the text boxes of one slide (shape_id, role, paragraphs, version).
 - `presentation_propose_slide_edit` — propose new text for one slide. Nothing is written until the user applies it in the editor.
 
