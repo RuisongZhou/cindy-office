@@ -24,6 +24,14 @@ Read and edit `.docx/.xlsx/.pptx` (OfficeCLI):
 - `document_fill` — fill `{{key}}` placeholders of a template into a new file.
 - `document_reference` — exact element and property names; look them up instead of guessing.
 
+Edit slides together with the user (`.pptx`, no OfficeCLI needed):
+
+- `presentation_open` — after you create a deck, or when the user hands you one to work on, show it as a card; clicking a slide there opens the deck at that slide in the Office tab of the right sidebar, where the user edits it.
+- `presentation_read_slide` — the text boxes of one slide (shape_id, role, paragraphs, version).
+- `presentation_propose_slide_edit` — propose new text for one slide. Nothing is written until the user applies it in the editor.
+
+When a message says it is a change request from the Office editor in the sidebar, read the slide with `presentation_read_slide` and its `request_id` if the message does not list the text boxes, then answer only with `presentation_propose_slide_edit` and its `request_id`: change only that slide, give each changed text box's complete paragraph list, keep untouched paragraphs word for word, and do not edit the file yourself. While the user is editing a deck in the editor, use `presentation_propose_slide_edit` (with `input` and `slide`) for text changes they ask for in chat, too. Applied changes go to `<name>.edited.pptx`; read and render that copy, not the original, when you need the current state.
+
 `document_status` shows which engines are installed. When a tool reports Office, LibreOffice or OfficeCLI missing or not responding, pass its hint on
 to the user (the plugin does not install OfficeCLI; the user installs it themselves, e.g. `brew install officecli`, guide: https://github.com/RuisongZhou/cindy-office/blob/main/docs/officecli-install.md) instead of working around it.
 

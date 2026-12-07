@@ -485,7 +485,7 @@ async function previewImage(eng, pdfDoc, info, page, tick) {
 /** Render `page` of a recorded document; withImage:false only prepares and counts pages. */
 async function renderRecord(record, page, tick, withImage) {
   const eng = await engines.detectEngines();
-  const real = realpath(record.path);
+  const real = realpath(effectivePath(record));
   if (!real || !util.isFile(real)) {
     throw new OfficeError('NOT_FOUND', t('movedFile', record.name), t('movedFileHint'));
   }
@@ -498,6 +498,7 @@ async function renderRecord(record, page, tick, withImage) {
   const view = {
     name: record.name,
     path: record.display,
+    ...(record.editDisplay && real !== record.path ? { editing: record.editDisplay } : {}),
     kind: formats.FAMILY_LABEL[record.family],
     family: record.family,
     pageCount: info.pageCount,
@@ -511,7 +512,10 @@ async function renderRecord(record, page, tick, withImage) {
 }
 
 function docSummary(docId, record) {
-  return { docId, name: record.name, path: record.display, kind: formats.FAMILY_LABEL[record.family], lastPage: record.lastPage || 1 };
+  return {
+    docId, name: record.name, path: record.display, kind: formats.FAMILY_LABEL[record.family], lastPage: record.lastPage || 1,
+    editable: path.extname(record.path).toLowerCase() === '.pptx',
+  };
 }
 
 /** AI tool: render the first page (warming the cache) and make the file current in the task's sidebar. */
@@ -530,7 +534,8 @@ async function previewOpen(params, tick) {
   const page = Number.isInteger(params.page) ? params.page : (existing ? existing[1].lastPage : 1);
   const { view, stat } = await renderRecord(base, page, tick, true);
   await withIndex((index) => {
-    index[docId] = { ...base, lastPage: view.page, lastUsed: Date.now(), mtimeMs: stat.mtimeMs, size: stat.size };
+    // An editable deck opened from here keeps the task's plan mode, like presentation_open.
+    index[docId] = { ...base, readOnly: (params.ctx || {}).readOnly === true, lastPage: view.page, lastUsed: Date.now(), mtimeMs: stat.mtimeMs, size: stat.size };
     const mine = Object.entries(index).filter(([, r]) => r.sessionId === sessionId).sort((a, b) => b[1].lastUsed - a[1].lastUsed);
     for (const [id] of mine.slice(MAX_DOCS_PER_SESSION)) delete index[id];
   });
@@ -562,9 +567,14 @@ async function previewPage(params, tick) {
   return { result: { docId: params.docId, ...view, updated: Boolean(params.refresh && changed) } };
 }
 
+/** The file the sidebar shows: the edited copy once the user saved a change, otherwise the original. */
+function effectivePath(record) {
+  return record.editPath && util.isFile(record.editPath) ? record.editPath : record.path;
+}
+
 async function fileChanged(record) {
   try {
-    const stat = await fsp.stat(record.path);
+    const stat = await fsp.stat(effectivePath(record));
     return stat.mtimeMs !== record.mtimeMs || stat.size !== record.size;
   } catch { return true; }
 }
@@ -573,7 +583,7 @@ async function fileChanged(record) {
 async function previewCheck(params) {
   const sessionId = checkSession(params.sessionId);
   const record = await withIndex((index) => ({ dirty: false, value: sessionRecord(index, params.docId, sessionId) }));
-  const exists = util.isFile(record.path);
+  const exists = util.isFile(effectivePath(record));
   return { result: { exists, changed: exists ? await fileChanged(record) : false } };
 }
 
@@ -587,4 +597,8 @@ async function previewForget(params) {
   return previewState(params);
 }
 
-module.exports = { status, render, convert, recalculate, previewOpen, previewState, previewPage, previewCheck, previewForget };
+module.exports = {
+  status, render, convert, recalculate, previewOpen, previewState, previewPage, previewCheck, previewForget,
+  // shared with the presentation editor (deck.cjs)
+  internal: { housekeeping, documentPdf, previewImage, withIndex, checkSession, sessionRecord, effectivePath, docSummary, MAX_DOCS_PER_SESSION },
+};

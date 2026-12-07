@@ -1,11 +1,11 @@
 {
   "schemaVersion": 3,
-  "minCindyVersion": "0.1.148",
+  "minCindyVersion": "0.1.165",
   "id": "office-kit",
   "name": "Office",
   "icon": "assets/icon.png",
-  "description": "Read, edit, convert and preview Word, Excel, PowerPoint and PDF files.",
-  "whenToUse": "Checking how a Word, Excel, PowerPoint or PDF file looks, reading its structure, editing an existing docx/xlsx/pptx precisely, converting formats or legacy doc/xls/ppt, recalculating Excel formulas, finding document problems, filling templates, or previewing a document for the user.",
+  "description": "Read, edit, convert and preview Word, Excel, PowerPoint and PDF files, and edit slides with the AI in the sidebar.",
+  "whenToUse": "Checking how a Word, Excel, PowerPoint or PDF file looks, reading or precisely editing docx/xlsx/pptx, converting formats or legacy doc/xls/ppt, recalculating Excel formulas, filling templates, previewing a document, or opening a deck in the sidebar to edit slides with the user.",
   "readme": {
     "en": "README.md",
     "zh-CN": "README.zh-CN.md"
@@ -449,6 +449,156 @@
         "properties": {},
         "additionalProperties": false
       }
+    },
+    {
+      "name": "presentation_open",
+      "description": "Show a .pptx from the task's working folder in your reply as a card: file name, slide count and a row of small slides. Clicking a slide opens the deck at that slide in the Office tab of the right sidebar, where the user edits slide text and can ask you to change one slide; your proposals come back through presentation_propose_slide_edit. Use after you create a deck or when the user gives you one to work on together. Changes are saved to a copy (<name>.edited.pptx); the original is never changed.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string",
+            "description": "Path of the .pptx, relative to the task's working folder or absolute inside it (convert .ppt / .odp with document_convert first)."
+          },
+          "slide": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "Slide to start on; default the slide last shown, or 1."
+          }
+        },
+        "required": [
+          "input"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "presentation_read_slide",
+      "description": "Read the text boxes of one slide of a .pptx: shape_id, role, whether it can be edited, and its paragraphs, plus the slide version and the objects the editor leaves unchanged (charts, tables, SmartArt, pictures, media). Pass request_id from a sidebar change request, or input and slide. Read-only.",
+      "approval": "auto",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "description": "request_id from a change request sent from the Office sidebar."
+          },
+          "input": {
+            "type": "string",
+            "description": "Path of the .pptx in the task's working folder (when there is no request_id)."
+          },
+          "slide": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "One-based slide number (with input)."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "presentation_propose_slide_edit",
+      "description": "Propose new text for text boxes on ONE slide of a .pptx. Nothing is written: the proposal appears in the Office tab of the right sidebar with a before/after view, and the user applies or discards it there (applied changes go to <name>.edited.pptx and can be undone). Answer a sidebar change request with its request_id — it pins the slide and version the user saw, even if they have moved on. For a change asked for in chat, pass input and slide instead. Give each changed text box's complete new paragraph list; '\\n' inside a paragraph is a line break; keep unchanged paragraphs word for word. Charts, tables, SmartArt, pictures, footers and animations are left as they are. Use this instead of document_edit whenever the user is editing the deck in the sidebar.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "description": "request_id from the sidebar's change request."
+          },
+          "input": {
+            "type": "string",
+            "description": "Path of the .pptx (when there is no request_id)."
+          },
+          "slide": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "One-based slide number (with input)."
+          },
+          "summary": {
+            "type": "string",
+            "description": "One sentence on what changed, shown above the comparison."
+          },
+          "changes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 100,
+            "description": "Text boxes to change.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "shape_id": {
+                  "type": "string",
+                  "description": "shape_id from the request or presentation_read_slide."
+                },
+                "paragraphs": {
+                  "type": "array",
+                  "maxItems": 200,
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The complete new paragraphs of this text box, in order."
+                }
+              },
+              "required": [
+                "shape_id",
+                "paragraphs"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "changes"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "presentation_ui",
+      "description": "Used by the presentation card only (its slide strip and opening the deck in the sidebar). Not for the AI: open a deck with presentation_open and propose changes with presentation_propose_slide_edit.",
+      "approval": "auto",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "op": {
+            "type": "string",
+            "enum": [
+              "state",
+              "check",
+              "deck-state",
+              "deck-slide",
+              "deck-thumbs",
+              "open-sidebar"
+            ]
+          },
+          "docId": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "slideId": {
+            "type": "string",
+            "maxLength": 32
+          },
+          "remember": {
+            "type": "boolean"
+          },
+          "from": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 24
+          }
+        },
+        "required": [
+          "op",
+          "docId"
+        ],
+        "additionalProperties": false
+      }
     }
   ],
   "node": {
@@ -465,5 +615,44 @@
         "description": "Create, read, edit and check Word, Excel, PowerPoint and PDF files (docx, xlsx, pptx, pdf and legacy doc, xls, ppt). Load before working on such files; it explains how to render pages to check layout, convert formats, recalculate formulas and avoid silent formatting loss."
       }
     ]
+  },
+  "agent": {
+    "tasks": true,
+    "targets": true
+  },
+  "subscribe": {
+    "topics": [
+      "turn",
+      "activity"
+    ]
+  },
+  "mcpApps": {
+    "ui": {
+      "resources": [
+        {
+          "uri": "ui://office-kit/deck-editor",
+          "file": "ui/editor.html",
+          "prefersBorder": true,
+          "initialHeight": 190,
+          "csp": {
+            "connectDomains": [],
+            "resourceDomains": []
+          }
+        }
+      ],
+      "tools": {
+        "presentation_open": {
+          "resourceUri": "ui://office-kit/deck-editor",
+          "visibility": [
+            "model"
+          ]
+        },
+        "presentation_ui": {
+          "visibility": [
+            "app"
+          ]
+        }
+      }
+    }
   }
 }
