@@ -41,9 +41,12 @@ const TEXT = {
     cardOpen: 'Open and edit',
     cardEditing: (p) => `Changes are saved to ${p}; the original stays as it is.`,
     cardCopyNote: 'Changes are saved to a copy; the original stays as it is.',
-    openNote: 'The reply shows the deck as a card with its slides; clicking a slide opens the deck at that slide in the Office tab of the right sidebar, where the user edits it. Do not describe the slides from this result.',
-    proposeNote: 'The proposal is shown in the Office tab of the right sidebar with a before / after view. The user decides there whether to apply it; nothing was written yet. Do not edit the file yourself for this request.',
-    proposeConflictNote: 'The slide changed after this request was made, so the sidebar marks the proposal as a conflict; the user can ask for a new proposal from the latest version.',
+    openNote: 'The reply shows the deck as a card with its slides. The user edits it in the Office page, opened with the Office button in the task\'s title bar; clicking a slide in the card shows that slide there. Do not describe the slides from this result.',
+    proposeNote: 'The proposal is shown in the Office page (the Office button in the task\'s title bar opens it) with a before / after view. The user decides there whether to apply it; nothing was written yet. Do not edit the file yourself for this request.',
+    proposeConflictNote: 'The slide changed after this request was made, so the editor marks the proposal as a conflict; the user can ask for a new proposal from the latest version.',
+    noSession: 'Cindy did not say which task this page belongs to. Reopen the Office page from the task\'s title bar.',
+    editorDisconnected: 'The slide card is no longer connected. Click a thumbnail again, or open Office from the task title bar to resume editing.',
+    pageClosed: 'Open the Office page from the Office button in the task\'s title bar.',
     askVisible: (name, n, instruction) => `Edit slide ${n} of ${name}: ${instruction}`,
     askSelected: (what) => ` (selected: ${what})`,
     askBox: (name, text) => `text box ${name}${text ? ` “${text}”` : ''}`,
@@ -88,9 +91,12 @@ const TEXT = {
     cardOpen: '打开并编辑',
     cardEditing: (p) => `修改会保存到 ${p}，原文件保持不变。`,
     cardCopyNote: '修改会另存为副本，原文件保持不变。',
-    openNote: '回复里已显示这份演示文稿的卡片，用户点其中一页，就在右侧栏的 Office 页签打开并定位到那一页，在那里编辑。不要根据这个结果描述幻灯片内容。',
-    proposeNote: '建议已显示在右侧栏的 Office 页签里，带修改前后对照。用户会在那里决定是否应用，现在还没有写入文件。不要为这条请求自己去改文件。',
-    proposeConflictNote: '这条请求发出后，这一页又被改过，侧栏会把建议标为版本冲突；用户可以让你基于最新版本重新生成。',
+    openNote: '回复里已显示这份演示文稿的卡片。用户在 Office 页面里编辑它（点任务标题栏的「Office」按钮打开）；点卡片里的某一页，Office 页面会定位到那一页。不要根据这个结果描述幻灯片内容。',
+    proposeNote: '建议已显示在 Office 页面里（点任务标题栏的「Office」按钮打开），带修改前后对照。用户会在那里决定是否应用，现在还没有写入文件。不要为这条请求自己去改文件。',
+    proposeConflictNote: '这条请求发出后，这一页又被改过，编辑器会把建议标为版本冲突；用户可以让你基于最新版本重新生成。',
+    noSession: 'Cindy 没有告诉插件这个页面属于哪个任务。请从任务标题栏重新打开 Office 页面。',
+    editorDisconnected: '幻灯片卡片已断开。请再点一次缩略图，或从任务标题栏打开 Office 继续编辑。',
+    pageClosed: '点任务标题栏的「Office」按钮打开 Office 页面。',
     askVisible: (name, n, instruction) => `修改「${name}」第 ${n} 页：${instruction}`,
     askSelected: (what) => `（选中：${what}）`,
     askBox: (name, text) => `文本框 ${name}${text ? `「${text}」` : ''}`,
@@ -142,8 +148,8 @@ function sessionContext(args) {
   return {
     sessionId: typeof raw.session_id === 'string' ? raw.session_id : null,
     workdir: raw.workdir || null,
-    local: raw.workdir_is_local !== false,
-    readOnly: raw.workdir_is_read_only === true,
+    local: raw.workdir_is_local === true,
+    readOnly: typeof raw.workdir_is_read_only === 'boolean' ? raw.workdir_is_read_only : null,
   };
 }
 
@@ -263,6 +269,8 @@ MODEL_TOOLS.document_preview = async function (msg, args, ctx) {
   if (!sessionId) throw new ToolError('NO_TASK', t('noTask'));
   const out = await callWorker(msg, 'office/preview-open', { input: args.input, page: args.page, ctx, sessionId });
   const p = out.result;
+  const editor = sidebars.get(sessionId);
+  if (editor) editor.target = { docId: p.docId, page: p.page };
   const opened = await cindy.taskView({ sessionId });
   if (!opened || !opened.ok) {
     throw new ToolError('SIDEBAR_UNAVAILABLE', t('sidebarUnavailable', opened && opened.message), t('sidebarHint'));
@@ -399,15 +407,15 @@ MODEL_TOOLS.presentation_propose_slide_edit = async function (msg, args, ctx) {
     requestId: args.request_id, input: args.input, slide: args.slide, summary: args.summary, changes: args.changes, ctx, sessionId,
   });
   const r = out.result;
-  // Show it: the sidebar opens (or is focused) on this deck and refreshes its proposals.
-  const opened = await cindy.taskView({ sessionId });
-  toPage({ type: 'proposal', session: sessionId, docId: r.docId, requestId: r.request.requestId });
+  // An open Office page shows the proposal on its next look (it asks every second or two).
+  navigate(sessionId, { docId: r.docId, slideId: r.request.slideId, requestId: r.request.requestId });
+  toPage({ type: 'proposal', session: sessionId, docId: r.docId, slideId: r.request.slideId, requestId: r.request.requestId });
   return {
     result: {
       request_id: r.request.requestId, slide: r.request.slideNumber, changedTextBoxes: r.request.proposal.changes.length,
       appliesTo: r.copyPath, status: 'waiting for the user',
       note: `${t('proposeNote')}${r.request.conflict ? ` ${t('proposeConflictNote')}` : ''}`,
-      ...(opened && opened.ok ? {} : { sidebar: t('sidebarUnavailable', opened && opened.message) }),
+      ...(pageOpen(sessionId) ? {} : { editorPage: t('pageClosed') }),
     },
   };
 };
@@ -592,7 +600,7 @@ function servePage(pageChannel, handlers, needsSession) {
     const now = Date.now();
     seenRequests.set(m.reqId, now);
     for (const [id, at] of seenRequests) if (now - at > 10 * 60 * 1000) seenRequests.delete(id);
-    const handler = handlers[m.op];
+    const handler = Object.hasOwn(handlers, m.op) && handlers[m.op];
     if (!handler) {
       reply({ type: 'result', reqId: m.reqId, ok: false, message: t('unknownRequest') });
       return;
@@ -607,67 +615,163 @@ function servePage(pageChannel, handlers, needsSession) {
 
 const worker = async (method, params, reqId) => (await callWorker(null, method, params, reqId)).result;
 
-// Operations of the editor and preview pages. The sidebar page reaches them over the
-// BroadcastChannel; the slide card (MCP App) reaches the few it needs through presentation_ui.
+// The task sidebar (ui/task.html) reaches these operations over BroadcastChannel.
 const PAGE_OPS = {
-  state: (m) => worker('office/preview-state', { sessionId: m.session }, m.reqId),
+  state: async (m) => {
+    const data = await worker('office/preview-state', { sessionId: m.session }, m.reqId);
+    const target = sidebars.get(m.session)?.target;
+    return target ? { ...data, target } : data;
+  },
   page: (m) => worker('office/preview-page', Object.assign({ sessionId: m.session, docId: m.docId, page: m.page },
     m.refresh === true ? { refresh: true } : {}), m.reqId),
   check: (m) => worker('office/preview-check', { sessionId: m.session, docId: m.docId }, m.reqId),
   forget: (m) => worker('office/preview-forget', { sessionId: m.session, docId: m.docId }, m.reqId),
-  'deck-state': deckStateWithProgress,
+};
+
+// ------------------------------------------- Office page and slide card (MCP Apps pages)
+// Both pages reach the plugin only through presentation_ui calls. Cindy adds the task's current
+// session_context to every such call, so each operation knows which task it serves and whether
+// that task may write files right now (plan mode or a read-only task may not).
+//
+// Navigation is retained so a newly mounted editor and an already open editor use the same target.
+const navTargets = new Map(); // sessionId -> { seq, at, docId, slideId, requestId? }
+const pageSeen = new Map();   // sessionId -> when the Office page last asked
+let navSeq = 0;
+function navigate(sessionId, target) {
+  navTargets.set(sessionId, Object.assign({ seq: ++navSeq, at: Date.now() }, target));
+}
+function pageOpen(sessionId) {
+  return Date.now() - (pageSeen.get(sessionId) || 0) < 6000;
+}
+const NAV_FRESH_MS = 2 * 60 * 1000;
+const sidebars = new Map();
+const BRIDGE_MAX_IDLE_MS = 20_000;
+const BRIDGE_WRITE_WAIT_MS = 6_000;
+const EDIT_OPS = ['deck-save', 'deck-undo', 'deck-resolve'];
+
+// A taskView has no host tool context. The card passes fresh host permission to each queued
+// save/apply/undo by calling editor-poll. Its last response is for button state only.
+function queueSidebarEdit(op, m) {
+  const editor = sidebars.get(m.session);
+  const error = () => new ToolError('EDITOR_DISCONNECTED', t('editorDisconnected'));
+  if (!editor || Date.now() - editor.checkedAt > BRIDGE_WRITE_WAIT_MS || editor.pending) throw error();
+  return new Promise((resolve, reject) => {
+    const pending = { op, args: pick(m, UI_FIELDS), reqId: m.reqId, resolve, reject, timer: null };
+    pending.timer = setTimeout(() => {
+      if (editor.pending === pending) editor.pending = null;
+      reject(error());
+    }, BRIDGE_WRITE_WAIT_MS);
+    editor.pending = pending;
+  });
+}
+
+async function pollSidebar(m) {
+  const editor = sidebars.get(m.session);
+  if (!editor || editor.cardDocId !== m.docId || Date.now() - editor.usedAt > BRIDGE_MAX_IDLE_MS) return { active: false };
+  editor.checkedAt = Date.now();
+  editor.readOnly = m.access.readOnly !== false || m.access.local !== true;
+  const pending = editor.pending;
+  if (pending) {
+    editor.pending = null;
+    clearTimeout(pending.timer);
+    try {
+      const result = await UI_OPS[pending.op]({ ...pending.args, session: m.session, access: m.access, reqId: pending.reqId });
+      pending.resolve(result);
+    } catch (error) {
+      pending.reject(error);
+    }
+  }
+  return { active: true };
+}
+
+const UI_OPS = {
+  // The card lists its own deck; the Office page lists the task's presentations, latest first.
+  state: async (m) => {
+    const all = await worker('office/preview-state', { sessionId: m.session }, m.reqId);
+    const docs = (all.docs || []).filter((d) => (m.docId ? d.docId === m.docId : d.editable));
+    return { docs, current: docs.length ? docs[0].docId : null };
+  },
+  page: PAGE_OPS.page,
+  check: PAGE_OPS.check,
+  // The task may enter or leave plan mode at any time: what the editor shows follows this call.
+  'deck-state': async (m) => Object.assign(await deckStateWithProgress(m), { readOnly: m.access.readOnly !== false || m.access.local !== true }),
   'deck-slide': (m) => worker('deck/slide', { sessionId: m.session, docId: m.docId, slideId: m.slideId, remember: m.remember === true }, m.reqId),
   'deck-thumbs': (m) => worker('deck/thumbs', { sessionId: m.session, docId: m.docId, from: m.from, count: m.count }, m.reqId),
-  'deck-save': (m) => worker('deck/save', { sessionId: m.session, docId: m.docId, slideId: m.slideId, baseVersion: m.baseVersion, changes: m.changes }, m.reqId),
-  'deck-undo': (m) => worker('deck/undo', { sessionId: m.session, docId: m.docId }, m.reqId),
+  'deck-proposal-preview': (m) => worker('deck/proposal-preview', { sessionId: m.session, docId: m.docId, requestId: m.requestId }, m.reqId),
+  'deck-export': (m) => worker('deck/export', { sessionId: m.session, docId: m.docId, offset: m.offset }, m.reqId),
   'deck-ask': (m) => askAi(m),
   'deck-cancel': (m) => cancelRequest(m),
-  'deck-proposal-preview': (m) => worker('deck/proposal-preview', { sessionId: m.session, docId: m.docId, requestId: m.requestId }, m.reqId),
-  'deck-resolve': (m) => worker('deck/resolve', { sessionId: m.session, docId: m.docId, requestId: m.requestId, action: m.action === 'discard' ? 'discard' : 'apply' }, m.reqId),
-  'deck-export': (m) => worker('deck/export', { sessionId: m.session, docId: m.docId, offset: m.offset }, m.reqId),
+  // Writes: the worker refuses unless this very call says the task can write files now.
+  'deck-save': (m) => worker('deck/save', { sessionId: m.session, docId: m.docId, slideId: m.slideId, baseVersion: m.baseVersion, changes: m.changes, access: m.access }, m.reqId),
+  'deck-undo': (m) => worker('deck/undo', { sessionId: m.session, docId: m.docId, access: m.access }, m.reqId),
+  'deck-resolve': (m) => worker('deck/resolve', { sessionId: m.session, docId: m.docId, requestId: m.requestId, action: m.action === 'discard' ? 'discard' : 'apply', access: m.access }, m.reqId),
+  'open-sidebar': async (m) => {
+    const { sessionId, lastSlideId } = await worker('deck/locate', { docId: m.docId }, m.reqId);
+    if (sessionId !== m.session) throw new ToolError('PREVIEW_EXPIRED', t('requestFailed'));
+    const slideId = m.slideId || lastSlideId;
+    const slide = slideId && await worker('deck/slide', { sessionId, docId: m.docId, slideId, remember: true }, m.reqId);
+    const target = { docId: m.docId, ...(slide ? { slideId: slide.slideId } : {}) };
+    navigate(sessionId, target);
+    // Named cards can open the native MCP App editor. Ordinary cards open the taskView editor.
+    if (m.taskSidebar === true) {
+      const now = Date.now();
+      for (const [id, editor] of sidebars) {
+        if (id !== sessionId && !editor.pending && now - editor.usedAt > BRIDGE_MAX_IDLE_MS) sidebars.delete(id);
+      }
+      const editor = sidebars.get(sessionId) || {};
+      Object.assign(editor, { target, cardDocId: m.docId, usedAt: now, checkedAt: now,
+        readOnly: m.access.readOnly !== false || m.access.local !== true });
+      sidebars.set(sessionId, editor);
+      const opened = await cindy.taskView({ sessionId });
+      if (!opened || !opened.ok) {
+        if (sidebars.get(sessionId) === editor) sidebars.delete(sessionId);
+        throw new ToolError('SIDEBAR_UNAVAILABLE', t('sidebarUnavailable', opened && opened.message));
+      }
+      toPage({ type: 'show', session: sessionId, ...target });
+    }
+    return { target };
+  },
+  'editor-poll': pollSidebar,
+  // The Office page: anything new to show?
+  nav: (m) => {
+    pageSeen.set(m.session, Date.now());
+    const n = navTargets.get(m.session);
+    const after = Number.isInteger(m.after) ? m.after : 0;
+    if (n && n.seq > after && Date.now() - n.at < NAV_FRESH_MS) return n;
+    return { seq: n ? Math.max(n.seq, after) : after };
+  },
+};
+const UI_FIELDS = ['docId', 'slideId', 'remember', 'from', 'count', 'page', 'refresh', 'baseVersion', 'changes', 'instruction', 'selection', 'replaces', 'requestId', 'action', 'offset', 'after', 'taskSidebar'];
+const UI_DOCLESS = new Set(['state', 'nav']);
+
+for (const op of ['deck-slide', 'deck-ask', 'deck-cancel', 'deck-proposal-preview', 'deck-export']) PAGE_OPS[op] = UI_OPS[op];
+for (const op of EDIT_OPS) PAGE_OPS[op] = (m) => queueSidebarEdit(op, m);
+PAGE_OPS['deck-state'] = async (m) => {
+  const editor = sidebars.get(m.session);
+  const now = Date.now();
+  pageSeen.set(m.session, now);
+  if (editor) editor.usedAt = now;
+  const disconnected = !editor || now - editor.checkedAt > BRIDGE_WRITE_WAIT_MS;
+  const state = await deckStateWithProgress(m);
+  return { ...state, readOnly: disconnected || editor.readOnly, disconnected };
 };
 servePage(channel, PAGE_OPS, true);
 
-// ------------------------------------------------------------ slide card (MCP App)
-
-const CARD_OPS = {
-  // The card shows one deck, its own, and only finds slides: it reads the deck and its small
-  // pictures and opens the sidebar. Editing, requests to the AI and downloading are the sidebar's.
-  state: async (m) => {
-    const all = await PAGE_OPS.state(m);
-    const docs = (all.docs || []).filter((d) => d.docId === m.docId);
-    return { docs, current: docs.length ? m.docId : null };
-  },
-  check: PAGE_OPS.check,
-  'deck-state': PAGE_OPS['deck-state'],
-  'deck-slide': PAGE_OPS['deck-slide'],
-  'deck-thumbs': PAGE_OPS['deck-thumbs'],
-  // Open the deck in the task's right sidebar at the slide clicked in the card. A sidebar page
-  // that is already open scrolls to that slide; one that opens now starts there, because the
-  // slide is remembered first.
-  'open-sidebar': async (m) => {
-    await worker('deck/locate', { docId: m.docId, touch: true }, m.reqId);
-    const slideId = typeof m.slideId === 'string' && m.slideId ? m.slideId : undefined;
-    if (slideId) await worker('deck/slide', { sessionId: m.session, docId: m.docId, slideId, remember: true }, m.reqId);
-    const opened = await cindy.taskView({ sessionId: m.session });
-    if (!opened || !opened.ok) throw new ToolError('SIDEBAR_UNAVAILABLE', t('sidebarUnavailable', opened && opened.message));
-    toPage({ type: 'show', session: m.session, docId: m.docId, slideId });
-    return { opened: true };
-  },
-};
-
-/** App-only tool behind the slide card. The deck id comes from the card's own tool result. */
+/**
+ * App-only tool behind the Office page and the slide card. The task comes from Cindy's
+ * session_context of this call, never from the page; without it nothing is read or written.
+ */
 MODEL_TOOLS.presentation_ui = async function (msg, args, ctx) {
   requireString(args, 'op');
-  requireString(args, 'docId');
-  const handler = CARD_OPS[args.op];
-  if (!handler || !/^[0-9a-f]{32}$/.test(args.docId)) throw new ToolError('INVALID_ARGS', t('unknownRequest'));
-  // The deck belongs to the task whose card opened it; a call from another task is refused.
-  // The call carries the task's current state: a deck opened in plan mode becomes editable when
-  // the task leaves it (and the other way round).
-  const where = (await callWorker(msg, 'deck/locate', { docId: args.docId, ...(ctx ? { readOnly: ctx.readOnly === true } : {}) })).result;
-  if (ctx && ctx.sessionId && ctx.sessionId !== where.sessionId) throw new ToolError('PREVIEW_EXPIRED', t('requestFailed'));
-  const data = await handler(Object.assign({}, args, { session: where.sessionId, reqId: `call:${msg.callId}` }));
+  const handler = Object.hasOwn(UI_OPS, args.op) && UI_OPS[args.op];
+  if (!handler) throw new ToolError('INVALID_ARGS', t('unknownRequest'));
+  if (!ctx || !ctx.sessionId) throw new ToolError('NO_SESSION', t('noSession'));
+  if (args.docId !== undefined || !UI_DOCLESS.has(args.op)) {
+    if (typeof args.docId !== 'string' || !/^[0-9a-f]{32}$/.test(args.docId)) throw new ToolError('INVALID_ARGS', t('unknownRequest'));
+  }
+  const m = { session: ctx.sessionId, access: ctx, reqId: `call:${msg.callId}` };
+  for (const key of UI_FIELDS) if (args[key] !== undefined) m[key] = args[key];
+  const data = await handler(m);
   return { mcp: true, result: { content: [{ type: 'text', text: JSON.stringify({ ok: true }) }], structuredContent: data } };
 };
 

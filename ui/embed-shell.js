@@ -12,23 +12,22 @@ const P = window.OfficePreview;
 const TEXT = {
   en: {
     sidebar: 'Open in sidebar',
-    slides: (n) => `${n} slide${n === 1 ? '' : 's'}`, copy: (p) => `editing ${p}`, original: 'changes go to a copy',
-    waiting: 'Loading the presentation…', missing: 'This card has no presentation. Ask the AI to open the deck again.',
-    sidebarFailed: (why) => `The sidebar could not be opened${why ? `: ${why}` : '.'}`,
+    slides: (n) => `${n} slide${n === 1 ? '' : 's'}`, edited: 'edited',
+    waiting: 'Loading presentation…', missing: 'No presentation linked. Ask the AI to open it again.',
+    sidebarFailed: (why) => `Could not open sidebar${why ? `: ${why}` : '.'}`,
   },
   zh: {
     sidebar: '在侧栏打开',
-    slides: (n) => `${n} 页`, copy: (p) => `正在编辑 ${p}`, original: '修改会另存为副本',
-    waiting: '正在载入演示文稿…', missing: '这张卡片没有关联的演示文稿，请让 AI 重新打开。',
-    sidebarFailed: (why) => `没能打开右侧栏${why ? `：${why}` : '。'}`,
+    slides: (n) => `${n} 页`, edited: '已编辑',
+    waiting: '正在载入…', missing: '未关联演示文稿，请让 AI 重新打开。',
+    sidebarFailed: (why) => `无法打开右侧栏${why ? `：${why}` : '。'}`,
   },
 };
-const FIELDS = ['slideId', 'remember', 'from', 'count'];
-
-const app = new App({ name: 'Office', version: '1.0.0' }, {}, { autoResize: true });
+const app = new App({ name: 'Office', version: '1.0.0' }, {}, { autoResize: document.body.classList.contains('inline') });
 const lifetime = new AbortController();
 let deck = null;
 let ctx = {};
+let sidebar = false;
 let resolveDeck;
 const deckReady = new Promise((resolve) => { resolveDeck = resolve; });
 
@@ -43,8 +42,7 @@ const options = (onProgress) => ({
 });
 
 async function call(op, fields, onProgress) {
-  const args = { op, docId: deck.docId };
-  for (const key of FIELDS) if (fields && fields[key] !== undefined) args[key] = fields[key];
+  const args = { ...(!sidebar && deck ? { docId: deck.docId } : {}), ...fields, op };
   const r = await app.callServerTool({ name: 'presentation_ui', arguments: args }, options(onProgress));
   if (r.isError) {
     const sc = r.structuredContent || {};
@@ -67,7 +65,17 @@ E.transport = {
 /** Open the deck in the right sidebar at a slide (an open sidebar scrolls to it). */
 async function openAt(slideId) {
   try {
-    await call('open-sidebar', slideId ? { slideId } : {});
+    const fields = slideId ? { slideId } : {};
+    const result = await call('open-sidebar', { ...fields, taskSidebar: !ctx.cindy?.source });
+    if (ctx.cindy?.source) {
+      const opened = await app.callServerTool({
+        name: 'cindy.ui.open',
+        arguments: { viewId: 'slide-editor', input: result.target },
+      }, options());
+      if (opened.isError) throw new Error(opened.content?.find((item) => item.type === 'text')?.text || '');
+    } else {
+      startSidebarBridge();
+    }
     P.setStatus('');
   } catch (error) {
     P.setStatus(T().sidebarFailed(error && error.message), true);
@@ -91,22 +99,33 @@ const h = (tag, attrs, ...kids) => {
 let barKey = '';
 function barMessage(text) { barKey = ''; bar.replaceChildren(h('span', { class: 'eb-meta', text })); }
 
+const DECK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 9h6M7 12.5h4"/></svg>';
+const SIDEBAR_ICON = '<svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M15 4v16"/></svg>';
+
 function renderBar() {
+  if (sidebar) return;
   const t = T();
   if (!deck) { barMessage(t.waiting); return; }
   const editing = P && P.embedDeck && P.embedDeck();
   const facts = [t.slides((editing && editing.slides.length) || deck.slideCount)];
   const copy = (editing && editing.editing) || deck.editing;
-  facts.push(copy ? t.copy(copy) : t.original);
+  if (copy) facts.push(t.edited);
   // The deck is re-read every few seconds; the bar is rebuilt only when what it shows changes,
   // so a click or keyboard focus on its button is never lost.
-  const key = JSON.stringify([lang(), deck.name, deck.path, facts]);
+  const key = JSON.stringify([lang(), deck.name, deck.path, copy || '', facts]);
   if (key === barKey) return;
   barKey = key;
+  const glyph = h('div', { class: 'eb-glyph', 'aria-hidden': 'true' });
+  glyph.innerHTML = DECK_ICON;
+  const openBtn = h('button', { type: 'button', class: 'primary small', onclick: () => openAt(P.currentSlide && P.currentSlide()) });
+  openBtn.innerHTML = SIDEBAR_ICON;
+  openBtn.append(document.createTextNode(t.sidebar));
   bar.replaceChildren(
-    h('div', { class: 'eb-glyph', 'aria-hidden': 'true' }, h('span'), h('span'), h('span')),
-    h('div', { class: 'eb-body' }, h('div', { class: 'eb-name', title: deck.path, text: deck.name }), h('div', { class: 'eb-meta', text: facts.join(' · ') })),
-    h('div', { class: 'eb-actions' }, h('button', { type: 'button', class: 'primary', text: t.sidebar, onclick: () => openAt(P.currentSlide && P.currentSlide()) })),
+    glyph,
+    h('div', { class: 'eb-body' },
+      h('div', { class: 'eb-name', title: deck.path, text: deck.name }),
+      h('div', { class: 'eb-meta', title: copy || '', text: facts.join(' · ') })),
+    h('div', { class: 'eb-actions' }, openBtn),
   );
 }
 
@@ -121,19 +140,84 @@ function applyContext() {
   if (P && P.hooks && P.hooks.locale) P.loadLocale().then(() => { P.renderChrome(); P.hooks.locale(); });
 }
 
-app.ontoolresult = (result) => {
+function acceptDeck(result) {
   const d = result && result._meta && result._meta.officeDeck;
   if (d && /^[0-9a-f]{32}$/.test(String(d.docId))) { deck = d; resolveDeck(d); renderBar(); }
-};
+}
+
+app.ontoolresult = acceptDeck;
 app.onhostcontextchanged = applyContext;
-app.onteardown = async () => { lifetime.abort(); return {}; };
+let navTimer;
+let bridgeTimer;
+let bridgeRunning = false;
+let bridgeRequested = false;
+app.onteardown = async () => { lifetime.abort(); clearTimeout(navTimer); clearTimeout(bridgeTimer); return {}; };
+
+function startSidebarBridge() {
+  if (!deck || lifetime.signal.aborted) return;
+  bridgeRequested = true;
+  if (bridgeRunning) return;
+  bridgeRunning = true;
+  const poll = async () => {
+    bridgeRequested = false;
+    let active = false;
+    try {
+      active = (await call('editor-poll', {})).active;
+    } catch { /* a closed or suspended card cannot authorize sidebar edits */ }
+    if ((active || bridgeRequested) && !lifetime.signal.aborted) {
+      bridgeTimer = setTimeout(poll, 1000);
+      return;
+    }
+    bridgeRunning = false;
+  };
+  poll();
+}
+
+async function followNavigation(after = 0) {
+  try {
+    if (document.visibilityState === 'visible' && await P.hooks.leave()) {
+      const target = await call('nav', { after });
+      if (target.docId) {
+        await P.openDoc(target.docId, undefined, true, target.slideId);
+        if (target.requestId) await P.hooks.proposal(target);
+      }
+      after = target.seq;
+    }
+  } catch { /* the next poll can retry an interrupted call */ }
+  if (!lifetime.signal.aborted) navTimer = setTimeout(() => followNavigation(after), 1200);
+}
 
 try {
   await app.connect();
   applyContext();
-  const found = await Promise.race([deckReady, new Promise((resolve) => setTimeout(() => resolve(null), 15000))]);
-  if (!found) barMessage(T().missing);
-  else E.resolve();
+  sidebar = ctx.cindy?.source?.viewId === 'slide-editor';
+  if (sidebar) {
+    document.body.classList.remove('inline');
+    bar.hidden = true;
+    const target = await call('nav', { after: 0 });
+    E.transport.initial = target;
+    E.resolve();
+    navTimer = setTimeout(() => followNavigation(target.seq), 1200);
+  } else {
+    const result = ctx.cindy?.context?.tool?.result;
+    acceptDeck(result);
+    const path = result?.structuredContent?.input || ctx.cindy?.context?.tool?.input?.input;
+    if (!deck && typeof path === 'string') {
+      const state = await call('state', {});
+      const doc = state.docs.find((item) => item.path === path);
+      if (doc) {
+        const data = await call('deck-state', { docId: doc.docId });
+        deck = { ...doc, slideCount: data.slides.length, editing: data.editing };
+        resolveDeck(deck);
+      }
+    }
+    const found = await Promise.race([deckReady, new Promise((resolve) => setTimeout(() => resolve(null), 15000))]);
+    if (!found) barMessage(T().missing);
+    else {
+      E.resolve();
+      if (!ctx.cindy?.source) startSidebarBridge();
+    }
+  }
 } catch {
   barMessage(T().missing);
 }

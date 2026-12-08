@@ -6,56 +6,56 @@
 (() => {
   const TEXT = {
     en: {
-      lead: 'Engines used by the Office tools on this computer.',
-      ocDesc: 'Lets the AI read document structure, edit by path, check for problems and fill templates — no Python needed. Open source by iOfficeAI (Apache-2.0). Optional: this plugin does not download or install it, so install it yourself.',
+      lead: 'Local engines',
+      ocDesc: 'Structured reading, path-based editing, checks and template filling (Apache-2.0, install separately).',
       version: 'Version', path: 'Location',
-      notInstalled: 'Not installed', installed: (v) => `Installed · ${v}`,
+      notInstalled: 'Not installed', installed: (v) => (v ? `Installed · ${v}` : 'Installed'),
       refresh: 'Check again',
-      howtoLead: 'Not found on this computer. Install it with one of these commands, then press the refresh button above:',
-      howtoCmds: 'macOS / Linux (Homebrew):  brew install officecli\nWindows (Scoop):  scoop install officecli\nAny system (npm):  npm install -g @officecli/officecli',
-      guide: 'Full install guide',
+      howtoLead: 'Install with one of these commands, then refresh:',
+      howtoCmds: 'macOS / Linux:  brew install officecli\nWindows:        scoop install officecli\nAny OS (npm):   npm install -g @officecli/officecli',
+      guide: 'Install guide',
       project: 'Project page',
-      loDesc: 'Used when Microsoft Office is not installed, cannot open a file (OpenDocument, CSV…) or does not respond.',
-      loMissing: 'Install LibreOffice to render, convert and preview: ',
-      loMissingOptional: 'Not needed while Microsoft Office is installed, except for OpenDocument and CSV files: ',
-      msDesc: 'Used first to render pages, preview, export PDF, convert doc/xls/ppt and recalculate formulas, so results look exactly as they do in Office.',
-      msFoot: 'The first time each app is used, macOS asks whether Cindy may control it. The plugin works on copies in the background with macros disabled, and quits apps it opened after two idle minutes.',
-      msMissing: 'Not installed — LibreOffice is used instead, and layout can differ from Office.',
-      msOtherOs: 'Microsoft Office is used on macOS only for now; this computer uses LibreOffice.',
+      loDesc: 'Fallback renderer and converter for OpenDocument, CSV, or when Microsoft Office is unavailable.',
+      loMissing: 'Install LibreOffice to render and convert: ',
+      loMissingOptional: 'Optional with Microsoft Office (needed for OpenDocument / CSV): ',
+      msDesc: 'Preferred for rendering, preview, PDF export, legacy conversion and formula recalculation.',
+      msFoot: 'Runs in background on copies with macros disabled; quits after 2 idle minutes.',
+      msMissing: 'Not installed — using LibreOffice instead.',
+      msOtherOs: 'macOS only for now — using LibreOffice on this system.',
       appMissing: 'Not installed',
-      appBusy: (version, reason) => `${version} · not usable just now: ${reason}`,
-      loLink: 'download LibreOffice',
-      popplerOk: (v) => `Installed · ${v || 'unknown version'} — sharper, faster PDF pages`,
-      popplerMissing: 'Not installed (optional) — macOS: brew install poppler · Linux: poppler-utils',
-      failed: 'The operation failed.',
-      unreachable: 'The Office plugin is not responding. Make sure it is enabled.',
-      loading: 'Loading…', connecting: 'Starting the Office plugin…',
+      appBusy: (version, reason) => `${version} · unavailable: ${reason}`,
+      loLink: 'Download LibreOffice',
+      popplerOk: (v) => `Installed · ${v || 'unknown'}`,
+      popplerMissing: 'Not installed (optional) — brew install poppler',
+      failed: 'Operation failed.',
+      unreachable: 'Office plugin is not responding.',
+      loading: 'Checking…', connecting: 'Starting Office plugin…',
     },
     zh: {
-      lead: 'Office 工具在这台电脑上用到的引擎。',
-      ocDesc: '让 AI 不依赖 Python 就能读取文档结构、按路径编辑、检查问题、填充模板。iOfficeAI 开源项目（Apache-2.0）。可选组件：本插件不会下载或安装它，请自行安装。',
-      version: '版本', path: '位置',
-      notInstalled: '未安装', installed: (v) => `已安装 · ${v}`,
+      lead: '本地引擎',
+      ocDesc: '用于结构读取、精确编辑、文档检查和模板填充（开源项目，需自行安装）。',
+      version: '版本', path: '路径',
+      notInstalled: '未安装', installed: (v) => (v ? `已安装 · ${v}` : '已安装'),
       refresh: '重新检测',
-      howtoLead: '这台电脑上没有找到。用下面任意一条命令安装，然后点上方的刷新按钮：',
-      howtoCmds: 'macOS / Linux（Homebrew）：brew install officecli\nWindows（Scoop）：scoop install officecli\n任意系统（npm）：npm install -g @officecli/officecli',
-      guide: '完整安装说明',
+      howtoLead: '使用任一命令安装后刷新即可：',
+      howtoCmds: 'macOS / Linux：brew install officecli\nWindows：      scoop install officecli\n通用（npm）：   npm install -g @officecli/officecli',
+      guide: '安装说明',
       project: '项目主页',
-      loDesc: '没有 Microsoft Office、Office 打不开的格式（OpenDocument、CSV 等）或 Office 没有响应时使用。',
-      loMissing: '装上 LibreOffice 才能渲染、转换和预览：',
-      loMissingOptional: '已有 Microsoft Office，可以不装；只有 OpenDocument 和 CSV 文件需要它：',
-      msDesc: '渲染页面、侧栏预览、导出 PDF、转换 doc/xls/ppt 和重算公式都优先用它，效果和在 Office 里打开一致。',
-      msFoot: '每个应用第一次使用时，macOS 会询问是否允许 Cindy 控制它。插件只处理文件副本，在后台进行，宏一律禁用；插件打开的应用空闲两分钟后自动退出。',
-      msMissing: '未安装——改用 LibreOffice，版式可能和 Office 有差别。',
-      msOtherOs: '目前只在 macOS 上调用 Microsoft Office；这台电脑使用 LibreOffice。',
+      loDesc: '用于未装 Microsoft Office 时，或处理 OpenDocument、CSV 等格式。',
+      loMissing: '安装 LibreOffice 以启用渲染与转换：',
+      loMissingOptional: '已有 Microsoft Office，仅 OpenDocument / CSV 需要：',
+      msDesc: '优先用于渲染、预览、导出 PDF、旧格式转换与公式重算。',
+      msFoot: '仅在后台处理副本并禁用宏，空闲两分钟后自动退出。',
+      msMissing: '未安装，将使用 LibreOffice。',
+      msOtherOs: '目前仅 macOS 支持调用，当前系统使用 LibreOffice。',
       appMissing: '未安装',
-      appBusy: (version, reason) => `${version} · 暂时用不了：${reason}`,
+      appBusy: (version, reason) => `${version} · 暂不可用：${reason}`,
       loLink: '下载 LibreOffice',
-      popplerOk: (v) => `已安装 · ${v || '版本未知'}，PDF 页面更清晰更快`,
-      popplerMissing: '未安装（可选）——macOS：brew install poppler · Linux：poppler-utils',
+      popplerOk: (v) => `已安装 · ${v || '版本未知'}`,
+      popplerMissing: '未安装（可选）· brew install poppler',
       failed: '操作失败。',
-      unreachable: 'Office 插件没有响应，请确认它已启用。',
-      loading: '读取中…', connecting: '正在启动 Office 插件…',
+      unreachable: 'Office 插件无响应，请确认已启用。',
+      loading: '检测中…', connecting: '正在启动 Office 插件…',
     },
   };
 
@@ -163,6 +163,7 @@
     $('oc-howto-lead').textContent = t.howtoLead;
     $('oc-cmds').textContent = t.howtoCmds;
     $('refresh').disabled = refreshing;
+    $('refresh').classList.toggle('spinning', refreshing);
     $('oc-status').textContent = statusText || (connecting ? t.connecting : '');
     if (statusTone) $('oc-status').dataset.tone = statusTone; else delete $('oc-status').dataset.tone;
     renderEngines();
@@ -208,6 +209,8 @@
 
   async function loadEngines(force) {
     refreshing = true;
+    $('refresh').disabled = true;
+    $('refresh').classList.add('spinning');
     try {
       const status = await ask('engines', { refresh: force });
       engines = { platform: status.platform, office: status.microsoftOffice, libreoffice: status.libreoffice, poppler: status.poppler, officecli: status.officecli };

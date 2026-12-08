@@ -18,147 +18,143 @@
   const TEXT = {
     en: {
       slideLabel: (n, title) => `${n}${title ? ` · ${title}` : ''}`,
-      slides: (n) => `${n} slide${n === 1 ? '' : 's'}`,
-      editingCopy: (p) => `editing copy ${p}`,
-      originalKept: 'changes are saved to a copy',
-      readOnly: 'read-only (plan mode)',
-      hidden: 'Hidden slide — not shown in the slide show and not rendered. Click a text box below to edit it.',
+      slideOf: (n, total) => `Slide ${n} / ${total}`,
+      readOnly: 'Read-only (plan mode)',
+      disconnected: 'Editing paused. Click a slide thumbnail or open Office from the title bar.',
+      hidden: 'Hidden slide — click a text box below to edit.',
       roles: { title: 'Title', subtitle: 'Subtitle', body: 'Body', text: 'Text box', footer: 'Footer' },
-      locked: { footer: 'Footers, dates and slide numbers are kept as they are.', special: 'This is special content (for example an equation); it is kept as it is.' },
-      fixedParas: 'Animated paragraph by paragraph: change the text, keep the number of paragraphs.',
+      locked: { footer: 'Footers, dates and slide numbers stay as they are.', special: 'Special content stays as it is.' },
+      fixedParas: 'Animated by paragraph: keep the same number of paragraphs.',
       editTitle: (n, name) => `Slide ${n} · ${name}`,
-      editHint: 'Enter starts a new paragraph, Shift+Enter a line break.',
-      save: 'Save', saving: 'Saving…', saved: (p) => `Saved to ${p}.`,
-      clickToEdit: 'Click a dashed box on the slide to edit its text.',
-      current: 'Current slide',
-      askAi: 'Ask AI to change this slide', askTitle: (n) => `Ask AI · slide ${n}`,
-      askPlaceholder: 'What should change? For example: make the title shorter and rewrite the three points for a status report.',
-      send: 'Send', cancel: 'Cancel', sending: 'Adding the request to the conversation…',
+      save: 'Save', saving: 'Saving…', saved: (p) => `Saved to ${p}`,
+      askAi: 'Ask AI', askTitle: (n) => `Ask AI · Slide ${n}`,
+      askPlaceholder: 'Describe what to change on this slide…',
+      send: 'Send', cancel: 'Cancel', sending: 'Sending…',
       selected: 'Selected', clearSel: 'Clear selection',
-      boxSel: (name) => `text box ${name}`,
-      noRequests: (n) => `Slide ${n}. Proposals from the AI appear here.`,
-      waiting: (n) => `Waiting for the AI · slide ${n}`, requestFor: (n) => `Change request · slide ${n}`,
-      waitingNote: 'The request is in the conversation. The proposal appears here; you decide whether to apply it.',
-      waitingStale: 'You changed this slide after sending; the proposal will be marked as a conflict.',
-      manualNote: 'The request could not be added to the conversation, so it was copied. Paste it into the message box and send it.',
-      copyAgain: 'Copy again', copied: 'Copied.', copyFailed: 'Copy it from the box below.',
-      stopWaiting: 'Stop waiting',
-      proposalFor: (n) => `Proposal · slide ${n}`,
-      goSlide: (n) => `Go to slide ${n}`,
-      badgeProposal: 'proposal', badgeWaiting: 'waiting for AI', badgeConflict: 'conflict',
+      boxSel: (name) => name,
+      waiting: (n) => `Slide ${n} · waiting for AI`, requestFor: (n) => `Slide ${n}`,
+      waitingNote: 'Waiting for AI proposal…',
+      waitingStale: 'Slide edited since sending; proposal will show as a conflict.',
+      manualNote: 'Could not send automatically. Copied — paste in chat to send.',
+      copyAgain: 'Copy', copied: 'Copied.', copyFailed: 'Copy from the box below.',
+      stopWaiting: 'Cancel',
+      proposalFor: (n) => `Proposal · Slide ${n}`,
+      otherProposal: (n) => `Proposal ready on slide ${n}`,
+      otherWaiting: (n) => `AI working on slide ${n}`,
+      goSlide: 'View',
+      badgeProposal: 'Proposal', badgeWaiting: 'Waiting', badgeConflict: 'Conflict',
       prog: {
-        sending: () => 'Adding the request to the conversation…',
-        sent: (t) => `In the conversation, waiting for the AI to start (${t}).`,
-        queued: (t) => `Queued: the AI is still working on earlier messages and will take this one next (${t}).`,
-        working: (t) => `The AI is working on this request (${t}).`,
-        read: (t) => `The AI is working on this request and has read this slide (${t}).`,
-        approval: () => 'The AI is waiting for you to approve an action in the conversation; it continues after you allow or deny it.',
-        question: () => 'The AI asked you a question in the conversation; it continues after you answer.',
-        ended: () => 'The AI finished its turn without sending a proposal. Its reply may be in the conversation.',
-        failed: () => 'The AI\'s turn ended with an error; no proposal came back.',
-        interrupted: () => 'The AI\'s turn was interrupted; no proposal came back.',
-        withdrawn: () => 'The message was withdrawn from the conversation queue.',
-        manual: () => 'The request could not be added to the conversation; it has to be pasted and sent there.',
+        sending: () => 'Sending…',
+        sent: (t) => `Waiting for AI · ${t}`,
+        queued: (t) => `Queued · ${t}`,
+        working: (t) => `AI working · ${t}`,
+        read: (t) => `Slide read, working · ${t}`,
+        approval: () => 'Waiting for your approval in chat',
+        question: () => 'Waiting for your reply in chat',
+        ended: () => 'Turn ended without a proposal',
+        failed: () => 'Turn failed without a proposal',
+        interrupted: () => 'Turn interrupted',
+        withdrawn: () => 'Withdrawn from queue',
+        manual: () => 'Paste in chat to send',
       },
-      progLong: ' It has been a while; check the conversation.',
-      short: { sending: 'sending', sent: 'waiting for AI', queued: 'queued', working: 'AI working', approval: 'needs you', question: 'needs you', ended: 'no proposal', withdrawn: 'withdrawn', manual: 'to paste' },
+      progLong: '· check chat',
+      short: { sending: 'Sending', sent: 'Waiting', queued: 'Queued', working: 'Working', approval: 'Needs you', question: 'Needs you', ended: 'No proposal', withdrawn: 'Withdrawn', manual: 'Paste' },
       askAgain: 'Ask again',
       elapsed: (s) => (s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`),
       apply: 'Apply', discard: 'Discard', applying: 'Applying…',
-      applied: (n) => `Applied to slide ${n}.`, discarded: 'Proposal discarded.',
-      conflict: 'This slide changed after the AI started (by you or another edit). Applying now could overwrite those changes.',
-      regenerate: 'Ask again from the latest version',
-      afterLoading: 'Rendering the result…', afterFailed: 'The result could not be rendered; compare the text instead.',
-      afterLabel: 'After applying',
-      undo: 'Undo the last change', undone: (n) => `Undid the last change on slide ${n}.`,
-      export: 'Download the presentation', exporting: (p) => `Preparing ${p}…`,
-      exported: (name, p) => `Downloaded ${name}. It is also in the task's folder: ${p}.`,
-      exportNoDownload: (p) => `The presentation is in the task's folder: ${p}.`,
-      conflictTitle: 'The slide changed',
-      conflictBody: 'This slide was changed elsewhere since it was loaded. Your edit was not saved; the latest version is shown now.',
+      applied: (n) => `Applied to slide ${n}`, discarded: 'Discarded',
+      conflict: 'Slide changed since AI started. Applying may overwrite newer edits.',
+      regenerate: 'Regenerate',
+      afterLoading: 'Rendering preview…', afterFailed: 'Preview unavailable.',
+      afterLabel: 'Preview',
+      undo: 'Undo', undone: (n) => `Undid change on slide ${n}`,
+      export: 'Download', exporting: (p) => `Preparing ${p}…`,
+      exported: (name) => `Downloaded ${name}`,
+      exportNoDownload: (p) => `Saved in folder: ${p}`,
+      conflictTitle: 'Slide changed',
+      conflictBody: 'This slide was updated elsewhere. Your edit was not saved; showing the latest version.',
       ok: 'OK',
-      changedOutside: 'The presentation changed — showing the latest version.',
-      unsupportedHere: (list) => `Kept as is on this slide: ${list}.`,
-      kinds: { chart: 'chart', table: 'table', smartart: 'SmartArt', picture: 'picture', media: 'video/audio', ink: 'ink', object: 'embedded object' },
-      loadingSlide: 'Loading…', slideFailed: 'This slide could not be rendered.',
-      stripHidden: 'Hidden', stripBack: 'Earlier slides', stripMore: 'Later slides', stripFailed: 'Not available', stripOpen: (n) => `Open slide ${n}`,
-      menuAsk: 'Ask for a change', menuEdit: 'Edit text', close: 'Close', view: 'Open',
-      chatPlaceholder: 'How should this change? For example: make it shorter and more formal.',
-      followPlaceholder: 'Keep going, for example: shorter still.',
-      chatEmpty: 'Describe the change; the request goes into the conversation and the proposal comes back here.',
-      states: { applied: 'applied', discarded: 'discarded', superseded: 'followed up', undone: 'undone', cancelled: 'stopped' },
+      changedOutside: 'Updated to latest version.',
+      unsupportedHere: (list) => `Kept unchanged: ${list}`,
+      kinds: { chart: 'chart', table: 'table', smartart: 'SmartArt', picture: 'picture', media: 'media', ink: 'ink', object: 'embedded object' },
+      slideFailed: 'Could not render this slide.',
+      stripHidden: 'Hidden', stripBack: 'Previous slides', stripMore: 'Next slides', stripFailed: 'Unavailable', stripOpen: (n) => `Open slide ${n}`,
+      menuAsk: 'Ask AI', menuEdit: 'Edit text', close: 'Close', view: 'Open',
+      chatPlaceholder: 'Describe how to change this text…',
+      followPlaceholder: 'Follow up…',
+      dataInfo: 'Data sent to AI',
+      sendNote: 'Sending shares text from this slide (including outside the selection), the file path, and related requests with this task’s AI. With a cloud model, this may leave your device.',
+      states: { applied: 'Applied', discarded: 'Discarded', superseded: 'Followed up', undone: 'Undone', cancelled: 'Cancelled' },
     },
     zh: {
       slideLabel: (n, title) => `${n}${title ? ` · ${title}` : ''}`,
-      slides: (n) => `${n} 页`,
-      editingCopy: (p) => `正在编辑副本 ${p}`,
-      originalKept: '修改会另存为副本',
+      slideOf: (n, total) => `第 ${n} / ${total} 页`,
       readOnly: '只读（计划模式）',
-      hidden: '隐藏页：放映时不显示，也不渲染。点下面的文本框可以编辑文字。',
+      disconnected: '编辑已暂停，请点击卡片缩略图或从标题栏打开 Office。',
+      hidden: '隐藏页，点击下方文本框编辑文字。',
       roles: { title: '标题', subtitle: '副标题', body: '正文', text: '文本框', footer: '页脚' },
-      locked: { footer: '页脚、日期和页码保持原样。', special: '这是特殊内容（如公式），保持原样。' },
-      fixedParas: '按段落设置了动画：只改文字，段落数不变。',
+      locked: { footer: '页脚、日期和页码保持原样。', special: '特殊对象保持原样。' },
+      fixedParas: '按段落设置了动画，请保持段落数不变。',
       editTitle: (n, name) => `第 ${n} 页 · ${name}`,
-      editHint: '回车另起一段，Shift+回车段内换行。',
-      save: '保存', saving: '正在保存…', saved: (p) => `已保存到 ${p}。`,
-      clickToEdit: '点幻灯片上的虚线框，就能直接改文字。',
-      current: '当前页',
-      askAi: '让 AI 修改此页', askTitle: (n) => `让 AI 修改 · 第 ${n} 页`,
-      askPlaceholder: '想怎么改？例如：把标题改短，下面三条改成更适合汇报的表达。',
-      send: '发送', cancel: '取消', sending: '正在把请求加入对话…',
+      save: '保存', saving: '正在保存…', saved: (p) => `已保存到 ${p}`,
+      askAi: '让 AI 修改', askTitle: (n) => `让 AI 修改 · 第 ${n} 页`,
+      askPlaceholder: '输入对本页的修改要求…',
+      send: '发送', cancel: '取消', sending: '正在发送…',
       selected: '已选', clearSel: '清除选择',
-      boxSel: (name) => `文本框 ${name}`,
-      noRequests: (n) => `第 ${n} 页。AI 的修改建议会显示在这里。`,
-      waiting: (n) => `等待 AI · 第 ${n} 页`, requestFor: (n) => `修改请求 · 第 ${n} 页`,
-      waitingNote: '请求已加入对话。建议会显示在这里，由你决定是否应用。',
-      waitingStale: '发出请求后你又改了这一页，建议回来时会标为版本冲突。',
-      manualNote: '没能把请求直接加入对话，已复制修改指令。粘贴到输入框发送即可。',
-      copyAgain: '再次复制', copied: '已复制。', copyFailed: '请从下面的框里复制。',
-      stopWaiting: '不再等待',
+      boxSel: (name) => name,
+      waiting: (n) => `第 ${n} 页 · 等待 AI`, requestFor: (n) => `第 ${n} 页`,
+      waitingNote: '等待 AI 返回建议…',
+      waitingStale: '发送后本页有新改动，建议回来时会提示冲突。',
+      manualNote: '无法自动发送，已复制指令，请粘贴到对话中发送。',
+      copyAgain: '复制', copied: '已复制', copyFailed: '请从下方复制。',
+      stopWaiting: '取消等待',
       proposalFor: (n) => `修改建议 · 第 ${n} 页`,
-      goSlide: (n) => `转到第 ${n} 页`,
-      badgeProposal: '有修改建议', badgeWaiting: '等待 AI', badgeConflict: '版本冲突',
+      otherProposal: (n) => `第 ${n} 页有修改建议`,
+      otherWaiting: (n) => `第 ${n} 页等待 AI 处理`,
+      goSlide: '查看',
+      badgeProposal: '有建议', badgeWaiting: '处理中', badgeConflict: '有冲突',
       prog: {
-        sending: () => '正在把请求加入对话…',
-        sent: (t) => `已加入对话，等 AI 开始处理（已等 ${t}）。`,
-        queued: (t) => `排队中：AI 还在处理前面的消息，轮到后会处理这条（已等 ${t}）。`,
-        working: (t) => `AI 正在处理这条请求（${t}）。`,
-        read: (t) => `AI 正在处理这条请求，已读取这一页（${t}）。`,
-        approval: () => 'AI 在对话里等你批准一个操作，批准或拒绝后才会继续。',
-        question: () => 'AI 在对话里问了你一个问题，回答后才会继续。',
-        ended: () => 'AI 这一轮已经结束，但没有交回修改建议，回复可能在对话里。',
-        failed: () => 'AI 这一轮出错了，没有交回修改建议。',
-        interrupted: () => '这一轮被中断了，没有交回修改建议。',
-        withdrawn: () => '这条消息已从对话队列撤回。',
-        manual: () => '没能自动加入对话，需要把修改指令粘贴到对话里发送。',
+        sending: () => '正在发送…',
+        sent: (t) => `等待 AI · ${t}`,
+        queued: (t) => `排队中 · ${t}`,
+        working: (t) => `AI 处理中 · ${t}`,
+        read: (t) => `已读此页，处理中 · ${t}`,
+        approval: () => '请在对话中确认操作',
+        question: () => '请在对话中回答 AI 问题',
+        ended: () => '本轮未返回修改建议',
+        failed: () => '本轮出错，未返回建议',
+        interrupted: () => '本轮已中断',
+        withdrawn: () => '已从队列撤回',
+        manual: () => '请粘贴到对话发送',
       },
-      progLong: '已经很久了，可以到对话里看看。',
-      short: { sending: '发送中', sent: '等待 AI', queued: '排队中', working: 'AI 处理中', approval: '等你批准', question: '等你回答', ended: '没有交回建议', withdrawn: '已撤回', manual: '待粘贴' },
+      progLong: '· 可前往对话查看',
+      short: { sending: '发送中', sent: '等待中', queued: '排队中', working: '处理中', approval: '待确认', question: '待回答', ended: '无建议', withdrawn: '已撤回', manual: '待粘贴' },
       askAgain: '再问一次',
       elapsed: (s) => (s < 60 ? `${s} 秒` : s < 3600 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${Math.floor(s / 3600)} 小时 ${Math.floor((s % 3600) / 60)} 分`),
       apply: '应用', discard: '放弃', applying: '正在应用…',
-      applied: (n) => `已应用到第 ${n} 页。`, discarded: '已放弃这条建议。',
-      conflict: 'AI 处理期间，这一页又被改过（你或其他修改）。现在应用可能覆盖这些改动。',
-      regenerate: '基于最新版重新生成',
-      afterLoading: '正在生成效果图…', afterFailed: '效果图没能生成，请对照文字改动。',
-      afterLabel: '应用后的效果',
-      undo: '撤销上一次修改', undone: (n) => `已撤销第 ${n} 页的上一次修改。`,
-      export: '下载演示文稿', exporting: (p) => `正在准备 ${p}…`,
-      exported: (name, p) => `已下载 ${name}。它也保存在任务文件夹：${p}。`,
-      exportNoDownload: (p) => `演示文稿保存在任务文件夹：${p}。`,
-      conflictTitle: '这一页已被改过',
-      conflictBody: '这一页在载入后被别处改过，你这次的修改没有保存；现在显示的是最新版本。',
+      applied: (n) => `已应用到第 ${n} 页`, discarded: '已放弃',
+      conflict: 'AI 处理期间本页有新改动，直接应用可能覆盖。',
+      regenerate: '基于最新版重生成',
+      afterLoading: '正在渲染效果…', afterFailed: '效果图不可用。',
+      afterLabel: '效果预览',
+      undo: '撤销', undone: (n) => `已撤销第 ${n} 页修改`,
+      export: '下载', exporting: (p) => `正在准备 ${p}…`,
+      exported: (name) => `已下载 ${name}`,
+      exportNoDownload: (p) => `已保存到文件夹：${p}`,
+      conflictTitle: '本页已更新',
+      conflictBody: '本页已被其他操作修改，本次编辑未保存，已加载最新版本。',
       ok: '知道了',
-      changedOutside: '演示文稿有改动，已显示最新版本。',
-      unsupportedHere: (list) => `本页保持原样的对象：${list}。`,
+      changedOutside: '已刷新为最新版本',
+      unsupportedHere: (list) => `保持原样：${list}`,
       kinds: { chart: '图表', table: '表格', smartart: 'SmartArt', picture: '图片', media: '音视频', ink: '墨迹', object: '嵌入对象' },
-      loadingSlide: '正在载入…', slideFailed: '这一页没能渲染出来。',
-      stripHidden: '隐藏页', stripBack: '前面的页', stripMore: '后面的页', stripFailed: '无法显示', stripOpen: (n) => `打开第 ${n} 页`,
-      menuAsk: '提出修改要求', menuEdit: '编辑文字', close: '关闭', view: '查看',
-      chatPlaceholder: '这一处想怎么改？例如：改短一点，语气更正式。',
-      followPlaceholder: '继续说，例如：再短一点。',
-      chatEmpty: '说说想怎么改；请求会加入对话，AI 的修改建议会回到这里。',
-      states: { applied: '已应用', discarded: '已放弃', superseded: '已追加要求', undone: '已撤销', cancelled: '已停止' },
+      slideFailed: '此页无法渲染。',
+      stripHidden: '隐藏页', stripBack: '上一批', stripMore: '下一批', stripFailed: '不可用', stripOpen: (n) => `打开第 ${n} 页`,
+      menuAsk: '让 AI 修改', menuEdit: '编辑文字', close: '关闭', view: '查看',
+      chatPlaceholder: '输入对这段文字的修改要求…',
+      followPlaceholder: '继续追问…',
+      dataInfo: '发送数据说明',
+      sendNote: '发送后，该页文字（含选区外）、文件路径及相关历史请求会交给当前任务的 AI。使用云端模型时，内容可能离开设备。',
+      states: { applied: '已应用', discarded: '已放弃', superseded: '已追问', undone: '已撤销', cancelled: '已取消' },
     },
   };
   let T = TEXT.en;
@@ -204,16 +200,50 @@
     return el;
   };
 
-  function status(text, error, action) {
-    P.setStatus(text, error);
+  const ICONS = {
+    spark: '<svg class="spark-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16z"/></svg>',
+    edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+    close: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>',
+    info: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg>',
+    up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
+    btnSpark: '<svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>',
+  };
+  const iconEl = (name) => {
+    const span = document.createElement('span');
+    span.innerHTML = ICONS[name];
+    return span.firstElementChild;
+  };
+  const autoGrow = (area, maxH) => {
+    area.style.height = 'auto';
+    area.style.height = `${Math.min(area.scrollHeight, maxH || 120)}px`;
+  };
+  function infoToggle(container) {
+    let open = false;
+    const panel = h('div', { class: 'info-panel', text: T.sendNote, hidden: true });
+    const btn = h('button', {
+      type: 'button', class: 'icon ghost', title: T.sendNote, 'aria-label': T.dataInfo, 'aria-expanded': 'false',
+      onclick: () => {
+        open = !open;
+        panel.hidden = !open;
+        btn.setAttribute('aria-expanded', String(open));
+      },
+    }, iconEl('info'));
+    if (container) container.append(panel);
+    return { btn, panel };
+  }
+
+  function status(text, error, action, ttlMs) {
+    const ttl = ttlMs !== undefined ? ttlMs : (!error && text ? (action ? 8000 : 4000) : 0);
+    P.setStatus(text, error, ttl);
     if (action) els.status.append(h('button', { type: 'button', onclick: action.run, text: action.label }));
   }
 
   function showDialog(nodes) {
+    dialog.classList.remove('wide');
     dialog.replaceChildren(...nodes);
     modal.hidden = false;
   }
-  function closeDialog() { modal.hidden = true; dialog.replaceChildren(); }
+  function closeDialog() { modal.hidden = true; dialog.classList.remove('wide'); dialog.replaceChildren(); }
   function dialogAsk(title, body, buttons) {
     return new Promise((resolve) => {
       showDialog([
@@ -473,7 +503,7 @@
   };
   const navPrev = navButton(-1);
   const navNext = navButton(1);
-  const strip = P.embed ? h('div', { id: 'strip' }, row, navPrev, navNext) : null;
+  const strip = P.embed && P.embed.kind === 'card' ? h('div', { id: 'strip' }, row, navPrev, navNext) : null;
   if (strip) {
     els.viewer.prepend(strip);
     row.addEventListener('scroll', () => { if (!stripRaf) stripRaf = requestAnimationFrame(() => { stripRaf = 0; shapeStrip(); }); }, { passive: true });
@@ -481,7 +511,7 @@
   }
 
   function renderStrip() {
-    if (!strip || !active || !deck) return;
+    if (!strip || !active || !deck || !document.body.classList.contains('inline')) return;
     syncLang();
     navPrev.setAttribute('aria-label', T.stripBack);
     navNext.setAttribute('aria-label', T.stripMore);
@@ -524,7 +554,7 @@
 
   /** Small pictures for the slides near the visible part of the row, a few at a time. */
   async function loadSmalls() {
-    if (!strip || smallsLoading || !active || !deck) return;
+    if (!strip || smallsLoading || !active || !deck || !document.body.classList.contains('inline')) return;
     const fresh = (s) => { const x = smalls.get(s.slideId); return x && x.version === s.version; };
     const need = deck.slides.filter((s) => s.page && wanted.has(s.slideId) && !fresh(s));
     if (!need.length) return;
@@ -551,7 +581,7 @@
 
   /** Slides near an edge with more beyond it shrink, fade and slip under their neighbours. */
   function shapeStrip() {
-    if (!strip || !row.children.length) return;
+    if (!strip || !row.children.length || !document.body.classList.contains('inline')) return;
     const W = row.clientWidth;
     const tw = row.firstChild.offsetWidth;
     if (!W || !tw) return;
@@ -665,6 +695,8 @@
     const image = images.get(slideId);
     const frame = el.querySelector('.sframe');
     frame.classList.toggle('hiddenSlide', !meta.page);
+    const isLoading = Boolean(meta.page && (!image || (!image.src && !image.failed)));
+    frame.classList.toggle('loading', isLoading);
     if (!meta.page) {
       img.hidden = true;
       note.textContent = T.hidden;
@@ -672,10 +704,10 @@
       if (img.getAttribute('src') !== image.src) img.src = image.src;
       img.hidden = false;
       img.alt = T.slideLabel(meta.number, meta.title);
-      note.textContent = image.version === meta.version ? '' : T.loadingSlide;
+      note.textContent = '';
     } else {
       img.hidden = true;
-      note.textContent = image && image.failed ? T.slideFailed : T.loadingSlide;
+      note.textContent = image && image.failed ? T.slideFailed : '';
     }
     if (image && image.version !== meta.version) loadImage(slideId);
     renderBoxes(el, slideId);
@@ -768,8 +800,18 @@
         nodes.push(r.proposal ? renderProposal(r, true) : renderWaiting(r, true));
       }
     }
-    if (!items.length) nodes.push(h('div', { class: 'scope', text: T.chatEmpty }));
     box.replaceChildren(...nodes);
+  }
+
+  function clampPop(el, slideEl) {
+    requestAnimationFrame(() => {
+      const sr = slideEl.getBoundingClientRect();
+      const er = el.getBoundingClientRect();
+      let dx = 0;
+      if (er.right > sr.right - 4) dx -= er.right - (sr.right - 4);
+      if (er.left + dx < sr.left + 4) dx += (sr.left + 4) - (er.left + dx);
+      if (dx) el.style.left = dx < 0 ? `calc(${el.style.left} - ${Math.round(-dx)}px)` : `calc(${el.style.left} + ${Math.round(dx)}px)`;
+    });
   }
 
   function renderPop() {
@@ -786,25 +828,22 @@
       return;
     }
     if (!shape) { closePop(); return; }
-    // Anchor under the element, or above it when it sits low on the slide.
     const b = shape.box || { x: 0, y: 0, w: 1, h: 0 };
-    // The chat always opens below; on the last slide it extends the scroll area while it is open.
     const below = pop.mode === 'chat' || b.y + b.h < 0.62;
     const place = (el) => {
-      el.style.left = `${Math.min(Math.max(b.x, 0), 0.98) * 100}%`;
+      el.style.left = `${Math.min(Math.max(b.x, 0), 0.96) * 100}%`;
       if (below) { el.style.top = `calc(${(b.y + b.h) * 100}% + 6px)`; el.style.bottom = ''; }
       else { el.style.bottom = `calc(${(1 - b.y) * 100}% + 6px)`; el.style.top = ''; }
     };
     if (pop.mode === 'menu') {
       const items = [];
-      if (!deck.readOnly) items.push(h('button', { type: 'button', class: 'mi', onclick: () => openPop(pop.slideId, pop.shapeId, 'chat') }, h('span', { class: 'spark', text: '✦' }), T.menuAsk));
-      if (shape.editable && !deck.readOnly) items.push(h('button', { type: 'button', class: 'mi', onclick: () => { const id = pop.shapeId; closePop(); editShape(id); } }, h('span', { class: 'spark', text: '✎' }), T.menuEdit));
+      if (!deck.readOnly) items.push(h('button', { type: 'button', class: 'mi', onclick: () => openPop(pop.slideId, pop.shapeId, 'chat') }, iconEl('spark'), T.menuAsk));
+      if (shape.editable && !deck.readOnly) items.push(h('button', { type: 'button', class: 'mi secondary', onclick: () => { const id = pop.shapeId; closePop(); editShape(id); } }, iconEl('edit'), T.menuEdit));
       if (!shape.editable) items.push(h('div', { class: 'scope', text: T.locked[shape.reason] || T.locked.special }));
       const menu = h('div', { class: 'elmenu', role: 'menu' }, ...items);
       place(menu);
       layer.replaceChildren(menu);
-      // keep the menu inside the slide horizontally
-      requestAnimationFrame(() => { const over = menu.getBoundingClientRect().right - slideEl.getBoundingClientRect().right; if (over > 0) menu.style.left = `calc(${menu.style.left} - ${over + 4}px)`; });
+      clampPop(menu, slideEl);
       return;
     }
     const existing = layer.querySelector('.elchat');
@@ -815,27 +854,29 @@
     }
     const thread = h('div', { class: 'elthread' });
     renderThread(thread, pop.slideId, pop.shapeId);
-    const area = h('textarea', { rows: '2', placeholder: elementThread(pop.slideId, pop.shapeId).length ? T.followPlaceholder : T.chatPlaceholder });
+    const area = h('textarea', { rows: '1', placeholder: elementThread(pop.slideId, pop.shapeId).length ? T.followPlaceholder : T.chatPlaceholder });
     area.value = pop.draft || '';
-    const send = h('button', { type: 'button', class: 'primary small', text: T.send, disabled: !area.value.trim() });
-    area.addEventListener('input', () => { pop.draft = area.value; send.disabled = !area.value.trim(); });
+    const send = h('button', { type: 'button', class: 'primary send-btn', title: T.send, 'aria-label': T.send, disabled: !area.value.trim() }, iconEl('up'));
+    area.addEventListener('input', () => { pop.draft = area.value; send.disabled = !area.value.trim(); autoGrow(area, 120); });
     area.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!send.disabled) send.click(); }
       if (e.key === 'Escape') { e.preventDefault(); closePop(); }
     });
     send.addEventListener('click', () => sendElement(area, send));
     const name = `${T.roles[shape.role] || T.roles.text}${shape.name ? ` · ${shape.name}` : ''}`;
+    const info = infoToggle();
     const chat = h('div', { class: 'elchat', 'data-shape': pop.shapeId, role: 'dialog', 'aria-label': name },
-      h('div', { class: 'elhead' }, h('span', { class: 'spark', text: '✦' }), h('b', { text: name }), h('span', { class: 'spacer' }),
-        h('button', { type: 'button', class: 'icon ghost', title: T.close, 'aria-label': T.close, text: '×', onclick: closePop })),
+      h('div', { class: 'elhead' }, iconEl('spark'), h('b', { text: name }), h('span', { class: 'spacer' }),
+        info.btn,
+        h('button', { type: 'button', class: 'icon ghost', title: T.close, 'aria-label': T.close, onclick: closePop }, iconEl('close'))),
       h('div', { class: 'elquote', text: shapeText(shape, 140) }),
       thread,
-      h('div', { class: 'elinput' }, area, send));
+      h('div', { class: 'elinput-wrap' }, info.panel, h('div', { class: 'elinput' }, area, send)));
     place(chat);
     layer.replaceChildren(chat);
     requestAnimationFrame(() => {
-      const over = chat.getBoundingClientRect().right - slideEl.getBoundingClientRect().right;
-      if (over > 0) chat.style.left = `calc(${chat.style.left} - ${over + 4}px)`;
+      autoGrow(area, 120);
+      clampPop(chat, slideEl);
       if (!document.body.classList.contains('inline')) {
         quietUntil = Date.now() + 400; // revealing the chat is not the user scrolling to another slide
         chat.scrollIntoView({ block: 'nearest' });
@@ -848,7 +889,7 @@
     if (!text || !pop) return;
     const { slideId, shapeId } = pop;
     button.disabled = true;
-    status(T.sending);
+    status(T.sending, false, null, 0);
     try {
       const model = await modelOf(slideId, false);
       const meta = slideMeta(slideId);
@@ -865,6 +906,7 @@
       }
       if (pop) pop.draft = '';
       area.value = '';
+      autoGrow(area, 120);
       area.placeholder = T.followPlaceholder;
       await loadState();
       renderAll();
@@ -901,7 +943,8 @@
         // A sidebar that is not on screen yet (closed, hidden) cannot scroll: do it when it shows.
         const shown = els.viewer.clientHeight > 0 && document.visibilityState === 'visible';
         pendingReveal = shown ? null : slideId;
-        // Our own scrolling must not hand "current" to a neighbouring slide.
+        // Keep explicit navigation selected until the user scrolls.
+        userScrolling = false;
         quietUntil = Date.now() + (opts.smooth && shown ? 900 : 250);
         el.scrollIntoView({ block: 'start', behavior: opts.smooth && shown ? 'smooth' : 'auto' });
       }
@@ -909,7 +952,7 @@
     renderPanel();
     P.renderChrome();
     try {
-      await modelOf(slideId, changed);
+      await modelOf(slideId, changed && !document.body.classList.contains('inline'));
     } catch (error) {
       status(error.message || P.t.failed, true);
       return;
@@ -933,8 +976,12 @@
 
   /** The slide whose middle is nearest the middle of the view becomes current. */
   let quietUntil = 0;
+  let userScrolling = false;
+  for (const event of ['wheel', 'touchmove', 'keydown', 'pointerdown']) {
+    els.viewer.addEventListener(event, () => { userScrolling = true; }, { passive: true });
+  }
   function trackScroll() {
-    if (scrollRaf || !active || document.body.classList.contains('inline') || Date.now() < quietUntil) return;
+    if (!userScrolling || scrollRaf || !active || document.body.classList.contains('inline') || Date.now() < quietUntil) return;
     scrollRaf = requestAnimationFrame(() => {
       scrollRaf = 0;
       const v = els.viewer;
@@ -1005,7 +1052,7 @@
     showDialog([
       h('p', { class: 't', text: T.editTitle(meta.number, name) }),
       body,
-      h('p', { class: 'scope', text: shape.fixedParagraphs ? `${T.fixedParas} ${T.editHint}` : T.editHint }),
+      shape.fixedParagraphs ? h('p', { class: 'scope', text: T.fixedParas }) : null,
       h('div', { class: 'actions' }, cancelBtn, saveBtn),
     ]);
     dialog.classList.add('wide');
@@ -1019,7 +1066,7 @@
   }
 
   async function saveShape(slideId, baseVersion, shapeId, paragraphs) {
-    status(T.saving);
+    status(T.saving, false, null, 0);
     try {
       const r = await P.ask('deck-save', { docId: deckId(), slideId, baseVersion, changes: [{ shapeId, paragraphs }] });
       closeDialog();
@@ -1048,7 +1095,7 @@
   });
 
   async function undo() {
-    if (!deck || !deck.undo) return;
+    if (!deck || deck.readOnly || !deck.undo) return;
     try {
       const r = await P.ask('deck-undo', { docId: deckId() });
       await loadState();
@@ -1061,7 +1108,7 @@
   async function exportDeck() {
     try {
       let offset = 0; const parts = []; let info = null;
-      status(T.exporting((deck && deck.editing) || (deck && deck.path) || ''));
+      status(T.exporting((deck && deck.editing) || (deck && deck.path) || ''), false, null, 0);
       do {
         const r = await P.ask('deck-export', { docId: deckId(), offset });
         info = info || r;
@@ -1070,7 +1117,16 @@
         parts.push(bytes);
         offset = r.next;
       } while (offset);
-      const blob = new Blob(parts, { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' });
+      const mime = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+      // The Office page is an MCP App: Cindy saves the file through its own save dialog.
+      if (P.embed && P.embed.download) {
+        let bin = '';
+        for (const part of parts) for (let i = 0; i < part.length; i += 0x8000) bin += String.fromCharCode.apply(null, part.subarray(i, i + 0x8000));
+        const saved = await P.embed.download(info.name, btoa(bin), mime);
+        status(saved ? T.exported(info.name, info.path) : T.exportNoDownload(info.path));
+        return;
+      }
+      const blob = new Blob(parts, { type: mime });
       const url = URL.createObjectURL(blob);
       const a = h('a', { href: url, download: info.name });
       document.body.append(a);
@@ -1102,11 +1158,11 @@
     const text = (composer.text || '').trim();
     if (!text) return;
     button.disabled = true;
-    status(T.sending);
+    status(T.sending, false, null, 0);
     try {
       const r = await P.ask('deck-ask', {
         docId: deckId(), slideId: composer.slideId, baseVersion: composer.baseVersion, instruction: text,
-        selection: composer.selection, replaces: composer.replaces,
+        selection: composer.selection || undefined, replaces: composer.replaces,
       });
       composer = null;
       status('');
@@ -1138,7 +1194,7 @@
 
   async function resolve(r, action, button) {
     if (button) button.disabled = true;
-    if (action === 'apply') status(T.applying);
+    if (action === 'apply') status(T.applying, false, null, 0);
     try {
       await P.ask('deck-resolve', { docId: deckId(), requestId: r.requestId, action });
       afterImages.delete(r.requestId);
@@ -1184,7 +1240,7 @@
     clearTimeout(pollTimer);
     // The card has no push channel from the plugin, so it also looks for proposals made from chat.
     // The sidebar also checks while read-only, to notice the task leaving plan mode.
-    if (!active || !deck || (!P.embed && !deck.readOnly && !deck.requests.some((r) => r.status === 'waiting'))) return;
+    if (!active || !deck) return;
     pollTimer = setTimeout(pollNow, 4000);
   }
 
@@ -1192,7 +1248,7 @@
     clearTimeout(pollTimer);
     if (!active || !deck) return;
     if (document.visibilityState !== 'visible') { schedulePoll(); return; }
-    const seen = () => JSON.stringify([deck.readOnly, deck.requests.map((r) => [r.requestId, r.status, phaseOf(r), r.progress && r.progress.since])]);
+    const seen = () => JSON.stringify([deck.readOnly, deck.disconnected, deck.requests.map((r) => [r.requestId, r.status, phaseOf(r), r.progress && r.progress.since])]);
     const before = seen();
     await loadState().catch(() => {});
     if (seen() !== before) renderAll();
@@ -1210,13 +1266,13 @@
 
   function chrome() {
     syncLang();
-    const slides = deck ? deck.slides : [];
-    const parts = [(deck && deck.path) || (P.doc && P.doc.path) || '', T.slides(slides.length)];
-    if (deck && deck.readOnly) parts.push(T.readOnly);
-    else parts.push(deck && deck.editing ? T.editingCopy(deck.editing) : T.originalKept);
-    els.meta.textContent = parts.filter(Boolean).join(' · ');
+    els.meta.textContent = deck && deck.readOnly ? (deck.disconnected ? T.disconnected : T.readOnly) : '';
     els.meta.title = els.meta.textContent;
-    undoBtn.disabled = !deck || !deck.undo;
+    if (deck) {
+      const tip = [deck.path, deck.editing ? `→ ${deck.editing}` : ''].filter(Boolean).join(' ');
+      if (tip) els.docs.title = tip;
+    }
+    undoBtn.disabled = !deck || deck.readOnly || !deck.undo;
     exportBtn.disabled = !deck;
     els.refresh.disabled = !deck;
     for (const [el, label] of [[undoBtn, T.undo], [exportBtn, T.export]]) { el.title = label; el.setAttribute('aria-label', label); }
@@ -1233,7 +1289,7 @@
     return shape ? T.boxSel(shape.name || shape.id) : '';
   }
 
-  /** The panel below the slides: AI requests and proposals only. */
+  /** The panel below the slides: current slide bar, AI requests and proposals. */
   function renderPanel() {
     if (!active) return;
     syncLang();
@@ -1243,13 +1299,16 @@
     const nodes = [];
     const mine = deck.requests.filter((r) => r.slideId === meta.slideId);
     const others = deck.requests.filter((r) => r.slideId !== meta.slideId);
+    const askBtn = !composer && !deck.readOnly
+      ? h('button', { type: 'button', class: 'small primary', disabled: !models.get(meta.slideId), onclick: startAsk }, iconEl('btnSpark'), T.askAi)
+      : null;
     nodes.push(h('div', { class: 'phead' },
-      h('span', { class: 'pmsg', text: mine.length || composer ? '' : `${T.noRequests(meta.number)} ${T.clickToEdit}` }),
-      !composer && !deck.readOnly ? h('button', { type: 'button', class: 'small primary', text: T.askAi, disabled: !models.get(meta.slideId), onclick: startAsk }) : null));
+      h('span', { class: 'slide-ind', text: T.slideOf(meta.number, deck.slides.length) }),
+      askBtn));
     if (others.length) {
       nodes.push(h('div', { class: 'banner' }, ...others.slice(0, 3).map((r) => h('span', { class: 'msg' },
-        r.proposal ? T.proposalFor(r.slideNumber) : T.waiting(r.slideNumber), ' ',
-        h('button', { type: 'button', class: 'small', text: T.goSlide(r.slideNumber), onclick: () => goTo(r.slideId) })))));
+        h('span', { text: r.proposal ? T.otherProposal(r.slideNumber) : T.otherWaiting(r.slideNumber) }),
+        h('button', { type: 'button', class: 'small', text: T.goSlide, onclick: () => goTo(r.slideId) })))));
     }
     if (composer) nodes.push(renderComposer());
     for (const r of mine) {
@@ -1259,8 +1318,8 @@
       const shape = model && model.shapes.find((x) => x.id === shapeId);
       const label = shape ? shapeText(shape, 28) || shape.name : (r.selection.shapeName || shapeId);
       const state = r.conflict ? h('span', { class: 'pill bad', text: T.badgeConflict }) : r.proposal ? h('span', { class: 'pill ok', text: T.badgeProposal }) : statusPill(r);
-      nodes.push(h('div', { class: 'elrow' }, h('span', { class: 'spark', text: '✦' }), h('span', { class: 'elname', text: label }), state,
-        h('button', { type: 'button', class: 'small', text: T.view, onclick: () => openPop(r.slideId, shapeId, 'chat') })));
+      nodes.push(h('div', { class: 'elrow' }, iconEl('spark'), h('span', { class: 'elname', text: label }), state,
+        h('button', { type: 'button', class: 'small ghost', text: T.view, onclick: () => openPop(r.slideId, shapeId, 'chat') })));
     }
     editor.replaceChildren(...nodes);
     editor.scrollTop = keepScroll;
@@ -1272,11 +1331,14 @@
   }
 
   function renderComposer() {
-    const area = h('textarea', { 'data-role': 'ask', placeholder: T.askPlaceholder, rows: '3' });
+    const area = h('textarea', { 'data-role': 'ask', placeholder: T.askPlaceholder, rows: '2' });
     area.value = composer.text || '';
-    const send = h('button', { type: 'button', class: 'primary', text: T.send, disabled: !area.value.trim(), onclick: () => sendAsk(send) });
-    area.addEventListener('input', () => { composer.text = area.value; send.disabled = !area.value.trim(); });
-    area.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); if (!send.disabled) sendAsk(send); } });
+    const send = h('button', { type: 'button', class: 'small primary', text: T.send, disabled: !area.value.trim(), onclick: () => sendAsk(send) });
+    area.addEventListener('input', () => { composer.text = area.value; send.disabled = !area.value.trim(); autoGrow(area, 160); });
+    area.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); if (!send.disabled) sendAsk(send); }
+      if (e.key === 'Escape') { e.preventDefault(); composer = null; renderPanel(); }
+    });
     const chip = composer.selection ? h('span', { class: 'chip' },
       h('span', { text: `${T.selected}: ${selectionLabel(composer.selection)}` }),
       h('button', { type: 'button', title: T.clearSel, 'aria-label': T.clearSel, text: '×', onclick: () => { composer.selection = null; renderPanel(); } })) : null;
@@ -1287,30 +1349,37 @@
       for (const u of unsupported) counts[u.kind] = (counts[u.kind] || 0) + 1;
       scope = h('div', { class: 'scope', text: T.unsupportedHere(Object.entries(counts).map(([k, n]) => `${T.kinds[k] || k}${n > 1 ? ` × ${n}` : ''}`).join(P.lang === 'zh' ? '、' : ', ')) });
     }
+    const info = infoToggle();
+    requestAnimationFrame(() => autoGrow(area, 160));
     return h('div', { class: 'card focus' },
-      h('div', { class: 'head' }, h('b', { text: T.askTitle(composer.slideNumber) })),
+      h('div', { class: 'head' }, iconEl('spark'), h('b', { text: T.askTitle(composer.slideNumber) }), h('span', { class: 'spacer' }), info.btn),
+      info.panel,
       chip, area, scope,
-      h('div', { class: 'actions' }, h('button', { type: 'button', text: T.cancel, onclick: () => { composer = null; renderPanel(); } }), send));
+      h('div', { class: 'actions' }, h('button', { type: 'button', class: 'small ghost', text: T.cancel, onclick: () => { composer = null; renderPanel(); } }), send));
   }
 
   function renderWaiting(r, compact) {
-    const card = h('div', { class: 'card', 'data-request': r.requestId },
-      h('div', { class: 'head' }, h('b', { text: T.requestFor(r.slideNumber) }), h('span', { class: 'spacer' }), statusPill(r)));
-    if (!compact) card.append(h('div', { class: 'summary', text: r.instruction }));
+    const phase = phaseOf(r);
+    const isStuck = stuck(phase);
+    const isWaitUser = phase === 'approval' || phase === 'question';
+    const liveCls = `live-row${isStuck ? ' bad' : isWaitUser ? ' warn' : ''}`;
+    const card = h('div', { class: 'card', 'data-request': r.requestId });
+    if (!compact && r.instruction) card.append(h('div', { class: 'summary', text: r.instruction }));
     if (r.selection && !compact) card.append(h('span', { class: 'chip' }, h('span', { text: `${T.selected}: ${selectionLabel(r.selection)}` })));
     if (fallback && fallback.requestId === r.requestId) {
-      const box = h('textarea', { readonly: true, rows: '5' });
+      const box = h('textarea', { readonly: true, rows: '4' });
       box.value = fallback.text;
       card.append(h('div', { class: 'banner fallback' }, h('span', { class: 'msg', text: `${T.manualNote}${fallback.reason ? ` (${fallback.reason})` : ''}` }),
         h('button', { type: 'button', class: 'small', text: T.copyAgain, onclick: () => copyText(fallback.text) })), box);
     } else {
-      const phase = phaseOf(r);
-      card.append(h('div', { class: `scope progress${stuck(phase) ? ' bad' : ''}`, 'data-progress': r.requestId, text: progressText(r) }));
+      card.append(h('div', { class: liveCls },
+        h('span', { class: 'live-dot', 'aria-hidden': 'true' }),
+        h('span', { 'data-progress': r.requestId, text: progressText(r) })));
     }
     if (r.stale) card.append(h('div', { class: 'banner' }, h('span', { class: 'msg', text: T.waitingStale })));
-    const again = stuck(phaseOf(r)) && !deck.readOnly && r.instruction
+    const again = isStuck && !deck.readOnly && r.instruction
       ? h('button', { type: 'button', class: 'small primary', text: T.askAgain, onclick: () => regenerate(r) }) : null;
-    card.append(h('div', { class: 'actions' }, h('button', { type: 'button', class: 'small', text: T.stopWaiting, onclick: () => cancelRequest(r) }), again));
+    card.append(h('div', { class: 'actions' }, h('button', { type: 'button', class: 'small ghost', text: T.stopWaiting, onclick: () => cancelRequest(r) }), again));
     return card;
   }
 
@@ -1318,9 +1387,8 @@
     const p = r.proposal;
     const model = models.get(r.slideId);
     const card = h('div', { class: `card${r.conflict ? '' : ' focus'}`, 'data-request': r.requestId },
-      h('div', { class: 'head' }, h('b', { text: T.proposalFor(r.slideNumber) }), h('span', { class: 'spacer' }),
-        r.conflict ? h('span', { class: 'pill bad', text: T.conflictTitle }) : null));
-    if (r.instruction && !compact) card.append(h('div', { class: 'scope', text: r.instruction }));
+      h('div', { class: 'head' }, h('b', { text: compact ? T.badgeProposal : T.proposalFor(r.slideNumber) }), h('span', { class: 'spacer' }),
+        r.conflict ? h('span', { class: 'pill bad', text: T.badgeConflict }) : null));
     if (p.summary) card.append(h('div', { class: 'summary', text: p.summary }));
     const diff = h('div', { class: 'diff' });
     for (const c of p.changes) {
@@ -1334,20 +1402,20 @@
     if (meta && meta.page && !r.conflict && !compact) {
       const after = afterImages.get(r.requestId);
       const wrap = h('div', { class: 'afterWrap' });
-      if (!after || after.state === 'loading') { wrap.append(h('div', { class: 'wait', text: T.afterLoading })); loadAfter(r); }
-      else if (after.state === 'done') wrap.append(h('div', { class: 'scope', text: T.afterLabel }), h('img', { class: 'after', src: after.src, alt: T.afterLabel }));
+      if (!after || after.state === 'loading') { wrap.append(h('div', { class: 'after-skel', 'aria-label': T.afterLoading })); loadAfter(r); }
+      else if (after.state === 'done') wrap.append(h('img', { class: 'after', src: after.src, alt: T.afterLabel }));
       else wrap.append(h('div', { class: 'wait', text: T.afterFailed }));
       card.append(wrap);
     }
     if (r.conflict) {
       card.append(h('div', { class: 'banner' }, h('span', { class: 'msg', text: T.conflict })));
       card.append(h('div', { class: 'actions' },
-        h('button', { type: 'button', class: 'small', text: T.discard, onclick: (e) => resolve(r, 'discard', e.currentTarget) }),
+        h('button', { type: 'button', class: 'small ghost', text: T.discard, onclick: (e) => resolve(r, 'discard', e.currentTarget) }),
         h('button', { type: 'button', class: 'small primary', text: T.regenerate, onclick: () => regenerate(r) })));
     } else {
       card.append(h('div', { class: 'actions' },
-        h('button', { type: 'button', text: T.discard, onclick: (e) => resolve(r, 'discard', e.currentTarget) }),
-        h('button', { type: 'button', class: 'primary', text: T.apply, disabled: deck.readOnly, onclick: (e) => resolve(r, 'apply', e.currentTarget) })));
+        h('button', { type: 'button', class: 'small ghost', text: T.discard, onclick: (e) => resolve(r, 'discard', e.currentTarget) }),
+        h('button', { type: 'button', class: 'small primary', text: T.apply, disabled: deck.readOnly, onclick: (e) => resolve(r, 'apply', e.currentTarget) })));
     }
     return card;
   }

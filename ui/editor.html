@@ -9,234 +9,544 @@
 :root{
   --bg:var(--panel-bg,var(--surface,#f7f7f5));
   --fg:var(--text-primary,#1a1a1a);
-  --muted:var(--text-secondary,color-mix(in srgb,var(--fg) 58%,transparent));
-  --line:var(--border-default,color-mix(in srgb,var(--fg) 14%,transparent));
-  --desk:color-mix(in srgb,var(--fg) 5%,var(--bg));
-  --hover:color-mix(in srgb,var(--fg) 7%,transparent);
-  --soft:color-mix(in srgb,var(--fg) 4%,var(--bg));
-  --danger:var(--text-danger,#c4321f);
-  --accent:var(--accent-color,var(--text-link,#2f6fde));
-  --ins:color-mix(in srgb,#1f9d55 22%,transparent);
-  --ins-fg:color-mix(in srgb,#1f9d55 70%,var(--fg));
-  --del:color-mix(in srgb,#d64545 20%,transparent);
-  --del-fg:color-mix(in srgb,#d64545 70%,var(--fg));
-  --warn:color-mix(in srgb,#d99a1e 16%,var(--bg));
-  --warn-line:color-mix(in srgb,#d99a1e 55%,transparent);
+  --muted:var(--text-secondary,color-mix(in srgb,var(--fg) 56%,transparent));
+  --faint:var(--text-tertiary,color-mix(in srgb,var(--fg) 40%,transparent));
+  --line:var(--border-default,color-mix(in srgb,var(--fg) 12%,transparent));
+  --line-subtle:color-mix(in srgb,var(--fg) 8%,transparent);
+  --desk:color-mix(in srgb,var(--fg) 3.5%,var(--bg));
+  --hover:var(--surface-chip,color-mix(in srgb,var(--fg) 6%,transparent));
+  --active:color-mix(in srgb,var(--fg) 10%,transparent);
+  --soft:color-mix(in srgb,var(--fg) 3%,var(--bg));
+  --elevated:var(--surface,var(--bg));
+  --danger:var(--error-fg,var(--text-danger,#c4321f));
+  --accent:var(--accent-color,var(--focus-ring,var(--text-link,#2f6fde)));
+  --ok-color:var(--status-success,#2a8552);
+  --warn-color:var(--warning-fg,#c47f17);
+  --ins:color-mix(in srgb,var(--ok-color) 18%,transparent);
+  --ins-fg:color-mix(in srgb,var(--ok-color) 75%,var(--fg));
+  --del:color-mix(in srgb,var(--danger) 16%,transparent);
+  --del-fg:color-mix(in srgb,var(--danger) 75%,var(--fg));
+  --warn-bg:color-mix(in srgb,var(--warn-color) 11%,var(--bg));
+  --warn-line:color-mix(in srgb,var(--warn-color) 32%,transparent);
+  --shadow-sm:0 1px 2px rgb(0 0 0 / .06),0 0 0 1px color-mix(in srgb,var(--fg) 7%,transparent);
+  --shadow-md:0 4px 14px rgb(0 0 0 / .10),0 1px 3px rgb(0 0 0 / .06),0 0 0 1px var(--line);
+  --shadow-lg:0 12px 32px rgb(0 0 0 / .16),0 2px 8px rgb(0 0 0 / .08),0 0 0 1px var(--line);
+  --ease:cubic-bezier(.2,0,0,1);
 }
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
-body{display:flex;flex-direction:column;background:var(--bg);color:var(--fg);font:13px/1.45 var(--font-ui,system-ui,-apple-system,"Segoe UI",sans-serif);overflow:hidden}
-.bar{display:flex;align-items:center;gap:6px;padding:8px 10px;min-width:0}
-.bar.top{padding-bottom:2px}
-.spacer{flex:1}
-button,select{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:7px;height:28px;padding:0 8px;cursor:pointer;min-width:0}
+body{
+  display:flex;flex-direction:column;
+  background:var(--bg);color:var(--fg);
+  font:13px/1.5 var(--font-ui,Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif);
+  -webkit-font-smoothing:antialiased;
+  overflow:hidden;
+}
+
+/* ---- top & bottom toolbars ---- */
+.bar{display:flex;align-items:center;gap:4px;padding:7px 10px;min-width:0;flex-shrink:0}
+.bar.top{padding:8px 10px;gap:6px}
+.spacer{flex:1;min-width:4px}
+
+button,select{
+  font:inherit;color:inherit;
+  background:transparent;
+  border:1px solid var(--line);
+  border-radius:999px;
+  height:30px;padding:0 12px;
+  cursor:pointer;min-width:0;
+  transition:background-color .15s var(--ease),border-color .15s var(--ease),color .15s var(--ease),opacity .15s var(--ease),transform .12s var(--ease),box-shadow .15s var(--ease);
+}
+button{display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;font-weight:500}
+select{border-radius:8px;padding:0 10px;border-color:transparent}
 button:hover:enabled,select:hover:enabled{background:var(--hover)}
-button:disabled,select:disabled{opacity:.4;cursor:default}
-button.primary{background:var(--fg);color:var(--bg);border-color:var(--fg);font-weight:600}
-button.primary:hover:enabled{background:color-mix(in srgb,var(--fg) 85%,var(--bg))}
+button:active:enabled{transform:scale(.97)}
+button:disabled,select:disabled{opacity:.38;cursor:default}
+
+button.primary{
+  background:var(--fg);color:var(--bg);
+  border-color:transparent;font-weight:500;
+}
+button.primary:hover:enabled{background:color-mix(in srgb,var(--fg) 84%,var(--bg))}
 button.ghost{border-color:transparent}
-button.small{height:24px;padding:0 7px;font-size:12px;border-radius:6px}
-#docs:disabled{opacity:1}
-button:focus-visible,select:focus-visible,#viewer:focus-visible,textarea:focus-visible,.para:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
-.icon{width:28px;padding:0;display:inline-grid;place-items:center;flex-shrink:0}
-.icon svg,.ico{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-#docs{flex:1;max-width:100%;font-weight:600;text-overflow:ellipsis}
-#zoomFit{min-width:52px;font-variant-numeric:tabular-nums;font-size:12px}
-#pageSelect{max-width:170px}
-.meta{padding:0 12px 6px;color:var(--muted);font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-height:16px}
-#viewer{position:relative;flex:1;min-height:0;overflow:auto;background:var(--desk);border-top:1px solid var(--line);border-bottom:1px solid var(--line);outline:none}
+button.small{height:28px;padding:0 11px;font-size:12.5px}
+button.icon{
+  width:30px;height:30px;padding:0;
+  border-color:transparent;border-radius:8px;
+  display:inline-grid;place-items:center;flex-shrink:0;
+  color:var(--muted);
+}
+button.icon:hover:enabled{background:var(--hover);color:var(--fg)}
+.icon svg,.ico{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.btn-ico{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+
+#docs{flex:1;max-width:100%;font-weight:600;font-size:13.5px;text-overflow:ellipsis;padding:0 8px}
+#docs:disabled{opacity:1;cursor:default;background:transparent}
+#docs.single{pointer-events:none;appearance:none;-webkit-appearance:none;padding-right:4px}
+#zoomFit{min-width:52px;font-variant-numeric:tabular-nums;font-size:12.5px;border-color:transparent;border-radius:8px;padding:0 8px;color:var(--muted)}
+#zoomFit:hover:enabled{color:var(--fg)}
+#pageSelect{max-width:168px;font-variant-numeric:tabular-nums;font-size:12.5px}
+button:focus-visible,select:focus-visible,#viewer:focus-visible,textarea:focus-visible,.sbody:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+
+/* ---- subtle alert / read-only banner ---- */
+.meta{
+  margin:0 10px 8px;padding:7px 11px;
+  border-radius:9px;
+  background:var(--warn-bg);border:1px solid var(--warn-line);
+  color:var(--fg);font-size:12.5px;line-height:1.45;
+  overflow-wrap:anywhere;
+}
+.meta:empty{display:none}
+
+/* ---- main viewport ---- */
+#viewer{
+  position:relative;flex:1;min-height:0;overflow:auto;
+  background:var(--desk);
+  border-top:1px solid var(--line-subtle);
+  outline:none;
+}
+body:not(.deck) #viewer{border-bottom:1px solid var(--line-subtle)}
 body.deck #stage,body.deck .bar:not(.top),body.deck #thumbs{display:none}
+
+/* ---- slide column ---- */
 #slides{display:none}
-body.deck #slides{display:flex;flex-direction:column;gap:6px;padding:8px}
-.sframe{position:relative;aspect-ratio:var(--slide-ratio,16 / 9);background:#fff;border-radius:2px;box-shadow:0 1px 3px rgb(0 0 0 / .16),0 0 0 1px rgb(0 0 0 / .06)}
-.slide.current .sframe{box-shadow:0 0 0 2px var(--accent),0 1px 3px rgb(0 0 0 / .16);z-index:1}
-.sbadge{position:absolute;top:6px;right:6px;pointer-events:none}
-.slide.current,.slide:has(.spop:not(:empty)){position:relative;z-index:2}
-.slide:has(.spop:not(:empty)){z-index:3}
-.spop{position:absolute;inset:0;pointer-events:none}
-.spop>*{position:absolute;pointer-events:auto}
-.spark{color:var(--accent);font-size:12px}
-.elmenu{min-width:150px;display:flex;flex-direction:column;padding:4px;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:10px;box-shadow:0 6px 20px rgb(0 0 0 / .22)}
-.elmenu .mi{display:flex;align-items:center;gap:8px;border:0;border-radius:7px;height:30px;padding:0 10px;text-align:left;white-space:nowrap}
-.elmenu .scope{padding:4px 8px;max-width:220px}
-.elchat{width:min(380px,calc(100% - 8px));max-height:min(68vh,540px);display:flex;flex-direction:column;background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 28px rgb(0 0 0 / .25);overflow:hidden}
-.elhead{display:flex;align-items:center;gap:6px;padding:7px 8px 7px 12px;font-size:12.5px;border-bottom:1px solid var(--line);min-width:0}
-.elhead b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
-.elhead .icon{height:24px;width:24px;font-size:16px;line-height:1}
-.elquote{margin:8px 10px 0;padding:5px 9px;font-size:12px;color:var(--muted);background:var(--soft);border-left:3px solid var(--accent);border-radius:4px;max-height:4.4em;overflow:hidden}
-.elthread{flex:1;min-height:0;overflow:auto;padding:8px 10px;display:flex;flex-direction:column;gap:8px}
-.elthread .card{padding:8px}
-.bubble{font-size:12.5px;padding:6px 10px;border-radius:12px;max-width:90%;overflow-wrap:anywhere}
-.bubble.user{align-self:flex-end;background:color-mix(in srgb,var(--accent) 15%,var(--bg));display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-.bubble.ai{align-self:flex-start;background:var(--soft)}
-.elinput{display:flex;gap:6px;align-items:flex-end;padding:8px 10px;border-top:1px solid var(--line)}
-.elinput textarea{flex:1;min-height:36px;max-height:120px;resize:none}
-.elrow{display:flex;align-items:center;gap:6px;padding:6px 8px;border:1px solid var(--line);border-radius:9px;background:var(--soft);font-size:12px;min-width:0}
-.elrow .elname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+body.deck #slides{display:flex;flex-direction:column;gap:12px;padding:12px}
+.slide{position:relative}
+.slide.current,.slide:has(.spop:not(:empty)){z-index:2}
+.slide:has(.spop:not(:empty)){z-index:4}
+.sframe{
+  position:relative;
+  aspect-ratio:var(--slide-ratio,16 / 9);
+  background:var(--elevated);
+  border-radius:8px;
+  box-shadow:var(--shadow-sm);
+  transition:box-shadow .18s var(--ease),transform .18s var(--ease);
+}
+.sframe.loading{
+  background:linear-gradient(100deg,color-mix(in srgb,var(--fg) 4%,var(--bg)) 30%,color-mix(in srgb,var(--fg) 9%,var(--bg)) 50%,color-mix(in srgb,var(--fg) 4%,var(--bg)) 70%) 100% 0/300% 100%;
+  animation:shimmer 1.4s ease-in-out infinite;
+}
+@keyframes shimmer{to{background-position:0 0}}
+.slide.current .sframe{
+  box-shadow:0 0 0 2px var(--accent),0 6px 20px rgb(0 0 0 / .10);
+}
+.sframe img{display:block;width:100%;height:100%;object-fit:contain;border-radius:8px;animation:fadeIn .2s var(--ease)}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
+.sbadge{position:absolute;top:8px;right:8px;pointer-events:none;z-index:2}
 .sbadge:empty{display:none}
-.sbadge .pill{background:var(--bg);box-shadow:0 1px 2px rgb(0 0 0 / .2)}
-.sframe img{display:block;width:100%;height:100%;object-fit:contain;border-radius:2px}
-.sboxes{position:absolute;inset:0;pointer-events:none}
-.sboxes.chips{position:static;display:flex;flex-wrap:wrap;gap:6px;padding:0 10px 10px;pointer-events:auto}
-.snote{position:absolute;inset:0;display:grid;place-items:center;padding:12px;text-align:center;color:#8a8a8a;font-size:12px;pointer-events:none}
+.sbadge .pill{background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);box-shadow:var(--shadow-sm)}
+.sboxes{position:absolute;inset:0;pointer-events:none;border-radius:8px}
+.sboxes.chips{position:static;display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 12px;pointer-events:auto}
+.snote{position:absolute;inset:0;display:grid;place-items:center;padding:14px;text-align:center;color:var(--muted);font-size:12.5px;pointer-events:none}
 .snote:empty{display:none}
 .sframe.hiddenSlide{aspect-ratio:auto;background:var(--soft);border:1px dashed var(--line);box-shadow:none}
 .sframe.hiddenSlide .snote{position:static;color:var(--muted)}
 .slide.current .sframe.hiddenSlide{border-color:var(--accent)}
-body.deck #editor{flex:none;max-height:48%;border-top:1px solid var(--line);padding-top:10px}
+
+/* interactive text boxes on slide */
+.box{
+  position:absolute;pointer-events:auto;
+  border:1.5px solid transparent;border-radius:4px;
+  cursor:pointer;background:transparent;padding:0;height:auto;
+  transition:border-color .14s var(--ease),background-color .14s var(--ease),box-shadow .14s var(--ease);
+}
+.slide.current:hover .box:not(.locked){border-color:color-mix(in srgb,var(--accent) 24%,transparent)}
+.box:hover{
+  border-color:color-mix(in srgb,var(--accent) 78%,transparent)!important;
+  background:color-mix(in srgb,var(--accent) 9%,transparent);
+}
+.box.selected{
+  border:2px solid var(--accent)!important;
+  background:color-mix(in srgb,var(--accent) 11%,transparent);
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 18%,transparent);
+}
+.box.changed{border:2px solid var(--ok-color)!important;background:color-mix(in srgb,var(--ok-color) 7%,transparent)}
+.box.locked{cursor:default}
+.box:active:enabled{transform:none}
+
+/* ---- floating element menu & chat popover ---- */
+.spop{position:absolute;inset:0;pointer-events:none}
+.spop>*{position:absolute;pointer-events:auto;animation:popIn .16s var(--ease)}
+@keyframes popIn{from{opacity:0;transform:translateY(4px) scale(.98)}to{opacity:1;transform:none}}
+
+.elmenu{
+  min-width:156px;display:flex;flex-direction:column;gap:2px;padding:5px;
+  background:var(--bg);color:var(--fg);
+  border-radius:12px;box-shadow:var(--shadow-md);
+}
+.elmenu .mi{
+  display:flex;align-items:center;justify-content:flex-start;gap:8px;
+  border:0;border-radius:8px;height:32px;padding:0 10px;
+  text-align:left;white-space:nowrap;font-size:13px;font-weight:500;
+}
+.elmenu .mi:hover:enabled{background:var(--hover)}
+.elmenu .mi svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:var(--accent);flex-shrink:0}
+.elmenu .mi.secondary svg{color:var(--muted)}
+.elmenu .scope{padding:6px 10px;max-width:230px}
+
+.elchat{
+  width:min(372px,calc(100% - 8px));max-height:min(66vh,520px);
+  display:flex;flex-direction:column;
+  background:var(--bg);color:var(--fg);
+  border-radius:14px;box-shadow:var(--shadow-lg);
+  overflow:hidden;
+}
+.elhead{
+  display:flex;align-items:center;gap:6px;
+  padding:9px 8px 9px 12px;font-size:13px;
+  border-bottom:1px solid var(--line-subtle);min-width:0;
+}
+.elhead .spark-ico{width:15px;height:15px;color:var(--accent);flex-shrink:0}
+.elhead b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.elhead .icon{height:26px;width:26px;border-radius:7px}
+.elquote{
+  margin:10px 12px 0;padding:6px 10px;
+  font-size:12.5px;line-height:1.45;color:var(--muted);
+  background:var(--soft);border-left:2.5px solid var(--accent);border-radius:6px;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;
+}
+.elthread{
+  flex:1;min-height:0;overflow:auto;
+  padding:10px 12px 4px;display:flex;flex-direction:column;gap:8px;
+}
+.elthread:empty{display:none}
+.elthread .card{padding:10px}
+.bubble{font-size:13px;line-height:1.5;padding:7px 11px;border-radius:12px;max-width:92%;overflow-wrap:anywhere}
+.bubble.user{align-self:flex-end;background:color-mix(in srgb,var(--accent) 13%,var(--bg));display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.bubble.ai{align-self:flex-start;background:var(--soft);border:1px solid var(--line-subtle)}
+
+.elinput-wrap{padding:10px 12px 12px;display:flex;flex-direction:column;gap:8px}
+.elinput{
+  display:flex;gap:6px;align-items:flex-end;
+  padding:6px 6px 6px 11px;
+  background:var(--soft);border:1px solid var(--line);border-radius:12px;
+  transition:border-color .15s var(--ease),box-shadow .15s var(--ease),background-color .15s var(--ease);
+}
+.elinput:focus-within{border-color:var(--accent);background:var(--bg);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 16%,transparent)}
+.elinput textarea{
+  flex:1;border:0;background:transparent;padding:4px 0;
+  min-height:24px;max-height:120px;resize:none;line-height:1.45;font-size:13px;outline:none;
+}
+.elinput textarea:focus-visible{outline:none}
+.send-btn{width:28px;height:28px;padding:0;border-radius:999px;flex-shrink:0}
+.send-btn svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+.info-panel{
+  font-size:12px;line-height:1.5;color:var(--muted);
+  background:var(--soft);border:1px solid var(--line-subtle);border-radius:9px;
+  padding:8px 10px;
+}
+
+.elrow{
+  display:flex;align-items:center;gap:8px;
+  padding:8px 10px;border:1px solid var(--line);border-radius:11px;
+  background:var(--soft);font-size:13px;min-width:0;
+  transition:background-color .15s var(--ease),border-color .15s var(--ease);
+}
+.elrow:hover{background:var(--hover)}
+.elrow .spark-ico{width:14px;height:14px;color:var(--accent);flex-shrink:0}
+.elrow .elname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* ---- bottom AI panel (deck mode) ---- */
+body.deck #editor{
+  flex:none;max-height:48%;
+  border-top:1px solid var(--line-subtle);
+  padding:10px 12px 12px;
+  background:var(--bg);
+}
 body.deck #editor:empty{display:none}
-.phead{display:flex;align-items:center;gap:8px}
-.phead .pmsg{flex:1;font-size:12px;color:var(--muted);min-width:0}
-.dialog.wide{max-width:460px}
-.dialog .sbody{border:1px solid var(--line);border-radius:8px;background:var(--bg);max-height:50vh;overflow:auto}
-.dialog .scope{margin:0}
+#editor{flex:1;min-height:0;overflow:auto;padding:10px 12px 14px;display:flex;flex-direction:column;gap:10px}
+
+.phead{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:30px}
+.slide-ind{font-size:12.5px;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+.banner{
+  border:1px solid var(--warn-line);background:var(--warn-bg);
+  border-radius:10px;padding:8px 11px;font-size:12.5px;line-height:1.45;
+  display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;
+}
+.banner .msg{flex:1 1 160px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+
+.card{
+  border:1px solid var(--line);border-radius:12px;
+  background:var(--soft);padding:12px;
+  display:flex;flex-direction:column;gap:10px;
+  animation:fadeIn .16s var(--ease);
+}
+.card.focus{border-color:color-mix(in srgb,var(--accent) 45%,var(--line));background:var(--bg);box-shadow:var(--shadow-sm)}
+.card .head{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--muted)}
+.card .head .icon{height:26px;width:26px;border-radius:7px}
+.card .head .spark-ico{width:15px;height:15px;color:var(--accent);flex-shrink:0}
+.card .head b{color:var(--fg);font-weight:600}
+.card .actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;align-items:center}
+.card .summary{font-size:13px;line-height:1.5;color:var(--fg)}
+
+.chip{
+  display:inline-flex;align-items:center;gap:5px;max-width:100%;
+  padding:3px 6px 3px 10px;border-radius:999px;
+  border:1px solid var(--line);background:var(--bg);
+  font-size:12px;color:var(--muted);align-self:flex-start;
+}
+.chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chip button{height:20px;width:20px;padding:0;border:0;border-radius:50%;display:grid;place-items:center;color:var(--muted)}
+.chip button:hover:enabled{background:var(--hover);color:var(--fg)}
+
+.pill{
+  display:inline-flex;align-items:center;gap:5px;
+  font-size:12px;font-weight:500;line-height:1;
+  padding:4px 9px;border-radius:999px;
+  background:var(--hover);color:var(--muted);white-space:nowrap;
+}
+.pill.ok{background:color-mix(in srgb,var(--ok-color) 14%,transparent);color:var(--ins-fg)}
+.pill.bad{background:color-mix(in srgb,var(--danger) 14%,transparent);color:var(--del-fg)}
+.pill.wait{background:color-mix(in srgb,var(--warn-color) 15%,transparent);color:color-mix(in srgb,var(--warn-color) 80%,var(--fg))}
+
+.live-row{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--fg)}
+.live-row.bad{color:var(--del-fg)}
+.live-dot{
+  width:7px;height:7px;border-radius:50%;flex-shrink:0;
+  background:var(--accent);
+  animation:pulseDot 1.6s ease-in-out infinite;
+}
+.live-row.warn .live-dot{background:var(--warn-color)}
+.live-row.bad .live-dot{background:var(--danger);animation:none}
+@keyframes pulseDot{0%,100%{opacity:1;transform:scale(1)}50%{opacity:.35;transform:scale(.82)}}
+
+textarea{
+  font:inherit;color:inherit;
+  background:var(--bg);border:1px solid var(--line);border-radius:10px;
+  padding:9px 11px;resize:none;min-height:68px;width:100%;line-height:1.5;
+  transition:border-color .15s var(--ease),box-shadow .15s var(--ease);
+}
+textarea:focus{border-color:var(--accent);outline:none;box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 16%,transparent)}
+
+.sbody{
+  padding:10px 12px;outline:none;min-height:44px;
+  white-space:pre-wrap;overflow-wrap:anywhere;
+  font-size:13.5px;line-height:1.55;
+  border:1px solid var(--line);border-radius:10px;background:var(--bg);
+  transition:border-color .15s var(--ease),box-shadow .15s var(--ease);
+}
+.sbody[contenteditable="true"]{cursor:text}
+.sbody[contenteditable="true"]:focus{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 16%,transparent)}
+.sbody[contenteditable="false"]{color:var(--muted)}
+.sbody > div{min-height:1.55em}
+
+.diff{display:flex;flex-direction:column;gap:8px}
+.dshape{
+  border:1px solid var(--line-subtle);border-radius:10px;
+  background:var(--bg);padding:9px 11px;
+  display:flex;flex-direction:column;gap:4px;
+}
+.dshape .dn{font-size:12px;font-weight:500;color:var(--muted);cursor:pointer}
+.dshape .dn:hover{color:var(--fg)}
+.dline{white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px;line-height:1.55}
+.dline.gone{color:var(--del-fg)}
+ins{background:var(--ins);color:var(--ins-fg);text-decoration:none;border-radius:3px;padding:0 2px}
+del{background:var(--del);color:var(--del-fg);border-radius:3px;padding:0 2px}
+
+.afterWrap{position:relative;display:flex;flex-direction:column;gap:6px}
+.after{display:block;width:100%;border-radius:8px;border:1px solid var(--line-subtle);background:var(--elevated);animation:fadeIn .2s var(--ease)}
+.afterWrap .wait{font-size:12.5px;color:var(--muted)}
+.after-skel{
+  width:100%;aspect-ratio:var(--slide-ratio,16 / 9);border-radius:8px;
+  background:linear-gradient(100deg,color-mix(in srgb,var(--fg) 4%,var(--bg)) 30%,color-mix(in srgb,var(--fg) 9%,var(--bg)) 50%,color-mix(in srgb,var(--fg) 4%,var(--bg)) 70%) 100% 0/300% 100%;
+  animation:shimmer 1.4s ease-in-out infinite;
+}
+
+.scope{font-size:12px;line-height:1.5;color:var(--muted)}
+.fallback textarea{font-size:12.5px;min-height:88px}
+
+/* ---- preview mode stage ---- */
 #stage{margin:0 auto;padding:14px;position:relative}
 #frame{position:relative}
-#page{display:block;width:100%;height:auto;background:#fff;border-radius:2px;box-shadow:0 1px 3px rgb(0 0 0 / .16),0 0 0 1px rgb(0 0 0 / .06)}
-#viewer.loading #page{opacity:.4;transition:opacity .15s}
+#page{display:block;width:100%;height:auto;background:#fff;border-radius:6px;box-shadow:var(--shadow-sm);transition:opacity .16s var(--ease)}
+#viewer.loading #page{opacity:.42}
 #boxes{position:absolute;inset:0;pointer-events:none}
-.box{position:absolute;pointer-events:auto;border:1px dashed transparent;border-radius:2px;cursor:pointer;background:transparent;padding:0;height:auto}
-.box:hover{border-color:color-mix(in srgb,var(--accent) 70%,transparent);background:color-mix(in srgb,var(--accent) 8%,transparent)}
-.box.selected{border:2px solid var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
-.box.changed{border:2px solid #1f9d55}
-.box.locked{cursor:default}
-.hiddenSlide{display:grid;place-items:center;aspect-ratio:16/9;background:var(--soft);border:1px dashed var(--line);border-radius:4px;color:var(--muted);font-size:12px;padding:12px;text-align:center}
-.overlay{position:absolute;inset:0;display:none;place-items:center;color:var(--muted);font-size:12px;pointer-events:none}
+.hiddenSlide{display:grid;place-items:center;aspect-ratio:16/9;background:var(--soft);border:1px dashed var(--line);border-radius:8px;color:var(--muted);font-size:12.5px;padding:16px;text-align:center}
+.overlay{position:absolute;inset:0;display:none;place-items:center;color:var(--muted);font-size:13px;pointer-events:none}
 #viewer.loading .overlay{display:grid}
-.empty{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:6px;padding:24px;text-align:center;color:var(--muted)}
-.empty svg{width:34px;height:34px;stroke:currentColor;fill:none;stroke-width:1.4;opacity:.7;margin-bottom:4px}
-.empty .title{color:var(--fg);font-weight:600;font-size:13px;margin:0}
-.empty .hint{margin:0;max-width:300px;font-size:12px}
-.status{padding:0 12px 8px;color:var(--muted);font-size:11.5px;min-height:18px;overflow-wrap:anywhere;display:flex;gap:8px;align-items:center}
-.status.error{color:var(--danger)}
-.status button{height:22px;font-size:11.5px;padding:0 7px}
+
+.empty{
+  position:absolute;inset:0;
+  display:grid;place-content:center;justify-items:center;gap:8px;
+  padding:28px;text-align:center;color:var(--muted);
+}
+.empty svg{width:36px;height:36px;stroke:currentColor;fill:none;stroke-width:1.4;opacity:.55;margin-bottom:2px}
+.empty .title{color:var(--fg);font-weight:600;font-size:14px;margin:0}
+.empty .hint{margin:0;max-width:260px;font-size:13px;line-height:1.5;color:var(--muted)}
+
+/* ---- transient status bar (collapsed when empty) ---- */
+.status{
+  padding:7px 12px;
+  color:var(--muted);font-size:12.5px;line-height:1.4;
+  overflow-wrap:anywhere;display:flex;gap:8px;align-items:center;
+  border-top:1px solid var(--line-subtle);background:var(--bg);
+  flex-shrink:0;
+  animation:fadeIn .15s var(--ease);
+}
+.status:empty{display:none}
+.status.error{color:var(--danger);background:color-mix(in srgb,var(--danger) 7%,var(--bg))}
+.status button{height:26px;font-size:12px;padding:0 10px;margin-left:auto}
+
+/* ---- modal dialog ---- */
+.modal{
+  position:fixed;inset:0;
+  background:rgb(0 0 0 / .32);
+  backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);
+  display:grid;place-items:center;padding:16px;z-index:20;
+  animation:fadeIn .15s var(--ease);
+}
+.dialog{
+  background:var(--bg);color:var(--fg);
+  border-radius:14px;box-shadow:var(--shadow-lg);
+  padding:16px;max-width:360px;width:100%;
+  display:flex;flex-direction:column;gap:12px;
+  animation:popIn .16s var(--ease);
+}
+.dialog.wide{max-width:460px}
+.dialog p{margin:0;font-size:13px;line-height:1.5}
+.dialog .t{font-weight:600;font-size:14px}
+.dialog .sbody{max-height:50vh;overflow:auto}
+.dialog .scope{margin:0}
+.dialog .actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+
 [hidden]{display:none!important}
 
-/* thumbnails */
-#thumbs{display:flex;gap:6px;overflow-x:auto;padding:2px 10px 8px;scrollbar-width:thin}
-.thumb{position:relative;flex:none;width:84px;height:auto;padding:0;border:1px solid var(--line);border-radius:5px;background:var(--soft);overflow:hidden;display:block}
-.thumb img{display:block;width:100%;aspect-ratio:16/9;object-fit:contain;background:#fff}
-.thumb .ph{display:grid;place-items:center;width:100%;aspect-ratio:16/9;color:var(--muted);font-size:10.5px}
-.thumb .n{position:absolute;left:3px;bottom:3px;font-size:10px;line-height:1;padding:2px 4px;border-radius:4px;background:rgb(0 0 0 / .55);color:#fff}
-.thumb.current{border:2px solid var(--accent)}
-.thumb .dot{position:absolute;right:4px;top:4px;width:8px;height:8px;border-radius:50%;background:#1f9d55;box-shadow:0 0 0 2px #fff}
-.thumb .dot.wait{background:#d99a1e}
-.thumb .dot.conflict{background:#d64545}
-
-/* editor panel */
-#editor{flex:1;min-height:0;overflow:auto;padding:10px 12px 14px;display:flex;flex-direction:column;gap:12px}
-.section{display:flex;flex-direction:column;gap:8px}
-.section h3{margin:0;font-size:12px;font-weight:600;color:var(--muted);display:flex;align-items:center;gap:6px}
-.section h3 .spacer{flex:1}
-.banner{border:1px solid var(--warn-line);background:var(--warn);border-radius:9px;padding:8px 10px;font-size:12px;display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center}
-.banner .msg{flex:1 1 180px}
-.card{border:1px solid var(--line);border-radius:10px;background:var(--soft);padding:10px;display:flex;flex-direction:column;gap:8px}
-.card.focus{border-color:color-mix(in srgb,var(--accent) 60%,transparent)}
-.card .head{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
-.card .head b{color:var(--fg);font-weight:600}
-.card .actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
-.card .summary{font-size:12.5px}
-.chip{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:2px 4px 2px 8px;border-radius:999px;border:1px solid var(--line);background:var(--bg);font-size:11.5px;color:var(--muted)}
-.chip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.chip button{height:18px;width:18px;padding:0;border:0;border-radius:50%;display:grid;place-items:center}
-.pill{font-size:10.5px;padding:1px 6px;border-radius:999px;border:1px solid var(--line);color:var(--muted);white-space:nowrap}
-.pill.ok{color:var(--ins-fg);border-color:color-mix(in srgb,#1f9d55 40%,transparent)}
-.pill.bad{color:var(--del-fg);border-color:color-mix(in srgb,#d64545 40%,transparent)}
-.pill.wait{color:color-mix(in srgb,#d99a1e 80%,var(--fg));border-color:var(--warn-line)}
-textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:7px 9px;resize:vertical;min-height:64px;width:100%}
-.shape{border:1px solid var(--line);border-radius:9px;background:var(--bg);overflow:hidden}
-.shape.selected{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
-.shape.dirty .shead::after{content:"●";color:#d99a1e;margin-left:4px}
-.shead{display:flex;align-items:center;gap:6px;padding:5px 9px;font-size:11.5px;color:var(--muted);background:var(--soft);border-bottom:1px solid var(--line);cursor:pointer}
-.shead .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.sbody{padding:6px 9px;outline:none;min-height:28px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:13px}
-.sbody[contenteditable="true"]{cursor:text}
-.sbody[contenteditable="false"]{color:var(--muted)}
-.sbody > div{min-height:1.45em}
-.savebar{position:sticky;bottom:-14px;display:flex;gap:6px;align-items:center;justify-content:flex-end;padding:8px 0 2px;background:linear-gradient(transparent,var(--bg) 30%)}
-.savebar .msg{flex:1;font-size:11.5px;color:var(--muted)}
-.diff{display:flex;flex-direction:column;gap:6px}
-.dshape{border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:6px 8px;display:flex;flex-direction:column;gap:3px}
-.dshape .dn{font-size:11px;color:var(--muted);cursor:pointer}
-.dline{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px}
-.dline.gone{color:var(--del-fg)}
-ins{background:var(--ins);color:var(--ins-fg);text-decoration:none;border-radius:2px}
-del{background:var(--del);color:var(--del-fg);border-radius:2px}
-.after{display:block;width:100%;border-radius:4px;border:1px solid var(--line);background:#fff}
-.afterWrap{position:relative;min-height:40px}
-.afterWrap .wait{font-size:11.5px;color:var(--muted)}
-.scope{font-size:11.5px;color:var(--muted)}
-.scope summary{cursor:pointer}
-.scope ul{margin:6px 0 0 16px;padding:0}
-.scope.progress{font-size:12px;color:var(--fg)}
-.scope.progress.bad{color:var(--del-fg)}
-.fallback textarea{font-size:11.5px;min-height:90px}
-.modal{position:fixed;inset:0;background:rgb(0 0 0 / .28);display:grid;place-items:center;padding:16px;z-index:10}
-.dialog{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgb(0 0 0 / .25);padding:14px;max-width:340px;width:100%;display:flex;flex-direction:column;gap:10px}
-.dialog p{margin:0}
-.dialog .t{font-weight:600}
-.dialog .actions{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
-#viewer::-webkit-scrollbar,#editor::-webkit-scrollbar{width:12px;height:12px}
-#viewer::-webkit-scrollbar-track,#editor::-webkit-scrollbar-track{background:transparent}
-#viewer::-webkit-scrollbar-thumb,#editor::-webkit-scrollbar-thumb{background:transparent;border:3px solid transparent;border-radius:6px;background-clip:content-box}
-#viewer.is-scrolling::-webkit-scrollbar-thumb,#editor:hover::-webkit-scrollbar-thumb{background-color:var(--msg-scrollbar,rgb(127 127 127 / .45))}
-@media (max-width:340px){#zoomOut,#zoomIn{display:none}}
-
-/* ---- editor card (MCP App): host theme variables first ---- */
-:root{
-  --bg:var(--color-background-primary,Canvas);
-  --fg:var(--color-text-primary,CanvasText);
-  --muted:var(--color-text-secondary,color-mix(in srgb,var(--fg) 58%,transparent));
-  --line:var(--color-border-primary,color-mix(in srgb,var(--fg) 14%,transparent));
-  --danger:var(--color-text-danger,#c4321f);
-  --accent:var(--color-text-info,#2f6fde);
+/* ---- Cindy scrollbar spec ---- */
+#viewer::-webkit-scrollbar,#editor::-webkit-scrollbar,.elthread::-webkit-scrollbar{width:12px;height:12px}
+#viewer::-webkit-scrollbar-track,#editor::-webkit-scrollbar-track,.elthread::-webkit-scrollbar-track{background:transparent}
+#viewer::-webkit-scrollbar-thumb,#editor::-webkit-scrollbar-thumb,.elthread::-webkit-scrollbar-thumb{
+  background:transparent;border:3px solid transparent;border-radius:6px;background-clip:content-box;
+  transition:background-color .2s ease;
 }
-body{font-family:var(--font-sans,system-ui,-apple-system,"Segoe UI",sans-serif)}
-#docs,.meta{display:none}
-.embedbar{display:flex;align-items:center;gap:10px;padding:10px 12px;min-width:0;border-bottom:1px solid var(--line)}
-.eb-glyph{flex:none;width:34px;height:26px;border-radius:5px;background:#d24726;position:relative}
-.eb-glyph span{position:absolute;left:6px;right:6px;height:3px;border-radius:2px;background:rgba(255,255,255,.9)}
-.eb-glyph span:nth-child(1){top:7px}.eb-glyph span:nth-child(2){top:12px;right:12px}.eb-glyph span:nth-child(3){top:17px;right:16px}
-.eb-body{flex:1;min-width:0}
-.eb-name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.eb-meta{color:var(--muted);font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.eb-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
-/* the card grows with its content (no viewport units here) and shows only the slide strip:
-   editing happens in the right sidebar */
+#viewer.is-scrolling::-webkit-scrollbar-thumb,#editor:hover::-webkit-scrollbar-thumb,.elthread:hover::-webkit-scrollbar-thumb{
+  background-color:var(--msg-scrollbar,rgb(127 127 127 / .38));
+}
+#viewer::-webkit-scrollbar-thumb:hover,#editor::-webkit-scrollbar-thumb:hover,.elthread::-webkit-scrollbar-thumb:hover{
+  background-color:var(--msg-scrollbar-hover,rgb(127 127 127 / .55));
+}
+
+@media (max-width:340px){#zoomOut,#zoomIn{display:none}}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
+
+/* ---- MCP App host theme tokens ---- */
+:root{
+  color-scheme:light dark;
+  --bg:var(--color-background-primary,var(--panel-bg,var(--surface,Canvas)));
+  --fg:var(--color-text-primary,var(--text-primary,CanvasText));
+  --muted:var(--color-text-secondary,var(--text-secondary,color-mix(in srgb,var(--fg) 56%,transparent)));
+  --line:var(--color-border-primary,var(--border-default,color-mix(in srgb,var(--fg) 12%,transparent)));
+  --elevated:var(--color-background-secondary,var(--surface,var(--bg)));
+  --danger:var(--color-text-danger,var(--error-fg,#c4321f));
+  --accent:var(--color-text-info,var(--accent-color,#2f6fde));
+}
+body{font-family:var(--font-sans,var(--font-ui,Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif))}
+
+/* ---- inline presentation card header ---- */
+.embedbar{
+  display:flex;align-items:center;gap:10px;
+  padding:10px 12px;min-width:0;
+  border-bottom:1px solid var(--line-subtle);
+  background:var(--bg);
+}
+.eb-glyph{
+  flex:none;width:34px;height:34px;border-radius:9px;
+  background:color-mix(in srgb,#d24726 14%,var(--bg));
+  color:#d24726;
+  display:grid;place-items:center;
+}
+.eb-glyph svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.eb-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.eb-name{font-weight:600;font-size:13.5px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.eb-meta{color:var(--muted);font-size:12px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.eb-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex-shrink:0}
+
+/* inline card grows with content and shows only the horizontal slide strip */
 html:has(body.inline),body.inline{height:auto}
 body.inline{display:block;overflow:visible}
 body.inline .bar.top,body.inline .meta,body.inline #zoomOut,body.inline #zoomIn,body.inline #zoomFit{display:none}
-body.inline #viewer{max-height:none;min-height:120px;overflow:visible}
+body.inline #viewer{max-height:none;min-height:112px;overflow:visible;border-top:0;border-bottom:0}
 body.inline #stage{padding:10px}
 body.inline #editor,body.inline.deck #editor,body.inline.deck #slides{display:none}
-/* a sideways strip of small slides (about a quarter of the card's width each) */
+
+/* sideways strip of slide thumbnails */
 #strip{display:none}
 body.inline.deck #strip{display:block;position:relative}
 body.inline.deck #viewer{min-height:0}
-.srow{position:relative;isolation:isolate;display:flex;gap:8px;overflow-x:auto;overflow-y:hidden;padding:12px;scrollbar-width:none;overscroll-behavior-x:contain}
+.srow{
+  position:relative;isolation:isolate;
+  display:flex;gap:10px;
+  overflow-x:auto;overflow-y:hidden;
+  padding:12px 12px 14px;
+  scrollbar-width:none;overscroll-behavior-x:contain;
+}
 .srow::-webkit-scrollbar{display:none}
-.sslot{position:relative;flex:0 0 clamp(96px,calc((100% - 24px) / 4),220px);height:auto;padding:0;border:0;border-radius:4px;background:none;pointer-events:none}
+.sslot{
+  position:relative;
+  flex:0 0 clamp(104px,calc((100% - 30px) / 4),220px);
+  height:auto;padding:0;border:0;border-radius:7px;
+  background:none;pointer-events:none;
+}
 .sslot:hover:enabled{background:none}
+.sslot:active:enabled{transform:none}
 .sslot:focus-visible{outline:none}
 .sslot:focus-visible .st{outline:2px solid var(--accent);outline-offset:2px}
-.st{position:relative;display:block;aspect-ratio:var(--slide-ratio,16 / 9);background:#fff;border-radius:3px;overflow:hidden;pointer-events:auto;cursor:pointer;box-shadow:0 1px 3px rgb(0 0 0 / .18),0 0 0 1px rgb(0 0 0 / .06)}
-.st img{display:block;width:100%;height:100%;object-fit:contain}
-.sslot:hover .st{box-shadow:0 0 0 1.5px color-mix(in srgb,var(--accent) 75%,transparent),0 2px 8px rgb(0 0 0 / .22)}
-.sslot.current .st{box-shadow:0 0 0 2px var(--accent),0 1px 3px rgb(0 0 0 / .18)}
-.st.loading{background:linear-gradient(100deg,#eee 35%,#f8f8f8 50%,#eee 65%) 100% 0/300% 100%;animation:stshine 1.3s linear infinite}
+.st{
+  position:relative;display:block;
+  aspect-ratio:var(--slide-ratio,16 / 9);
+  background:var(--elevated);
+  border-radius:7px;overflow:hidden;
+  pointer-events:auto;cursor:pointer;
+  box-shadow:var(--shadow-sm);
+  transition:box-shadow .18s var(--ease),transform .18s var(--ease),opacity .18s var(--ease);
+}
+.st img{display:block;width:100%;height:100%;object-fit:contain;animation:fadeIn .2s var(--ease)}
+.sslot:hover .st{
+  box-shadow:0 0 0 1.5px color-mix(in srgb,var(--accent) 75%,transparent),0 6px 16px rgb(0 0 0 / .14);
+}
+.sslot.current .st{
+  box-shadow:0 0 0 2px var(--accent),0 3px 10px rgb(0 0 0 / .12);
+}
+.st.loading{
+  background:linear-gradient(100deg,color-mix(in srgb,var(--fg) 5%,var(--bg)) 30%,color-mix(in srgb,var(--fg) 10%,var(--bg)) 50%,color-mix(in srgb,var(--fg) 5%,var(--bg)) 70%) 100% 0/300% 100%;
+  animation:stshine 1.35s ease-in-out infinite;
+}
 @keyframes stshine{to{background-position:0 0}}
 .st.off{background:var(--soft);box-shadow:inset 0 0 0 1px var(--line)}
-.stnote{position:absolute;inset:0;display:grid;place-items:center;padding:4px;text-align:center;font-size:11px;color:#8a8a8a;pointer-events:none}
-.st.off .stnote{color:var(--muted)}
+.stnote{
+  position:absolute;inset:0;display:grid;place-items:center;
+  padding:6px;text-align:center;font-size:12px;color:var(--muted);pointer-events:none;
+}
 .stnote:empty{display:none}
-.stdot{position:absolute;top:4px;right:4px;width:8px;height:8px;border-radius:50%;box-shadow:0 0 0 2px #fff;display:none}
-.stdot.ok{display:block;background:#1f9d55}.stdot.wait{display:block;background:#d99a1e}.stdot.bad{display:block;background:#d64545}
-#strip.more-right .srow{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 36px),transparent)}
-#strip.more-left .srow{-webkit-mask-image:linear-gradient(to right,transparent,#000 36px);mask-image:linear-gradient(to right,transparent,#000 36px)}
-#strip.more-left.more-right .srow{-webkit-mask-image:linear-gradient(to right,transparent,#000 36px,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(to right,transparent,#000 36px,#000 calc(100% - 36px),transparent)}
-.snav{position:absolute;top:50%;transform:translateY(-50%);z-index:1;width:26px;height:26px;padding:0;border-radius:50%;display:none;place-items:center;background:var(--bg);border:1px solid var(--line);box-shadow:0 1px 4px rgb(0 0 0 / .22);transition:opacity .15s}
-.snav:hover:enabled{background:var(--bg)}
-.snav.prev{left:6px}.snav.next{right:6px}
+.stdot{
+  position:absolute;top:5px;right:5px;
+  width:8px;height:8px;border-radius:50%;
+  box-shadow:0 0 0 2px var(--bg);display:none;
+}
+.stdot.ok{display:block;background:var(--ok-color)}
+.stdot.wait{display:block;background:var(--warn-color)}
+.stdot.bad{display:block;background:var(--danger)}
+
+#strip.more-right .srow{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 38px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 38px),transparent)}
+#strip.more-left .srow{-webkit-mask-image:linear-gradient(to right,transparent,#000 38px);mask-image:linear-gradient(to right,transparent,#000 38px)}
+#strip.more-left.more-right .srow{-webkit-mask-image:linear-gradient(to right,transparent,#000 38px,#000 calc(100% - 38px),transparent);mask-image:linear-gradient(to right,transparent,#000 38px,#000 calc(100% - 38px),transparent)}
+
+.snav{
+  position:absolute;top:50%;transform:translateY(-50%);z-index:10;
+  width:28px;height:28px;padding:0;border-radius:50%;
+  display:none;place-items:center;
+  background:color-mix(in srgb,var(--bg) 88%,transparent);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  border:1px solid var(--line);color:var(--fg);
+  box-shadow:var(--shadow-md);
+  transition:opacity .16s var(--ease),transform .15s var(--ease),background-color .15s var(--ease);
+}
+.snav:hover:enabled{background:var(--bg);transform:translateY(-50%) scale(1.06)}
+.snav:active:enabled{transform:translateY(-50%) scale(.96)}
+.snav.prev{left:8px}.snav.next{right:8px}
 #strip.more-left .snav.prev,#strip.more-right .snav.next{display:grid}
 @media (hover:hover){#strip:not(:hover) .snav{opacity:0}}
 </style>
@@ -287,7 +597,7 @@ body.inline.deck #viewer{min-height:0}
 <div class="status" id="status" role="status" aria-live="polite"></div>
 <div class="modal" id="modal" hidden><div class="dialog" role="dialog" aria-modal="true" id="dialog"></div></div>
 <script>
-window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { resolve = r; }); return { ready, resolve: () => resolve(), transport: null }; })();
+window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { resolve = r; }); return { kind: 'card', ready, resolve: () => resolve(), transport: null }; })();
 </script>
 <script>
 'use strict';
@@ -297,29 +607,29 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
 (() => {
   const TEXT = {
     en: {
-      emptyTitle: 'No document yet',
-      emptyHint: 'Ask the AI to preview a Word, Excel, PowerPoint or PDF file from this task, for example “preview report.docx”, or open a deck from its card to edit it.',
+      emptyTitle: 'No document open',
+      emptyHint: 'Ask the AI to preview a document or open a presentation.',
       rendering: (n) => `Rendering page ${n}…`, loading: 'Loading…', checking: 'Reloading…',
       page: 'page', slide: 'slide', sheet: 'sheet',
       count: (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'}`, of: (i, n) => `${i} / ${n}`, by: (name) => `rendered by ${name}`,
       modified: (d) => `modified ${d}`, fit: 'Fit',
-      prev: 'Previous', next: 'Next', refresh: 'Reload the file', zoomIn: 'Zoom in', zoomOut: 'Zoom out', zoomFit: 'Fit to width',
-      docs: 'Previewed files', pages: 'Go to page',
-      updated: 'The file changed — showing the latest version.', missing: 'The file was moved or deleted.',
-      notRunning: 'The Office plugin is not responding. Check that it is enabled.', failed: 'The page could not be loaded.',
+      prev: 'Previous', next: 'Next', refresh: 'Reload', zoomIn: 'Zoom in', zoomOut: 'Zoom out', zoomFit: 'Fit to width',
+      docs: 'Documents', pages: 'Go to page',
+      updated: 'Updated to latest version.', missing: 'File was moved or deleted.',
+      notRunning: 'Office plugin is not responding.', failed: 'Could not load this page.',
       alt: (name, unit, i) => `${name}, ${unit} ${i}`,
     },
     zh: {
-      emptyTitle: '还没有预览的文档',
-      emptyHint: '让 AI 预览这个任务里的 Word、Excel、PowerPoint 或 PDF 文件，例如「预览一下 report.docx」；也可以从演示文稿卡片打开它来编辑。',
-      rendering: (n) => `正在渲染第 ${n} 页…`, loading: '正在加载…', checking: '正在重新读取…',
+      emptyTitle: '暂无打开的文档',
+      emptyHint: '让 AI 预览文档或打开演示文稿即可在此查看。',
+      rendering: (n) => `正在渲染第 ${n} 页…`, loading: '正在加载…', checking: '正在刷新…',
       page: '页', slide: '页', sheet: '个工作表',
-      count: (n, unit) => `${n} ${unit}`, of: (i, n) => `${i} / ${n}`, by: (name) => `由 ${name} 渲染`,
+      count: (n, unit) => `${n} ${unit}`, of: (i, n) => `${i} / ${n}`, by: (name) => `${name} 渲染`,
       modified: (d) => `修改于 ${d}`, fit: '适合',
-      prev: '上一页', next: '下一页', refresh: '重新读取文件', zoomIn: '放大', zoomOut: '缩小', zoomFit: '适合宽度',
-      docs: '已预览的文件', pages: '跳到页',
-      updated: '文件有改动，已显示最新版本。', missing: '文件已被移动或删除。',
-      notRunning: 'Office 插件没有响应，请确认它已启用。', failed: '这一页没能加载出来。',
+      prev: '上一页', next: '下一页', refresh: '刷新', zoomIn: '放大', zoomOut: '缩小', zoomFit: '适合宽度',
+      docs: '文档列表', pages: '跳转页面',
+      updated: '已刷新为最新版本。', missing: '文件已被移动或删除。',
+      notRunning: 'Office 插件无响应，请确认已启用。', failed: '页面加载失败。',
       alt: (name, unit, i) => `${name} 第 ${i} ${unit}`,
     },
   };
@@ -346,6 +656,8 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
   let busy = false;
   let seq = 0;
   let checking = false;
+  let started = false;
+  let firstShow = null;
   const pending = new Map();
   // The presentation editor (deck.js) plugs in here; without it the page is a plain preview.
   const hooks = {};
@@ -366,7 +678,11 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
       else entry.reject(Object.assign(new Error(m.message || t.failed), { code: m.code }));
       return;
     }
-    if (m.type === 'show' && m.session === session) { guard(() => openDoc(m.docId, m.page, true, m.slideId)); return; }
+    if (m.type === 'show' && m.session === session) {
+      if (started) guard(() => openDoc(m.docId, m.page, true, m.slideId));
+      else firstShow = m;
+      return;
+    }
     if (m.type === 'proposal' && m.session === session) { if (hooks.proposal) hooks.proposal(m); return; }
     if (m.type === 'requests-changed' && m.session === session) { if (hooks.requestsChanged) hooks.requestsChanged(); return; }
     if (m.type === 'locale') loadLocale().then(() => { renderChrome(); if (hooks.locale) hooks.locale(); });
@@ -409,9 +725,16 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     return t.page;
   }
 
-  function setStatus(text, error) {
+  let statusTimer = 0;
+  function setStatus(text, error, ttlMs) {
+    clearTimeout(statusTimer);
     els.status.textContent = text || '';
     els.status.classList.toggle('error', Boolean(error));
+    if (text && !error && ttlMs) {
+      statusTimer = setTimeout(() => {
+        if (!els.status.classList.contains('error')) els.status.textContent = '';
+      }, ttlMs);
+    }
   }
 
   function setBusy(on, label) {
@@ -442,16 +765,18 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
       }));
     }
     if (doc) els.docs.value = doc.docId;
+    els.docs.classList.toggle('single', docs.length <= 1);
 
     if (hooks.active && hooks.active()) {
       hooks.chrome();
     } else if (doc) {
-      const parts = [doc.path || doc.name, doc.kind, t.count(doc.pageCount, unitWord())];
-      if (doc.renderer) parts.push(t.by(doc.renderer));
+      const tip = [doc.path || doc.name, doc.kind, t.count(doc.pageCount, unitWord())];
+      if (doc.renderer) tip.push(t.by(doc.renderer));
       const date = new Date(doc.modifiedAt);
-      if (!Number.isNaN(date.getTime())) parts.push(t.modified(date.toLocaleString(lang === 'zh' ? 'zh-CN' : 'en')));
-      els.meta.textContent = parts.join(' · ');
-      els.meta.title = els.meta.textContent;
+      if (!Number.isNaN(date.getTime())) tip.push(t.modified(date.toLocaleString(lang === 'zh' ? 'zh-CN' : 'en')));
+      els.docs.title = tip.join(' · ');
+      els.meta.textContent = '';
+      els.meta.title = '';
       if (els.pageSelect.options.length !== doc.pageCount || els.pageSelect.dataset.doc !== doc.docId) {
         els.pageSelect.dataset.doc = doc.docId;
         els.pageSelect.replaceChildren();
@@ -468,7 +793,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
       els.pageSelect.replaceChildren();
     }
     const ready = Boolean(doc) && !busy;
-    els.docs.disabled = busy || !docs.length;
+    els.docs.disabled = busy || docs.length <= 1;
     els.refresh.disabled = !ready;
     if (!(hooks.active && hooks.active())) {
       els.prev.disabled = !ready || doc.page <= 1;
@@ -505,7 +830,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
       els.img.hidden = false;
       const listed = docs.find((d) => d.docId === doc.docId);
       if (listed) listed.lastPage = doc.page;
-      if (opts.announce && data.updated) setStatus(t.updated);
+      if (opts.announce && data.updated) setStatus(t.updated, false, 4000);
       return true;
     } catch (error) {
       if (mine !== seq) return false;
@@ -555,6 +880,14 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     if (!session) return;
     try {
       const state = await refreshList();
+      const target = firstShow || (embed ? embed.transport.initial : state.target);
+      started = true;
+      firstShow = null;
+      if (target && docs.some((item) => item.docId === target.docId)) {
+        await openDoc(target.docId, target.page, true, target.slideId);
+        if (target.requestId && hooks.proposal) await hooks.proposal(target);
+        return;
+      }
       if (state.current) {
         const current = docs.find((d) => d.docId === state.current);
         if (hooks.open && current && current.editable) await hooks.open(current, {});
@@ -562,6 +895,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
       }
     } catch (error) {
       setStatus(error.message || t.failed, true);
+      started = true;
     }
   }
 
@@ -640,7 +974,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
   }, { passive: true });
 
   window.OfficePreview = {
-    hooks, session, els, ask, loadPage, setStatus, setBusy, renderChrome, refreshList,
+    hooks, session, els, ask, loadPage, openDoc, setStatus, setBusy, renderChrome, refreshList,
     get t() { return t; }, get lang() { return lang; }, get doc() { return doc; }, get docs() { return docs; },
     get busy() { return busy; }, clearDoc() { doc = null; els.img.hidden = true; renderChrome(); },
     embed, loadLocale, start,
@@ -648,8 +982,8 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     setDoc(next) { doc = next; renderChrome(); },
   };
   applyZoom();
-  // deck.js registers its hooks before the first request is answered.
-  setTimeout(start, 0);
+  if (!embed && document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
+  else setTimeout(start, 0);
 })();
 
 </script>
@@ -674,147 +1008,143 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
   const TEXT = {
     en: {
       slideLabel: (n, title) => `${n}${title ? ` · ${title}` : ''}`,
-      slides: (n) => `${n} slide${n === 1 ? '' : 's'}`,
-      editingCopy: (p) => `editing copy ${p}`,
-      originalKept: 'changes are saved to a copy',
-      readOnly: 'read-only (plan mode)',
-      hidden: 'Hidden slide — not shown in the slide show and not rendered. Click a text box below to edit it.',
+      slideOf: (n, total) => `Slide ${n} / ${total}`,
+      readOnly: 'Read-only (plan mode)',
+      disconnected: 'Editing paused. Click a slide thumbnail or open Office from the title bar.',
+      hidden: 'Hidden slide — click a text box below to edit.',
       roles: { title: 'Title', subtitle: 'Subtitle', body: 'Body', text: 'Text box', footer: 'Footer' },
-      locked: { footer: 'Footers, dates and slide numbers are kept as they are.', special: 'This is special content (for example an equation); it is kept as it is.' },
-      fixedParas: 'Animated paragraph by paragraph: change the text, keep the number of paragraphs.',
+      locked: { footer: 'Footers, dates and slide numbers stay as they are.', special: 'Special content stays as it is.' },
+      fixedParas: 'Animated by paragraph: keep the same number of paragraphs.',
       editTitle: (n, name) => `Slide ${n} · ${name}`,
-      editHint: 'Enter starts a new paragraph, Shift+Enter a line break.',
-      save: 'Save', saving: 'Saving…', saved: (p) => `Saved to ${p}.`,
-      clickToEdit: 'Click a dashed box on the slide to edit its text.',
-      current: 'Current slide',
-      askAi: 'Ask AI to change this slide', askTitle: (n) => `Ask AI · slide ${n}`,
-      askPlaceholder: 'What should change? For example: make the title shorter and rewrite the three points for a status report.',
-      send: 'Send', cancel: 'Cancel', sending: 'Adding the request to the conversation…',
+      save: 'Save', saving: 'Saving…', saved: (p) => `Saved to ${p}`,
+      askAi: 'Ask AI', askTitle: (n) => `Ask AI · Slide ${n}`,
+      askPlaceholder: 'Describe what to change on this slide…',
+      send: 'Send', cancel: 'Cancel', sending: 'Sending…',
       selected: 'Selected', clearSel: 'Clear selection',
-      boxSel: (name) => `text box ${name}`,
-      noRequests: (n) => `Slide ${n}. Proposals from the AI appear here.`,
-      waiting: (n) => `Waiting for the AI · slide ${n}`, requestFor: (n) => `Change request · slide ${n}`,
-      waitingNote: 'The request is in the conversation. The proposal appears here; you decide whether to apply it.',
-      waitingStale: 'You changed this slide after sending; the proposal will be marked as a conflict.',
-      manualNote: 'The request could not be added to the conversation, so it was copied. Paste it into the message box and send it.',
-      copyAgain: 'Copy again', copied: 'Copied.', copyFailed: 'Copy it from the box below.',
-      stopWaiting: 'Stop waiting',
-      proposalFor: (n) => `Proposal · slide ${n}`,
-      goSlide: (n) => `Go to slide ${n}`,
-      badgeProposal: 'proposal', badgeWaiting: 'waiting for AI', badgeConflict: 'conflict',
+      boxSel: (name) => name,
+      waiting: (n) => `Slide ${n} · waiting for AI`, requestFor: (n) => `Slide ${n}`,
+      waitingNote: 'Waiting for AI proposal…',
+      waitingStale: 'Slide edited since sending; proposal will show as a conflict.',
+      manualNote: 'Could not send automatically. Copied — paste in chat to send.',
+      copyAgain: 'Copy', copied: 'Copied.', copyFailed: 'Copy from the box below.',
+      stopWaiting: 'Cancel',
+      proposalFor: (n) => `Proposal · Slide ${n}`,
+      otherProposal: (n) => `Proposal ready on slide ${n}`,
+      otherWaiting: (n) => `AI working on slide ${n}`,
+      goSlide: 'View',
+      badgeProposal: 'Proposal', badgeWaiting: 'Waiting', badgeConflict: 'Conflict',
       prog: {
-        sending: () => 'Adding the request to the conversation…',
-        sent: (t) => `In the conversation, waiting for the AI to start (${t}).`,
-        queued: (t) => `Queued: the AI is still working on earlier messages and will take this one next (${t}).`,
-        working: (t) => `The AI is working on this request (${t}).`,
-        read: (t) => `The AI is working on this request and has read this slide (${t}).`,
-        approval: () => 'The AI is waiting for you to approve an action in the conversation; it continues after you allow or deny it.',
-        question: () => 'The AI asked you a question in the conversation; it continues after you answer.',
-        ended: () => 'The AI finished its turn without sending a proposal. Its reply may be in the conversation.',
-        failed: () => 'The AI\'s turn ended with an error; no proposal came back.',
-        interrupted: () => 'The AI\'s turn was interrupted; no proposal came back.',
-        withdrawn: () => 'The message was withdrawn from the conversation queue.',
-        manual: () => 'The request could not be added to the conversation; it has to be pasted and sent there.',
+        sending: () => 'Sending…',
+        sent: (t) => `Waiting for AI · ${t}`,
+        queued: (t) => `Queued · ${t}`,
+        working: (t) => `AI working · ${t}`,
+        read: (t) => `Slide read, working · ${t}`,
+        approval: () => 'Waiting for your approval in chat',
+        question: () => 'Waiting for your reply in chat',
+        ended: () => 'Turn ended without a proposal',
+        failed: () => 'Turn failed without a proposal',
+        interrupted: () => 'Turn interrupted',
+        withdrawn: () => 'Withdrawn from queue',
+        manual: () => 'Paste in chat to send',
       },
-      progLong: ' It has been a while; check the conversation.',
-      short: { sending: 'sending', sent: 'waiting for AI', queued: 'queued', working: 'AI working', approval: 'needs you', question: 'needs you', ended: 'no proposal', withdrawn: 'withdrawn', manual: 'to paste' },
+      progLong: '· check chat',
+      short: { sending: 'Sending', sent: 'Waiting', queued: 'Queued', working: 'Working', approval: 'Needs you', question: 'Needs you', ended: 'No proposal', withdrawn: 'Withdrawn', manual: 'Paste' },
       askAgain: 'Ask again',
       elapsed: (s) => (s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`),
       apply: 'Apply', discard: 'Discard', applying: 'Applying…',
-      applied: (n) => `Applied to slide ${n}.`, discarded: 'Proposal discarded.',
-      conflict: 'This slide changed after the AI started (by you or another edit). Applying now could overwrite those changes.',
-      regenerate: 'Ask again from the latest version',
-      afterLoading: 'Rendering the result…', afterFailed: 'The result could not be rendered; compare the text instead.',
-      afterLabel: 'After applying',
-      undo: 'Undo the last change', undone: (n) => `Undid the last change on slide ${n}.`,
-      export: 'Download the presentation', exporting: (p) => `Preparing ${p}…`,
-      exported: (name, p) => `Downloaded ${name}. It is also in the task's folder: ${p}.`,
-      exportNoDownload: (p) => `The presentation is in the task's folder: ${p}.`,
-      conflictTitle: 'The slide changed',
-      conflictBody: 'This slide was changed elsewhere since it was loaded. Your edit was not saved; the latest version is shown now.',
+      applied: (n) => `Applied to slide ${n}`, discarded: 'Discarded',
+      conflict: 'Slide changed since AI started. Applying may overwrite newer edits.',
+      regenerate: 'Regenerate',
+      afterLoading: 'Rendering preview…', afterFailed: 'Preview unavailable.',
+      afterLabel: 'Preview',
+      undo: 'Undo', undone: (n) => `Undid change on slide ${n}`,
+      export: 'Download', exporting: (p) => `Preparing ${p}…`,
+      exported: (name) => `Downloaded ${name}`,
+      exportNoDownload: (p) => `Saved in folder: ${p}`,
+      conflictTitle: 'Slide changed',
+      conflictBody: 'This slide was updated elsewhere. Your edit was not saved; showing the latest version.',
       ok: 'OK',
-      changedOutside: 'The presentation changed — showing the latest version.',
-      unsupportedHere: (list) => `Kept as is on this slide: ${list}.`,
-      kinds: { chart: 'chart', table: 'table', smartart: 'SmartArt', picture: 'picture', media: 'video/audio', ink: 'ink', object: 'embedded object' },
-      loadingSlide: 'Loading…', slideFailed: 'This slide could not be rendered.',
-      stripHidden: 'Hidden', stripBack: 'Earlier slides', stripMore: 'Later slides', stripFailed: 'Not available', stripOpen: (n) => `Open slide ${n}`,
-      menuAsk: 'Ask for a change', menuEdit: 'Edit text', close: 'Close', view: 'Open',
-      chatPlaceholder: 'How should this change? For example: make it shorter and more formal.',
-      followPlaceholder: 'Keep going, for example: shorter still.',
-      chatEmpty: 'Describe the change; the request goes into the conversation and the proposal comes back here.',
-      states: { applied: 'applied', discarded: 'discarded', superseded: 'followed up', undone: 'undone', cancelled: 'stopped' },
+      changedOutside: 'Updated to latest version.',
+      unsupportedHere: (list) => `Kept unchanged: ${list}`,
+      kinds: { chart: 'chart', table: 'table', smartart: 'SmartArt', picture: 'picture', media: 'media', ink: 'ink', object: 'embedded object' },
+      slideFailed: 'Could not render this slide.',
+      stripHidden: 'Hidden', stripBack: 'Previous slides', stripMore: 'Next slides', stripFailed: 'Unavailable', stripOpen: (n) => `Open slide ${n}`,
+      menuAsk: 'Ask AI', menuEdit: 'Edit text', close: 'Close', view: 'Open',
+      chatPlaceholder: 'Describe how to change this text…',
+      followPlaceholder: 'Follow up…',
+      dataInfo: 'Data sent to AI',
+      sendNote: 'Sending shares text from this slide (including outside the selection), the file path, and related requests with this task’s AI. With a cloud model, this may leave your device.',
+      states: { applied: 'Applied', discarded: 'Discarded', superseded: 'Followed up', undone: 'Undone', cancelled: 'Cancelled' },
     },
     zh: {
       slideLabel: (n, title) => `${n}${title ? ` · ${title}` : ''}`,
-      slides: (n) => `${n} 页`,
-      editingCopy: (p) => `正在编辑副本 ${p}`,
-      originalKept: '修改会另存为副本',
+      slideOf: (n, total) => `第 ${n} / ${total} 页`,
       readOnly: '只读（计划模式）',
-      hidden: '隐藏页：放映时不显示，也不渲染。点下面的文本框可以编辑文字。',
+      disconnected: '编辑已暂停，请点击卡片缩略图或从标题栏打开 Office。',
+      hidden: '隐藏页，点击下方文本框编辑文字。',
       roles: { title: '标题', subtitle: '副标题', body: '正文', text: '文本框', footer: '页脚' },
-      locked: { footer: '页脚、日期和页码保持原样。', special: '这是特殊内容（如公式），保持原样。' },
-      fixedParas: '按段落设置了动画：只改文字，段落数不变。',
+      locked: { footer: '页脚、日期和页码保持原样。', special: '特殊对象保持原样。' },
+      fixedParas: '按段落设置了动画，请保持段落数不变。',
       editTitle: (n, name) => `第 ${n} 页 · ${name}`,
-      editHint: '回车另起一段，Shift+回车段内换行。',
-      save: '保存', saving: '正在保存…', saved: (p) => `已保存到 ${p}。`,
-      clickToEdit: '点幻灯片上的虚线框，就能直接改文字。',
-      current: '当前页',
-      askAi: '让 AI 修改此页', askTitle: (n) => `让 AI 修改 · 第 ${n} 页`,
-      askPlaceholder: '想怎么改？例如：把标题改短，下面三条改成更适合汇报的表达。',
-      send: '发送', cancel: '取消', sending: '正在把请求加入对话…',
+      save: '保存', saving: '正在保存…', saved: (p) => `已保存到 ${p}`,
+      askAi: '让 AI 修改', askTitle: (n) => `让 AI 修改 · 第 ${n} 页`,
+      askPlaceholder: '输入对本页的修改要求…',
+      send: '发送', cancel: '取消', sending: '正在发送…',
       selected: '已选', clearSel: '清除选择',
-      boxSel: (name) => `文本框 ${name}`,
-      noRequests: (n) => `第 ${n} 页。AI 的修改建议会显示在这里。`,
-      waiting: (n) => `等待 AI · 第 ${n} 页`, requestFor: (n) => `修改请求 · 第 ${n} 页`,
-      waitingNote: '请求已加入对话。建议会显示在这里，由你决定是否应用。',
-      waitingStale: '发出请求后你又改了这一页，建议回来时会标为版本冲突。',
-      manualNote: '没能把请求直接加入对话，已复制修改指令。粘贴到输入框发送即可。',
-      copyAgain: '再次复制', copied: '已复制。', copyFailed: '请从下面的框里复制。',
-      stopWaiting: '不再等待',
+      boxSel: (name) => name,
+      waiting: (n) => `第 ${n} 页 · 等待 AI`, requestFor: (n) => `第 ${n} 页`,
+      waitingNote: '等待 AI 返回建议…',
+      waitingStale: '发送后本页有新改动，建议回来时会提示冲突。',
+      manualNote: '无法自动发送，已复制指令，请粘贴到对话中发送。',
+      copyAgain: '复制', copied: '已复制', copyFailed: '请从下方复制。',
+      stopWaiting: '取消等待',
       proposalFor: (n) => `修改建议 · 第 ${n} 页`,
-      goSlide: (n) => `转到第 ${n} 页`,
-      badgeProposal: '有修改建议', badgeWaiting: '等待 AI', badgeConflict: '版本冲突',
+      otherProposal: (n) => `第 ${n} 页有修改建议`,
+      otherWaiting: (n) => `第 ${n} 页等待 AI 处理`,
+      goSlide: '查看',
+      badgeProposal: '有建议', badgeWaiting: '处理中', badgeConflict: '有冲突',
       prog: {
-        sending: () => '正在把请求加入对话…',
-        sent: (t) => `已加入对话，等 AI 开始处理（已等 ${t}）。`,
-        queued: (t) => `排队中：AI 还在处理前面的消息，轮到后会处理这条（已等 ${t}）。`,
-        working: (t) => `AI 正在处理这条请求（${t}）。`,
-        read: (t) => `AI 正在处理这条请求，已读取这一页（${t}）。`,
-        approval: () => 'AI 在对话里等你批准一个操作，批准或拒绝后才会继续。',
-        question: () => 'AI 在对话里问了你一个问题，回答后才会继续。',
-        ended: () => 'AI 这一轮已经结束，但没有交回修改建议，回复可能在对话里。',
-        failed: () => 'AI 这一轮出错了，没有交回修改建议。',
-        interrupted: () => '这一轮被中断了，没有交回修改建议。',
-        withdrawn: () => '这条消息已从对话队列撤回。',
-        manual: () => '没能自动加入对话，需要把修改指令粘贴到对话里发送。',
+        sending: () => '正在发送…',
+        sent: (t) => `等待 AI · ${t}`,
+        queued: (t) => `排队中 · ${t}`,
+        working: (t) => `AI 处理中 · ${t}`,
+        read: (t) => `已读此页，处理中 · ${t}`,
+        approval: () => '请在对话中确认操作',
+        question: () => '请在对话中回答 AI 问题',
+        ended: () => '本轮未返回修改建议',
+        failed: () => '本轮出错，未返回建议',
+        interrupted: () => '本轮已中断',
+        withdrawn: () => '已从队列撤回',
+        manual: () => '请粘贴到对话发送',
       },
-      progLong: '已经很久了，可以到对话里看看。',
-      short: { sending: '发送中', sent: '等待 AI', queued: '排队中', working: 'AI 处理中', approval: '等你批准', question: '等你回答', ended: '没有交回建议', withdrawn: '已撤回', manual: '待粘贴' },
+      progLong: '· 可前往对话查看',
+      short: { sending: '发送中', sent: '等待中', queued: '排队中', working: '处理中', approval: '待确认', question: '待回答', ended: '无建议', withdrawn: '已撤回', manual: '待粘贴' },
       askAgain: '再问一次',
       elapsed: (s) => (s < 60 ? `${s} 秒` : s < 3600 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${Math.floor(s / 3600)} 小时 ${Math.floor((s % 3600) / 60)} 分`),
       apply: '应用', discard: '放弃', applying: '正在应用…',
-      applied: (n) => `已应用到第 ${n} 页。`, discarded: '已放弃这条建议。',
-      conflict: 'AI 处理期间，这一页又被改过（你或其他修改）。现在应用可能覆盖这些改动。',
-      regenerate: '基于最新版重新生成',
-      afterLoading: '正在生成效果图…', afterFailed: '效果图没能生成，请对照文字改动。',
-      afterLabel: '应用后的效果',
-      undo: '撤销上一次修改', undone: (n) => `已撤销第 ${n} 页的上一次修改。`,
-      export: '下载演示文稿', exporting: (p) => `正在准备 ${p}…`,
-      exported: (name, p) => `已下载 ${name}。它也保存在任务文件夹：${p}。`,
-      exportNoDownload: (p) => `演示文稿保存在任务文件夹：${p}。`,
-      conflictTitle: '这一页已被改过',
-      conflictBody: '这一页在载入后被别处改过，你这次的修改没有保存；现在显示的是最新版本。',
+      applied: (n) => `已应用到第 ${n} 页`, discarded: '已放弃',
+      conflict: 'AI 处理期间本页有新改动，直接应用可能覆盖。',
+      regenerate: '基于最新版重生成',
+      afterLoading: '正在渲染效果…', afterFailed: '效果图不可用。',
+      afterLabel: '效果预览',
+      undo: '撤销', undone: (n) => `已撤销第 ${n} 页修改`,
+      export: '下载', exporting: (p) => `正在准备 ${p}…`,
+      exported: (name) => `已下载 ${name}`,
+      exportNoDownload: (p) => `已保存到文件夹：${p}`,
+      conflictTitle: '本页已更新',
+      conflictBody: '本页已被其他操作修改，本次编辑未保存，已加载最新版本。',
       ok: '知道了',
-      changedOutside: '演示文稿有改动，已显示最新版本。',
-      unsupportedHere: (list) => `本页保持原样的对象：${list}。`,
+      changedOutside: '已刷新为最新版本',
+      unsupportedHere: (list) => `保持原样：${list}`,
       kinds: { chart: '图表', table: '表格', smartart: 'SmartArt', picture: '图片', media: '音视频', ink: '墨迹', object: '嵌入对象' },
-      loadingSlide: '正在载入…', slideFailed: '这一页没能渲染出来。',
-      stripHidden: '隐藏页', stripBack: '前面的页', stripMore: '后面的页', stripFailed: '无法显示', stripOpen: (n) => `打开第 ${n} 页`,
-      menuAsk: '提出修改要求', menuEdit: '编辑文字', close: '关闭', view: '查看',
-      chatPlaceholder: '这一处想怎么改？例如：改短一点，语气更正式。',
-      followPlaceholder: '继续说，例如：再短一点。',
-      chatEmpty: '说说想怎么改；请求会加入对话，AI 的修改建议会回到这里。',
-      states: { applied: '已应用', discarded: '已放弃', superseded: '已追加要求', undone: '已撤销', cancelled: '已停止' },
+      slideFailed: '此页无法渲染。',
+      stripHidden: '隐藏页', stripBack: '上一批', stripMore: '下一批', stripFailed: '不可用', stripOpen: (n) => `打开第 ${n} 页`,
+      menuAsk: '让 AI 修改', menuEdit: '编辑文字', close: '关闭', view: '查看',
+      chatPlaceholder: '输入对这段文字的修改要求…',
+      followPlaceholder: '继续追问…',
+      dataInfo: '发送数据说明',
+      sendNote: '发送后，该页文字（含选区外）、文件路径及相关历史请求会交给当前任务的 AI。使用云端模型时，内容可能离开设备。',
+      states: { applied: '已应用', discarded: '已放弃', superseded: '已追问', undone: '已撤销', cancelled: '已取消' },
     },
   };
   let T = TEXT.en;
@@ -860,16 +1190,50 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     return el;
   };
 
-  function status(text, error, action) {
-    P.setStatus(text, error);
+  const ICONS = {
+    spark: '<svg class="spark-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16z"/></svg>',
+    edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
+    close: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>',
+    info: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg>',
+    up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
+    btnSpark: '<svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>',
+  };
+  const iconEl = (name) => {
+    const span = document.createElement('span');
+    span.innerHTML = ICONS[name];
+    return span.firstElementChild;
+  };
+  const autoGrow = (area, maxH) => {
+    area.style.height = 'auto';
+    area.style.height = `${Math.min(area.scrollHeight, maxH || 120)}px`;
+  };
+  function infoToggle(container) {
+    let open = false;
+    const panel = h('div', { class: 'info-panel', text: T.sendNote, hidden: true });
+    const btn = h('button', {
+      type: 'button', class: 'icon ghost', title: T.sendNote, 'aria-label': T.dataInfo, 'aria-expanded': 'false',
+      onclick: () => {
+        open = !open;
+        panel.hidden = !open;
+        btn.setAttribute('aria-expanded', String(open));
+      },
+    }, iconEl('info'));
+    if (container) container.append(panel);
+    return { btn, panel };
+  }
+
+  function status(text, error, action, ttlMs) {
+    const ttl = ttlMs !== undefined ? ttlMs : (!error && text ? (action ? 8000 : 4000) : 0);
+    P.setStatus(text, error, ttl);
     if (action) els.status.append(h('button', { type: 'button', onclick: action.run, text: action.label }));
   }
 
   function showDialog(nodes) {
+    dialog.classList.remove('wide');
     dialog.replaceChildren(...nodes);
     modal.hidden = false;
   }
-  function closeDialog() { modal.hidden = true; dialog.replaceChildren(); }
+  function closeDialog() { modal.hidden = true; dialog.classList.remove('wide'); dialog.replaceChildren(); }
   function dialogAsk(title, body, buttons) {
     return new Promise((resolve) => {
       showDialog([
@@ -1129,7 +1493,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
   };
   const navPrev = navButton(-1);
   const navNext = navButton(1);
-  const strip = P.embed ? h('div', { id: 'strip' }, row, navPrev, navNext) : null;
+  const strip = P.embed && P.embed.kind === 'card' ? h('div', { id: 'strip' }, row, navPrev, navNext) : null;
   if (strip) {
     els.viewer.prepend(strip);
     row.addEventListener('scroll', () => { if (!stripRaf) stripRaf = requestAnimationFrame(() => { stripRaf = 0; shapeStrip(); }); }, { passive: true });
@@ -1137,7 +1501,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
   }
 
   function renderStrip() {
-    if (!strip || !active || !deck) return;
+    if (!strip || !active || !deck || !document.body.classList.contains('inline')) return;
     syncLang();
     navPrev.setAttribute('aria-label', T.stripBack);
     navNext.setAttribute('aria-label', T.stripMore);
@@ -1180,7 +1544,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
 
   /** Small pictures for the slides near the visible part of the row, a few at a time. */
   async function loadSmalls() {
-    if (!strip || smallsLoading || !active || !deck) return;
+    if (!strip || smallsLoading || !active || !deck || !document.body.classList.contains('inline')) return;
     const fresh = (s) => { const x = smalls.get(s.slideId); return x && x.version === s.version; };
     const need = deck.slides.filter((s) => s.page && wanted.has(s.slideId) && !fresh(s));
     if (!need.length) return;
@@ -1207,7 +1571,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
 
   /** Slides near an edge with more beyond it shrink, fade and slip under their neighbours. */
   function shapeStrip() {
-    if (!strip || !row.children.length) return;
+    if (!strip || !row.children.length || !document.body.classList.contains('inline')) return;
     const W = row.clientWidth;
     const tw = row.firstChild.offsetWidth;
     if (!W || !tw) return;
@@ -1321,6 +1685,8 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     const image = images.get(slideId);
     const frame = el.querySelector('.sframe');
     frame.classList.toggle('hiddenSlide', !meta.page);
+    const isLoading = Boolean(meta.page && (!image || (!image.src && !image.failed)));
+    frame.classList.toggle('loading', isLoading);
     if (!meta.page) {
       img.hidden = true;
       note.textContent = T.hidden;
@@ -1328,10 +1694,10 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
       if (img.getAttribute('src') !== image.src) img.src = image.src;
       img.hidden = false;
       img.alt = T.slideLabel(meta.number, meta.title);
-      note.textContent = image.version === meta.version ? '' : T.loadingSlide;
+      note.textContent = '';
     } else {
       img.hidden = true;
-      note.textContent = image && image.failed ? T.slideFailed : T.loadingSlide;
+      note.textContent = image && image.failed ? T.slideFailed : '';
     }
     if (image && image.version !== meta.version) loadImage(slideId);
     renderBoxes(el, slideId);
@@ -1424,8 +1790,18 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
         nodes.push(r.proposal ? renderProposal(r, true) : renderWaiting(r, true));
       }
     }
-    if (!items.length) nodes.push(h('div', { class: 'scope', text: T.chatEmpty }));
     box.replaceChildren(...nodes);
+  }
+
+  function clampPop(el, slideEl) {
+    requestAnimationFrame(() => {
+      const sr = slideEl.getBoundingClientRect();
+      const er = el.getBoundingClientRect();
+      let dx = 0;
+      if (er.right > sr.right - 4) dx -= er.right - (sr.right - 4);
+      if (er.left + dx < sr.left + 4) dx += (sr.left + 4) - (er.left + dx);
+      if (dx) el.style.left = dx < 0 ? `calc(${el.style.left} - ${Math.round(-dx)}px)` : `calc(${el.style.left} + ${Math.round(dx)}px)`;
+    });
   }
 
   function renderPop() {
@@ -1442,25 +1818,22 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
       return;
     }
     if (!shape) { closePop(); return; }
-    // Anchor under the element, or above it when it sits low on the slide.
     const b = shape.box || { x: 0, y: 0, w: 1, h: 0 };
-    // The chat always opens below; on the last slide it extends the scroll area while it is open.
     const below = pop.mode === 'chat' || b.y + b.h < 0.62;
     const place = (el) => {
-      el.style.left = `${Math.min(Math.max(b.x, 0), 0.98) * 100}%`;
+      el.style.left = `${Math.min(Math.max(b.x, 0), 0.96) * 100}%`;
       if (below) { el.style.top = `calc(${(b.y + b.h) * 100}% + 6px)`; el.style.bottom = ''; }
       else { el.style.bottom = `calc(${(1 - b.y) * 100}% + 6px)`; el.style.top = ''; }
     };
     if (pop.mode === 'menu') {
       const items = [];
-      if (!deck.readOnly) items.push(h('button', { type: 'button', class: 'mi', onclick: () => openPop(pop.slideId, pop.shapeId, 'chat') }, h('span', { class: 'spark', text: '✦' }), T.menuAsk));
-      if (shape.editable && !deck.readOnly) items.push(h('button', { type: 'button', class: 'mi', onclick: () => { const id = pop.shapeId; closePop(); editShape(id); } }, h('span', { class: 'spark', text: '✎' }), T.menuEdit));
+      if (!deck.readOnly) items.push(h('button', { type: 'button', class: 'mi', onclick: () => openPop(pop.slideId, pop.shapeId, 'chat') }, iconEl('spark'), T.menuAsk));
+      if (shape.editable && !deck.readOnly) items.push(h('button', { type: 'button', class: 'mi secondary', onclick: () => { const id = pop.shapeId; closePop(); editShape(id); } }, iconEl('edit'), T.menuEdit));
       if (!shape.editable) items.push(h('div', { class: 'scope', text: T.locked[shape.reason] || T.locked.special }));
       const menu = h('div', { class: 'elmenu', role: 'menu' }, ...items);
       place(menu);
       layer.replaceChildren(menu);
-      // keep the menu inside the slide horizontally
-      requestAnimationFrame(() => { const over = menu.getBoundingClientRect().right - slideEl.getBoundingClientRect().right; if (over > 0) menu.style.left = `calc(${menu.style.left} - ${over + 4}px)`; });
+      clampPop(menu, slideEl);
       return;
     }
     const existing = layer.querySelector('.elchat');
@@ -1471,27 +1844,29 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     }
     const thread = h('div', { class: 'elthread' });
     renderThread(thread, pop.slideId, pop.shapeId);
-    const area = h('textarea', { rows: '2', placeholder: elementThread(pop.slideId, pop.shapeId).length ? T.followPlaceholder : T.chatPlaceholder });
+    const area = h('textarea', { rows: '1', placeholder: elementThread(pop.slideId, pop.shapeId).length ? T.followPlaceholder : T.chatPlaceholder });
     area.value = pop.draft || '';
-    const send = h('button', { type: 'button', class: 'primary small', text: T.send, disabled: !area.value.trim() });
-    area.addEventListener('input', () => { pop.draft = area.value; send.disabled = !area.value.trim(); });
+    const send = h('button', { type: 'button', class: 'primary send-btn', title: T.send, 'aria-label': T.send, disabled: !area.value.trim() }, iconEl('up'));
+    area.addEventListener('input', () => { pop.draft = area.value; send.disabled = !area.value.trim(); autoGrow(area, 120); });
     area.addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!send.disabled) send.click(); }
       if (e.key === 'Escape') { e.preventDefault(); closePop(); }
     });
     send.addEventListener('click', () => sendElement(area, send));
     const name = `${T.roles[shape.role] || T.roles.text}${shape.name ? ` · ${shape.name}` : ''}`;
+    const info = infoToggle();
     const chat = h('div', { class: 'elchat', 'data-shape': pop.shapeId, role: 'dialog', 'aria-label': name },
-      h('div', { class: 'elhead' }, h('span', { class: 'spark', text: '✦' }), h('b', { text: name }), h('span', { class: 'spacer' }),
-        h('button', { type: 'button', class: 'icon ghost', title: T.close, 'aria-label': T.close, text: '×', onclick: closePop })),
+      h('div', { class: 'elhead' }, iconEl('spark'), h('b', { text: name }), h('span', { class: 'spacer' }),
+        info.btn,
+        h('button', { type: 'button', class: 'icon ghost', title: T.close, 'aria-label': T.close, onclick: closePop }, iconEl('close'))),
       h('div', { class: 'elquote', text: shapeText(shape, 140) }),
       thread,
-      h('div', { class: 'elinput' }, area, send));
+      h('div', { class: 'elinput-wrap' }, info.panel, h('div', { class: 'elinput' }, area, send)));
     place(chat);
     layer.replaceChildren(chat);
     requestAnimationFrame(() => {
-      const over = chat.getBoundingClientRect().right - slideEl.getBoundingClientRect().right;
-      if (over > 0) chat.style.left = `calc(${chat.style.left} - ${over + 4}px)`;
+      autoGrow(area, 120);
+      clampPop(chat, slideEl);
       if (!document.body.classList.contains('inline')) {
         quietUntil = Date.now() + 400; // revealing the chat is not the user scrolling to another slide
         chat.scrollIntoView({ block: 'nearest' });
@@ -1504,7 +1879,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     if (!text || !pop) return;
     const { slideId, shapeId } = pop;
     button.disabled = true;
-    status(T.sending);
+    status(T.sending, false, null, 0);
     try {
       const model = await modelOf(slideId, false);
       const meta = slideMeta(slideId);
@@ -1521,6 +1896,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
       }
       if (pop) pop.draft = '';
       area.value = '';
+      autoGrow(area, 120);
       area.placeholder = T.followPlaceholder;
       await loadState();
       renderAll();
@@ -1557,7 +1933,8 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
         // A sidebar that is not on screen yet (closed, hidden) cannot scroll: do it when it shows.
         const shown = els.viewer.clientHeight > 0 && document.visibilityState === 'visible';
         pendingReveal = shown ? null : slideId;
-        // Our own scrolling must not hand "current" to a neighbouring slide.
+        // Keep explicit navigation selected until the user scrolls.
+        userScrolling = false;
         quietUntil = Date.now() + (opts.smooth && shown ? 900 : 250);
         el.scrollIntoView({ block: 'start', behavior: opts.smooth && shown ? 'smooth' : 'auto' });
       }
@@ -1565,7 +1942,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     renderPanel();
     P.renderChrome();
     try {
-      await modelOf(slideId, changed);
+      await modelOf(slideId, changed && !document.body.classList.contains('inline'));
     } catch (error) {
       status(error.message || P.t.failed, true);
       return;
@@ -1589,8 +1966,12 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
 
   /** The slide whose middle is nearest the middle of the view becomes current. */
   let quietUntil = 0;
+  let userScrolling = false;
+  for (const event of ['wheel', 'touchmove', 'keydown', 'pointerdown']) {
+    els.viewer.addEventListener(event, () => { userScrolling = true; }, { passive: true });
+  }
   function trackScroll() {
-    if (scrollRaf || !active || document.body.classList.contains('inline') || Date.now() < quietUntil) return;
+    if (!userScrolling || scrollRaf || !active || document.body.classList.contains('inline') || Date.now() < quietUntil) return;
     scrollRaf = requestAnimationFrame(() => {
       scrollRaf = 0;
       const v = els.viewer;
@@ -1661,7 +2042,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     showDialog([
       h('p', { class: 't', text: T.editTitle(meta.number, name) }),
       body,
-      h('p', { class: 'scope', text: shape.fixedParagraphs ? `${T.fixedParas} ${T.editHint}` : T.editHint }),
+      shape.fixedParagraphs ? h('p', { class: 'scope', text: T.fixedParas }) : null,
       h('div', { class: 'actions' }, cancelBtn, saveBtn),
     ]);
     dialog.classList.add('wide');
@@ -1675,7 +2056,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
   }
 
   async function saveShape(slideId, baseVersion, shapeId, paragraphs) {
-    status(T.saving);
+    status(T.saving, false, null, 0);
     try {
       const r = await P.ask('deck-save', { docId: deckId(), slideId, baseVersion, changes: [{ shapeId, paragraphs }] });
       closeDialog();
@@ -1704,7 +2085,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
   });
 
   async function undo() {
-    if (!deck || !deck.undo) return;
+    if (!deck || deck.readOnly || !deck.undo) return;
     try {
       const r = await P.ask('deck-undo', { docId: deckId() });
       await loadState();
@@ -1717,7 +2098,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
   async function exportDeck() {
     try {
       let offset = 0; const parts = []; let info = null;
-      status(T.exporting((deck && deck.editing) || (deck && deck.path) || ''));
+      status(T.exporting((deck && deck.editing) || (deck && deck.path) || ''), false, null, 0);
       do {
         const r = await P.ask('deck-export', { docId: deckId(), offset });
         info = info || r;
@@ -1726,7 +2107,16 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
         parts.push(bytes);
         offset = r.next;
       } while (offset);
-      const blob = new Blob(parts, { type: 'application/vnd.openxmlformats-officedocument.presentationml.presentation' });
+      const mime = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
+      // The Office page is an MCP App: Cindy saves the file through its own save dialog.
+      if (P.embed && P.embed.download) {
+        let bin = '';
+        for (const part of parts) for (let i = 0; i < part.length; i += 0x8000) bin += String.fromCharCode.apply(null, part.subarray(i, i + 0x8000));
+        const saved = await P.embed.download(info.name, btoa(bin), mime);
+        status(saved ? T.exported(info.name, info.path) : T.exportNoDownload(info.path));
+        return;
+      }
+      const blob = new Blob(parts, { type: mime });
       const url = URL.createObjectURL(blob);
       const a = h('a', { href: url, download: info.name });
       document.body.append(a);
@@ -1758,11 +2148,11 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     const text = (composer.text || '').trim();
     if (!text) return;
     button.disabled = true;
-    status(T.sending);
+    status(T.sending, false, null, 0);
     try {
       const r = await P.ask('deck-ask', {
         docId: deckId(), slideId: composer.slideId, baseVersion: composer.baseVersion, instruction: text,
-        selection: composer.selection, replaces: composer.replaces,
+        selection: composer.selection || undefined, replaces: composer.replaces,
       });
       composer = null;
       status('');
@@ -1794,7 +2184,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
 
   async function resolve(r, action, button) {
     if (button) button.disabled = true;
-    if (action === 'apply') status(T.applying);
+    if (action === 'apply') status(T.applying, false, null, 0);
     try {
       await P.ask('deck-resolve', { docId: deckId(), requestId: r.requestId, action });
       afterImages.delete(r.requestId);
@@ -1840,7 +2230,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     clearTimeout(pollTimer);
     // The card has no push channel from the plugin, so it also looks for proposals made from chat.
     // The sidebar also checks while read-only, to notice the task leaving plan mode.
-    if (!active || !deck || (!P.embed && !deck.readOnly && !deck.requests.some((r) => r.status === 'waiting'))) return;
+    if (!active || !deck) return;
     pollTimer = setTimeout(pollNow, 4000);
   }
 
@@ -1848,7 +2238,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     clearTimeout(pollTimer);
     if (!active || !deck) return;
     if (document.visibilityState !== 'visible') { schedulePoll(); return; }
-    const seen = () => JSON.stringify([deck.readOnly, deck.requests.map((r) => [r.requestId, r.status, phaseOf(r), r.progress && r.progress.since])]);
+    const seen = () => JSON.stringify([deck.readOnly, deck.disconnected, deck.requests.map((r) => [r.requestId, r.status, phaseOf(r), r.progress && r.progress.since])]);
     const before = seen();
     await loadState().catch(() => {});
     if (seen() !== before) renderAll();
@@ -1866,13 +2256,13 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
 
   function chrome() {
     syncLang();
-    const slides = deck ? deck.slides : [];
-    const parts = [(deck && deck.path) || (P.doc && P.doc.path) || '', T.slides(slides.length)];
-    if (deck && deck.readOnly) parts.push(T.readOnly);
-    else parts.push(deck && deck.editing ? T.editingCopy(deck.editing) : T.originalKept);
-    els.meta.textContent = parts.filter(Boolean).join(' · ');
+    els.meta.textContent = deck && deck.readOnly ? (deck.disconnected ? T.disconnected : T.readOnly) : '';
     els.meta.title = els.meta.textContent;
-    undoBtn.disabled = !deck || !deck.undo;
+    if (deck) {
+      const tip = [deck.path, deck.editing ? `→ ${deck.editing}` : ''].filter(Boolean).join(' ');
+      if (tip) els.docs.title = tip;
+    }
+    undoBtn.disabled = !deck || deck.readOnly || !deck.undo;
     exportBtn.disabled = !deck;
     els.refresh.disabled = !deck;
     for (const [el, label] of [[undoBtn, T.undo], [exportBtn, T.export]]) { el.title = label; el.setAttribute('aria-label', label); }
@@ -1889,7 +2279,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     return shape ? T.boxSel(shape.name || shape.id) : '';
   }
 
-  /** The panel below the slides: AI requests and proposals only. */
+  /** The panel below the slides: current slide bar, AI requests and proposals. */
   function renderPanel() {
     if (!active) return;
     syncLang();
@@ -1899,13 +2289,16 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     const nodes = [];
     const mine = deck.requests.filter((r) => r.slideId === meta.slideId);
     const others = deck.requests.filter((r) => r.slideId !== meta.slideId);
+    const askBtn = !composer && !deck.readOnly
+      ? h('button', { type: 'button', class: 'small primary', disabled: !models.get(meta.slideId), onclick: startAsk }, iconEl('btnSpark'), T.askAi)
+      : null;
     nodes.push(h('div', { class: 'phead' },
-      h('span', { class: 'pmsg', text: mine.length || composer ? '' : `${T.noRequests(meta.number)} ${T.clickToEdit}` }),
-      !composer && !deck.readOnly ? h('button', { type: 'button', class: 'small primary', text: T.askAi, disabled: !models.get(meta.slideId), onclick: startAsk }) : null));
+      h('span', { class: 'slide-ind', text: T.slideOf(meta.number, deck.slides.length) }),
+      askBtn));
     if (others.length) {
       nodes.push(h('div', { class: 'banner' }, ...others.slice(0, 3).map((r) => h('span', { class: 'msg' },
-        r.proposal ? T.proposalFor(r.slideNumber) : T.waiting(r.slideNumber), ' ',
-        h('button', { type: 'button', class: 'small', text: T.goSlide(r.slideNumber), onclick: () => goTo(r.slideId) })))));
+        h('span', { text: r.proposal ? T.otherProposal(r.slideNumber) : T.otherWaiting(r.slideNumber) }),
+        h('button', { type: 'button', class: 'small', text: T.goSlide, onclick: () => goTo(r.slideId) })))));
     }
     if (composer) nodes.push(renderComposer());
     for (const r of mine) {
@@ -1915,8 +2308,8 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
       const shape = model && model.shapes.find((x) => x.id === shapeId);
       const label = shape ? shapeText(shape, 28) || shape.name : (r.selection.shapeName || shapeId);
       const state = r.conflict ? h('span', { class: 'pill bad', text: T.badgeConflict }) : r.proposal ? h('span', { class: 'pill ok', text: T.badgeProposal }) : statusPill(r);
-      nodes.push(h('div', { class: 'elrow' }, h('span', { class: 'spark', text: '✦' }), h('span', { class: 'elname', text: label }), state,
-        h('button', { type: 'button', class: 'small', text: T.view, onclick: () => openPop(r.slideId, shapeId, 'chat') })));
+      nodes.push(h('div', { class: 'elrow' }, iconEl('spark'), h('span', { class: 'elname', text: label }), state,
+        h('button', { type: 'button', class: 'small ghost', text: T.view, onclick: () => openPop(r.slideId, shapeId, 'chat') })));
     }
     editor.replaceChildren(...nodes);
     editor.scrollTop = keepScroll;
@@ -1928,11 +2321,14 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
   }
 
   function renderComposer() {
-    const area = h('textarea', { 'data-role': 'ask', placeholder: T.askPlaceholder, rows: '3' });
+    const area = h('textarea', { 'data-role': 'ask', placeholder: T.askPlaceholder, rows: '2' });
     area.value = composer.text || '';
-    const send = h('button', { type: 'button', class: 'primary', text: T.send, disabled: !area.value.trim(), onclick: () => sendAsk(send) });
-    area.addEventListener('input', () => { composer.text = area.value; send.disabled = !area.value.trim(); });
-    area.addEventListener('keydown', (e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); if (!send.disabled) sendAsk(send); } });
+    const send = h('button', { type: 'button', class: 'small primary', text: T.send, disabled: !area.value.trim(), onclick: () => sendAsk(send) });
+    area.addEventListener('input', () => { composer.text = area.value; send.disabled = !area.value.trim(); autoGrow(area, 160); });
+    area.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); if (!send.disabled) sendAsk(send); }
+      if (e.key === 'Escape') { e.preventDefault(); composer = null; renderPanel(); }
+    });
     const chip = composer.selection ? h('span', { class: 'chip' },
       h('span', { text: `${T.selected}: ${selectionLabel(composer.selection)}` }),
       h('button', { type: 'button', title: T.clearSel, 'aria-label': T.clearSel, text: '×', onclick: () => { composer.selection = null; renderPanel(); } })) : null;
@@ -1943,30 +2339,37 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
       for (const u of unsupported) counts[u.kind] = (counts[u.kind] || 0) + 1;
       scope = h('div', { class: 'scope', text: T.unsupportedHere(Object.entries(counts).map(([k, n]) => `${T.kinds[k] || k}${n > 1 ? ` × ${n}` : ''}`).join(P.lang === 'zh' ? '、' : ', ')) });
     }
+    const info = infoToggle();
+    requestAnimationFrame(() => autoGrow(area, 160));
     return h('div', { class: 'card focus' },
-      h('div', { class: 'head' }, h('b', { text: T.askTitle(composer.slideNumber) })),
+      h('div', { class: 'head' }, iconEl('spark'), h('b', { text: T.askTitle(composer.slideNumber) }), h('span', { class: 'spacer' }), info.btn),
+      info.panel,
       chip, area, scope,
-      h('div', { class: 'actions' }, h('button', { type: 'button', text: T.cancel, onclick: () => { composer = null; renderPanel(); } }), send));
+      h('div', { class: 'actions' }, h('button', { type: 'button', class: 'small ghost', text: T.cancel, onclick: () => { composer = null; renderPanel(); } }), send));
   }
 
   function renderWaiting(r, compact) {
-    const card = h('div', { class: 'card', 'data-request': r.requestId },
-      h('div', { class: 'head' }, h('b', { text: T.requestFor(r.slideNumber) }), h('span', { class: 'spacer' }), statusPill(r)));
-    if (!compact) card.append(h('div', { class: 'summary', text: r.instruction }));
+    const phase = phaseOf(r);
+    const isStuck = stuck(phase);
+    const isWaitUser = phase === 'approval' || phase === 'question';
+    const liveCls = `live-row${isStuck ? ' bad' : isWaitUser ? ' warn' : ''}`;
+    const card = h('div', { class: 'card', 'data-request': r.requestId });
+    if (!compact && r.instruction) card.append(h('div', { class: 'summary', text: r.instruction }));
     if (r.selection && !compact) card.append(h('span', { class: 'chip' }, h('span', { text: `${T.selected}: ${selectionLabel(r.selection)}` })));
     if (fallback && fallback.requestId === r.requestId) {
-      const box = h('textarea', { readonly: true, rows: '5' });
+      const box = h('textarea', { readonly: true, rows: '4' });
       box.value = fallback.text;
       card.append(h('div', { class: 'banner fallback' }, h('span', { class: 'msg', text: `${T.manualNote}${fallback.reason ? ` (${fallback.reason})` : ''}` }),
         h('button', { type: 'button', class: 'small', text: T.copyAgain, onclick: () => copyText(fallback.text) })), box);
     } else {
-      const phase = phaseOf(r);
-      card.append(h('div', { class: `scope progress${stuck(phase) ? ' bad' : ''}`, 'data-progress': r.requestId, text: progressText(r) }));
+      card.append(h('div', { class: liveCls },
+        h('span', { class: 'live-dot', 'aria-hidden': 'true' }),
+        h('span', { 'data-progress': r.requestId, text: progressText(r) })));
     }
     if (r.stale) card.append(h('div', { class: 'banner' }, h('span', { class: 'msg', text: T.waitingStale })));
-    const again = stuck(phaseOf(r)) && !deck.readOnly && r.instruction
+    const again = isStuck && !deck.readOnly && r.instruction
       ? h('button', { type: 'button', class: 'small primary', text: T.askAgain, onclick: () => regenerate(r) }) : null;
-    card.append(h('div', { class: 'actions' }, h('button', { type: 'button', class: 'small', text: T.stopWaiting, onclick: () => cancelRequest(r) }), again));
+    card.append(h('div', { class: 'actions' }, h('button', { type: 'button', class: 'small ghost', text: T.stopWaiting, onclick: () => cancelRequest(r) }), again));
     return card;
   }
 
@@ -1974,9 +2377,8 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     const p = r.proposal;
     const model = models.get(r.slideId);
     const card = h('div', { class: `card${r.conflict ? '' : ' focus'}`, 'data-request': r.requestId },
-      h('div', { class: 'head' }, h('b', { text: T.proposalFor(r.slideNumber) }), h('span', { class: 'spacer' }),
-        r.conflict ? h('span', { class: 'pill bad', text: T.conflictTitle }) : null));
-    if (r.instruction && !compact) card.append(h('div', { class: 'scope', text: r.instruction }));
+      h('div', { class: 'head' }, h('b', { text: compact ? T.badgeProposal : T.proposalFor(r.slideNumber) }), h('span', { class: 'spacer' }),
+        r.conflict ? h('span', { class: 'pill bad', text: T.badgeConflict }) : null));
     if (p.summary) card.append(h('div', { class: 'summary', text: p.summary }));
     const diff = h('div', { class: 'diff' });
     for (const c of p.changes) {
@@ -1990,20 +2392,20 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     if (meta && meta.page && !r.conflict && !compact) {
       const after = afterImages.get(r.requestId);
       const wrap = h('div', { class: 'afterWrap' });
-      if (!after || after.state === 'loading') { wrap.append(h('div', { class: 'wait', text: T.afterLoading })); loadAfter(r); }
-      else if (after.state === 'done') wrap.append(h('div', { class: 'scope', text: T.afterLabel }), h('img', { class: 'after', src: after.src, alt: T.afterLabel }));
+      if (!after || after.state === 'loading') { wrap.append(h('div', { class: 'after-skel', 'aria-label': T.afterLoading })); loadAfter(r); }
+      else if (after.state === 'done') wrap.append(h('img', { class: 'after', src: after.src, alt: T.afterLabel }));
       else wrap.append(h('div', { class: 'wait', text: T.afterFailed }));
       card.append(wrap);
     }
     if (r.conflict) {
       card.append(h('div', { class: 'banner' }, h('span', { class: 'msg', text: T.conflict })));
       card.append(h('div', { class: 'actions' },
-        h('button', { type: 'button', class: 'small', text: T.discard, onclick: (e) => resolve(r, 'discard', e.currentTarget) }),
+        h('button', { type: 'button', class: 'small ghost', text: T.discard, onclick: (e) => resolve(r, 'discard', e.currentTarget) }),
         h('button', { type: 'button', class: 'small primary', text: T.regenerate, onclick: () => regenerate(r) })));
     } else {
       card.append(h('div', { class: 'actions' },
-        h('button', { type: 'button', text: T.discard, onclick: (e) => resolve(r, 'discard', e.currentTarget) }),
-        h('button', { type: 'button', class: 'primary', text: T.apply, disabled: deck.readOnly, onclick: (e) => resolve(r, 'apply', e.currentTarget) })));
+        h('button', { type: 'button', class: 'small ghost', text: T.discard, onclick: (e) => resolve(r, 'discard', e.currentTarget) }),
+        h('button', { type: 'button', class: 'small primary', text: T.apply, disabled: deck.readOnly, onclick: (e) => resolve(r, 'apply', e.currentTarget) })));
     }
     return card;
   }
@@ -2070,23 +2472,22 @@ const P = window.OfficePreview;
 const TEXT = {
   en: {
     sidebar: 'Open in sidebar',
-    slides: (n) => `${n} slide${n === 1 ? '' : 's'}`, copy: (p) => `editing ${p}`, original: 'changes go to a copy',
-    waiting: 'Loading the presentation…', missing: 'This card has no presentation. Ask the AI to open the deck again.',
-    sidebarFailed: (why) => `The sidebar could not be opened${why ? `: ${why}` : '.'}`,
+    slides: (n) => `${n} slide${n === 1 ? '' : 's'}`, edited: 'edited',
+    waiting: 'Loading presentation…', missing: 'No presentation linked. Ask the AI to open it again.',
+    sidebarFailed: (why) => `Could not open sidebar${why ? `: ${why}` : '.'}`,
   },
   zh: {
     sidebar: '在侧栏打开',
-    slides: (n) => `${n} 页`, copy: (p) => `正在编辑 ${p}`, original: '修改会另存为副本',
-    waiting: '正在载入演示文稿…', missing: '这张卡片没有关联的演示文稿，请让 AI 重新打开。',
-    sidebarFailed: (why) => `没能打开右侧栏${why ? `：${why}` : '。'}`,
+    slides: (n) => `${n} 页`, edited: '已编辑',
+    waiting: '正在载入…', missing: '未关联演示文稿，请让 AI 重新打开。',
+    sidebarFailed: (why) => `无法打开右侧栏${why ? `：${why}` : '。'}`,
   },
 };
-const FIELDS = ['slideId', 'remember', 'from', 'count'];
-
-const app = new App({ name: 'Office', version: '1.0.0' }, {}, { autoResize: true });
+const app = new App({ name: 'Office', version: '1.0.0' }, {}, { autoResize: document.body.classList.contains('inline') });
 const lifetime = new AbortController();
 let deck = null;
 let ctx = {};
+let sidebar = false;
 let resolveDeck;
 const deckReady = new Promise((resolve) => { resolveDeck = resolve; });
 
@@ -2101,8 +2502,7 @@ const options = (onProgress) => ({
 });
 
 async function call(op, fields, onProgress) {
-  const args = { op, docId: deck.docId };
-  for (const key of FIELDS) if (fields && fields[key] !== undefined) args[key] = fields[key];
+  const args = { ...(!sidebar && deck ? { docId: deck.docId } : {}), ...fields, op };
   const r = await app.callServerTool({ name: 'presentation_ui', arguments: args }, options(onProgress));
   if (r.isError) {
     const sc = r.structuredContent || {};
@@ -2125,7 +2525,17 @@ E.transport = {
 /** Open the deck in the right sidebar at a slide (an open sidebar scrolls to it). */
 async function openAt(slideId) {
   try {
-    await call('open-sidebar', slideId ? { slideId } : {});
+    const fields = slideId ? { slideId } : {};
+    const result = await call('open-sidebar', { ...fields, taskSidebar: !ctx.cindy?.source });
+    if (ctx.cindy?.source) {
+      const opened = await app.callServerTool({
+        name: 'cindy.ui.open',
+        arguments: { viewId: 'slide-editor', input: result.target },
+      }, options());
+      if (opened.isError) throw new Error(opened.content?.find((item) => item.type === 'text')?.text || '');
+    } else {
+      startSidebarBridge();
+    }
     P.setStatus('');
   } catch (error) {
     P.setStatus(T().sidebarFailed(error && error.message), true);
@@ -2149,22 +2559,33 @@ const h = (tag, attrs, ...kids) => {
 let barKey = '';
 function barMessage(text) { barKey = ''; bar.replaceChildren(h('span', { class: 'eb-meta', text })); }
 
+const DECK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 9h6M7 12.5h4"/></svg>';
+const SIDEBAR_ICON = '<svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M15 4v16"/></svg>';
+
 function renderBar() {
+  if (sidebar) return;
   const t = T();
   if (!deck) { barMessage(t.waiting); return; }
   const editing = P && P.embedDeck && P.embedDeck();
   const facts = [t.slides((editing && editing.slides.length) || deck.slideCount)];
   const copy = (editing && editing.editing) || deck.editing;
-  facts.push(copy ? t.copy(copy) : t.original);
+  if (copy) facts.push(t.edited);
   // The deck is re-read every few seconds; the bar is rebuilt only when what it shows changes,
   // so a click or keyboard focus on its button is never lost.
-  const key = JSON.stringify([lang(), deck.name, deck.path, facts]);
+  const key = JSON.stringify([lang(), deck.name, deck.path, copy || '', facts]);
   if (key === barKey) return;
   barKey = key;
+  const glyph = h('div', { class: 'eb-glyph', 'aria-hidden': 'true' });
+  glyph.innerHTML = DECK_ICON;
+  const openBtn = h('button', { type: 'button', class: 'primary small', onclick: () => openAt(P.currentSlide && P.currentSlide()) });
+  openBtn.innerHTML = SIDEBAR_ICON;
+  openBtn.append(document.createTextNode(t.sidebar));
   bar.replaceChildren(
-    h('div', { class: 'eb-glyph', 'aria-hidden': 'true' }, h('span'), h('span'), h('span')),
-    h('div', { class: 'eb-body' }, h('div', { class: 'eb-name', title: deck.path, text: deck.name }), h('div', { class: 'eb-meta', text: facts.join(' · ') })),
-    h('div', { class: 'eb-actions' }, h('button', { type: 'button', class: 'primary', text: t.sidebar, onclick: () => openAt(P.currentSlide && P.currentSlide()) })),
+    glyph,
+    h('div', { class: 'eb-body' },
+      h('div', { class: 'eb-name', title: deck.path, text: deck.name }),
+      h('div', { class: 'eb-meta', title: copy || '', text: facts.join(' · ') })),
+    h('div', { class: 'eb-actions' }, openBtn),
   );
 }
 
@@ -2179,19 +2600,84 @@ function applyContext() {
   if (P && P.hooks && P.hooks.locale) P.loadLocale().then(() => { P.renderChrome(); P.hooks.locale(); });
 }
 
-app.ontoolresult = (result) => {
+function acceptDeck(result) {
   const d = result && result._meta && result._meta.officeDeck;
   if (d && /^[0-9a-f]{32}$/.test(String(d.docId))) { deck = d; resolveDeck(d); renderBar(); }
-};
+}
+
+app.ontoolresult = acceptDeck;
 app.onhostcontextchanged = applyContext;
-app.onteardown = async () => { lifetime.abort(); return {}; };
+let navTimer;
+let bridgeTimer;
+let bridgeRunning = false;
+let bridgeRequested = false;
+app.onteardown = async () => { lifetime.abort(); clearTimeout(navTimer); clearTimeout(bridgeTimer); return {}; };
+
+function startSidebarBridge() {
+  if (!deck || lifetime.signal.aborted) return;
+  bridgeRequested = true;
+  if (bridgeRunning) return;
+  bridgeRunning = true;
+  const poll = async () => {
+    bridgeRequested = false;
+    let active = false;
+    try {
+      active = (await call('editor-poll', {})).active;
+    } catch { /* a closed or suspended card cannot authorize sidebar edits */ }
+    if ((active || bridgeRequested) && !lifetime.signal.aborted) {
+      bridgeTimer = setTimeout(poll, 1000);
+      return;
+    }
+    bridgeRunning = false;
+  };
+  poll();
+}
+
+async function followNavigation(after = 0) {
+  try {
+    if (document.visibilityState === 'visible' && await P.hooks.leave()) {
+      const target = await call('nav', { after });
+      if (target.docId) {
+        await P.openDoc(target.docId, undefined, true, target.slideId);
+        if (target.requestId) await P.hooks.proposal(target);
+      }
+      after = target.seq;
+    }
+  } catch { /* the next poll can retry an interrupted call */ }
+  if (!lifetime.signal.aborted) navTimer = setTimeout(() => followNavigation(after), 1200);
+}
 
 try {
   await app.connect();
   applyContext();
-  const found = await Promise.race([deckReady, new Promise((resolve) => setTimeout(() => resolve(null), 15000))]);
-  if (!found) barMessage(T().missing);
-  else E.resolve();
+  sidebar = ctx.cindy?.source?.viewId === 'slide-editor';
+  if (sidebar) {
+    document.body.classList.remove('inline');
+    bar.hidden = true;
+    const target = await call('nav', { after: 0 });
+    E.transport.initial = target;
+    E.resolve();
+    navTimer = setTimeout(() => followNavigation(target.seq), 1200);
+  } else {
+    const result = ctx.cindy?.context?.tool?.result;
+    acceptDeck(result);
+    const path = result?.structuredContent?.input || ctx.cindy?.context?.tool?.input?.input;
+    if (!deck && typeof path === 'string') {
+      const state = await call('state', {});
+      const doc = state.docs.find((item) => item.path === path);
+      if (doc) {
+        const data = await call('deck-state', { docId: doc.docId });
+        deck = { ...doc, slideCount: data.slides.length, editing: data.editing };
+        resolveDeck(deck);
+      }
+    }
+    const found = await Promise.race([deckReady, new Promise((resolve) => setTimeout(() => resolve(null), 15000))]);
+    if (!found) barMessage(T().missing);
+    else {
+      E.resolve();
+      if (!ctx.cindy?.source) startSidebarBridge();
+    }
+  }
 } catch {
   barMessage(T().missing);
 }

@@ -116,9 +116,22 @@ function copyTarget(record) {
   return util.firstFreePath(dir, `${stem}.edited`, '.pptx');
 }
 
+/**
+ * Writes need the task's state as Cindy reported it with the very call that asked for the write
+ * (session_context of the editor page's presentation_ui call), never a state remembered from when
+ * the deck was opened. Plan mode or a read-only task refuses; so does a call without that state.
+ */
+function assertWritable(record, access) {
+  if (!access || typeof access.readOnly !== 'boolean' || access.sessionId !== record.sessionId) {
+    throw new OfficeError('PLAN_UNKNOWN', t('deckPlanUnknown'), t('deckPlanUnknownHint'));
+  }
+  if (access.readOnly) throw new OfficeError('READ_ONLY', t('deckReadOnly'), t('deckReadOnlyHint'));
+  if (access.local !== true) throw new OfficeError('NOT_LOCAL', t('deckNotLocal'));
+}
+
 /** Write `buffer` as the deck's edited copy (atomically). Returns the record patch. */
-async function writeCopy(record, buffer) {
-  if (record.readOnly) throw new OfficeError('READ_ONLY', t('deckReadOnly'), t('deckReadOnlyHint'));
+async function writeCopy(record, buffer, access) {
+  assertWritable(record, access);
   const target = copyTarget(record);
   const parent = realpath(path.dirname(target));
   if (!parent || !isInside(parent, record.root)) throw new OfficeError('PATH_NOT_ALLOWED', t('outsideWorkdir', target));
@@ -292,7 +305,7 @@ async function writeSlide(record, deck, slide, changes, meta) {
   const after = pptx.applyText(before, changes);
   if (after === before) return { version: slide.version, entry: null, unchanged: true };
   const buffer = zip.build(deck.entries, new Map([[slide.part, Buffer.from(after, 'utf8')]]));
-  const patch = await writeCopy(record, buffer);
+  const patch = await writeCopy(record, buffer, meta.access);
   await updateRecord(meta.docId, patch);
   Object.assign(record, patch);
   const entry = {
@@ -304,10 +317,11 @@ async function writeSlide(record, deck, slide, changes, meta) {
   return { version: entry.after, entry };
 }
 
-/** Sidebar: save the user's own edits of one slide. */
+/** Editor page: save the user's own edits of one slide. */
 function saveSlide(params) {
   return serial(params.docId, async () => {
     const record = await recordFor(params.sessionId, params.docId);
+    assertWritable(record, params.access);
     const deck = await loadDeck(record);
     const slide = pptx.findSlide(deck.info, params.slideId);
     if (params.baseVersion && params.baseVersion !== slide.version) {
@@ -315,7 +329,7 @@ function saveSlide(params) {
     }
     const model = pptx.slideModel(deck.files, deck.info, slide);
     const changes = cleanChanges(params.changes, model);
-    const { version, entry } = await writeSlide(record, deck, slide, changes, { docId: params.docId, source: 'manual' });
+    const { version, entry } = await writeSlide(record, deck, slide, changes, { docId: params.docId, source: 'manual', access: params.access });
     if (entry) {
       const state = await readState(params.docId);
       state.history.push(entry);
@@ -325,10 +339,11 @@ function saveSlide(params) {
   });
 }
 
-/** Sidebar: undo the latest change still in effect. */
+/** Editor page: undo the latest change still in effect. */
 function undo(params) {
   return serial(params.docId, async () => {
     const record = await recordFor(params.sessionId, params.docId);
+    assertWritable(record, params.access);
     const state = await readState(params.docId);
     const entry = [...state.history].reverse().find((h) => !h.undone);
     if (!entry) throw new OfficeError('NOTHING_TO_UNDO', t('nothingToUndo'));
@@ -342,7 +357,7 @@ function undo(params) {
       throw new OfficeError('UNDO_UNAVAILABLE', t('undoUnavailable'));
     }
     const buffer = zip.build(deck.entries, new Map([[slide.part, previous]]));
-    const patch = await writeCopy(record, buffer);
+    const patch = await writeCopy(record, buffer, params.access);
     await updateRecord(params.docId, patch);
     entry.undone = true;
     if (entry.requestId && state.requests[entry.requestId]) state.requests[entry.requestId].status = 'undone';
@@ -537,13 +552,14 @@ function resolveProposal(params) {
       return { requestId: request.requestId, status: request.status };
     }
     if (request.status !== 'proposed' || !request.proposal) throw new OfficeError('REQUEST_CLOSED', t('requestClosed'));
+    assertWritable(record, params.access);
     const deck = await loadDeck(record);
     const slide = pptx.findSlide(deck.info, request.slideId);
     if (slide.version !== request.baseVersion) {
       throw new OfficeError('VERSION_CONFLICT', t('proposalConflict', slide.number), t('proposalConflictHint'));
     }
     const changes = request.proposal.changes.map((c) => ({ shapeId: c.shapeId, paragraphs: c.after }));
-    const { version, entry } = await writeSlide(record, deck, slide, changes, { docId: params.docId, source: 'ai', requestId: request.requestId });
+    const { version, entry } = await writeSlide(record, deck, slide, changes, { docId: params.docId, source: 'ai', requestId: request.requestId, access: params.access });
     request.status = 'applied';
     request.appliedAt = Date.now();
     if (entry) state.history.push(entry);
@@ -600,7 +616,7 @@ async function locate(params) {
   if (!record) throw new OfficeError('PREVIEW_EXPIRED', t('previewExpired'), t('previewExpiredHint'));
   if (params.touch) await updateRecord(params.docId, {});
   if (typeof params.readOnly === 'boolean') await followReadOnly(params.docId, { readOnly: params.readOnly });
-  return { sessionId: record.sessionId, name: record.name };
+  return { sessionId: record.sessionId, lastSlideId: record.lastSlideId };
 }
 
 // ---------------------------------------------------------------------------- export

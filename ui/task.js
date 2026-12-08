@@ -5,29 +5,29 @@
 (() => {
   const TEXT = {
     en: {
-      emptyTitle: 'No document yet',
-      emptyHint: 'Ask the AI to preview a Word, Excel, PowerPoint or PDF file from this task, for example “preview report.docx”, or open a deck from its card to edit it.',
+      emptyTitle: 'No document open',
+      emptyHint: 'Ask the AI to preview a document or open a presentation.',
       rendering: (n) => `Rendering page ${n}…`, loading: 'Loading…', checking: 'Reloading…',
       page: 'page', slide: 'slide', sheet: 'sheet',
       count: (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'}`, of: (i, n) => `${i} / ${n}`, by: (name) => `rendered by ${name}`,
       modified: (d) => `modified ${d}`, fit: 'Fit',
-      prev: 'Previous', next: 'Next', refresh: 'Reload the file', zoomIn: 'Zoom in', zoomOut: 'Zoom out', zoomFit: 'Fit to width',
-      docs: 'Previewed files', pages: 'Go to page',
-      updated: 'The file changed — showing the latest version.', missing: 'The file was moved or deleted.',
-      notRunning: 'The Office plugin is not responding. Check that it is enabled.', failed: 'The page could not be loaded.',
+      prev: 'Previous', next: 'Next', refresh: 'Reload', zoomIn: 'Zoom in', zoomOut: 'Zoom out', zoomFit: 'Fit to width',
+      docs: 'Documents', pages: 'Go to page',
+      updated: 'Updated to latest version.', missing: 'File was moved or deleted.',
+      notRunning: 'Office plugin is not responding.', failed: 'Could not load this page.',
       alt: (name, unit, i) => `${name}, ${unit} ${i}`,
     },
     zh: {
-      emptyTitle: '还没有预览的文档',
-      emptyHint: '让 AI 预览这个任务里的 Word、Excel、PowerPoint 或 PDF 文件，例如「预览一下 report.docx」；也可以从演示文稿卡片打开它来编辑。',
-      rendering: (n) => `正在渲染第 ${n} 页…`, loading: '正在加载…', checking: '正在重新读取…',
+      emptyTitle: '暂无打开的文档',
+      emptyHint: '让 AI 预览文档或打开演示文稿即可在此查看。',
+      rendering: (n) => `正在渲染第 ${n} 页…`, loading: '正在加载…', checking: '正在刷新…',
       page: '页', slide: '页', sheet: '个工作表',
-      count: (n, unit) => `${n} ${unit}`, of: (i, n) => `${i} / ${n}`, by: (name) => `由 ${name} 渲染`,
+      count: (n, unit) => `${n} ${unit}`, of: (i, n) => `${i} / ${n}`, by: (name) => `${name} 渲染`,
       modified: (d) => `修改于 ${d}`, fit: '适合',
-      prev: '上一页', next: '下一页', refresh: '重新读取文件', zoomIn: '放大', zoomOut: '缩小', zoomFit: '适合宽度',
-      docs: '已预览的文件', pages: '跳到页',
-      updated: '文件有改动，已显示最新版本。', missing: '文件已被移动或删除。',
-      notRunning: 'Office 插件没有响应，请确认它已启用。', failed: '这一页没能加载出来。',
+      prev: '上一页', next: '下一页', refresh: '刷新', zoomIn: '放大', zoomOut: '缩小', zoomFit: '适合宽度',
+      docs: '文档列表', pages: '跳转页面',
+      updated: '已刷新为最新版本。', missing: '文件已被移动或删除。',
+      notRunning: 'Office 插件无响应，请确认已启用。', failed: '页面加载失败。',
       alt: (name, unit, i) => `${name} 第 ${i} ${unit}`,
     },
   };
@@ -54,6 +54,8 @@
   let busy = false;
   let seq = 0;
   let checking = false;
+  let started = false;
+  let firstShow = null;
   const pending = new Map();
   // The presentation editor (deck.js) plugs in here; without it the page is a plain preview.
   const hooks = {};
@@ -74,7 +76,11 @@
       else entry.reject(Object.assign(new Error(m.message || t.failed), { code: m.code }));
       return;
     }
-    if (m.type === 'show' && m.session === session) { guard(() => openDoc(m.docId, m.page, true, m.slideId)); return; }
+    if (m.type === 'show' && m.session === session) {
+      if (started) guard(() => openDoc(m.docId, m.page, true, m.slideId));
+      else firstShow = m;
+      return;
+    }
     if (m.type === 'proposal' && m.session === session) { if (hooks.proposal) hooks.proposal(m); return; }
     if (m.type === 'requests-changed' && m.session === session) { if (hooks.requestsChanged) hooks.requestsChanged(); return; }
     if (m.type === 'locale') loadLocale().then(() => { renderChrome(); if (hooks.locale) hooks.locale(); });
@@ -117,9 +123,16 @@
     return t.page;
   }
 
-  function setStatus(text, error) {
+  let statusTimer = 0;
+  function setStatus(text, error, ttlMs) {
+    clearTimeout(statusTimer);
     els.status.textContent = text || '';
     els.status.classList.toggle('error', Boolean(error));
+    if (text && !error && ttlMs) {
+      statusTimer = setTimeout(() => {
+        if (!els.status.classList.contains('error')) els.status.textContent = '';
+      }, ttlMs);
+    }
   }
 
   function setBusy(on, label) {
@@ -150,16 +163,18 @@
       }));
     }
     if (doc) els.docs.value = doc.docId;
+    els.docs.classList.toggle('single', docs.length <= 1);
 
     if (hooks.active && hooks.active()) {
       hooks.chrome();
     } else if (doc) {
-      const parts = [doc.path || doc.name, doc.kind, t.count(doc.pageCount, unitWord())];
-      if (doc.renderer) parts.push(t.by(doc.renderer));
+      const tip = [doc.path || doc.name, doc.kind, t.count(doc.pageCount, unitWord())];
+      if (doc.renderer) tip.push(t.by(doc.renderer));
       const date = new Date(doc.modifiedAt);
-      if (!Number.isNaN(date.getTime())) parts.push(t.modified(date.toLocaleString(lang === 'zh' ? 'zh-CN' : 'en')));
-      els.meta.textContent = parts.join(' · ');
-      els.meta.title = els.meta.textContent;
+      if (!Number.isNaN(date.getTime())) tip.push(t.modified(date.toLocaleString(lang === 'zh' ? 'zh-CN' : 'en')));
+      els.docs.title = tip.join(' · ');
+      els.meta.textContent = '';
+      els.meta.title = '';
       if (els.pageSelect.options.length !== doc.pageCount || els.pageSelect.dataset.doc !== doc.docId) {
         els.pageSelect.dataset.doc = doc.docId;
         els.pageSelect.replaceChildren();
@@ -176,7 +191,7 @@
       els.pageSelect.replaceChildren();
     }
     const ready = Boolean(doc) && !busy;
-    els.docs.disabled = busy || !docs.length;
+    els.docs.disabled = busy || docs.length <= 1;
     els.refresh.disabled = !ready;
     if (!(hooks.active && hooks.active())) {
       els.prev.disabled = !ready || doc.page <= 1;
@@ -213,7 +228,7 @@
       els.img.hidden = false;
       const listed = docs.find((d) => d.docId === doc.docId);
       if (listed) listed.lastPage = doc.page;
-      if (opts.announce && data.updated) setStatus(t.updated);
+      if (opts.announce && data.updated) setStatus(t.updated, false, 4000);
       return true;
     } catch (error) {
       if (mine !== seq) return false;
@@ -263,6 +278,14 @@
     if (!session) return;
     try {
       const state = await refreshList();
+      const target = firstShow || (embed ? embed.transport.initial : state.target);
+      started = true;
+      firstShow = null;
+      if (target && docs.some((item) => item.docId === target.docId)) {
+        await openDoc(target.docId, target.page, true, target.slideId);
+        if (target.requestId && hooks.proposal) await hooks.proposal(target);
+        return;
+      }
       if (state.current) {
         const current = docs.find((d) => d.docId === state.current);
         if (hooks.open && current && current.editable) await hooks.open(current, {});
@@ -270,6 +293,7 @@
       }
     } catch (error) {
       setStatus(error.message || t.failed, true);
+      started = true;
     }
   }
 
@@ -348,7 +372,7 @@
   }, { passive: true });
 
   window.OfficePreview = {
-    hooks, session, els, ask, loadPage, setStatus, setBusy, renderChrome, refreshList,
+    hooks, session, els, ask, loadPage, openDoc, setStatus, setBusy, renderChrome, refreshList,
     get t() { return t; }, get lang() { return lang; }, get doc() { return doc; }, get docs() { return docs; },
     get busy() { return busy; }, clearDoc() { doc = null; els.img.hidden = true; renderChrome(); },
     embed, loadLocale, start,
@@ -356,6 +380,6 @@
     setDoc(next) { doc = next; renderChrome(); },
   };
   applyZoom();
-  // deck.js registers its hooks before the first request is answered.
-  setTimeout(start, 0);
+  if (!embed && document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start, { once: true });
+  else setTimeout(start, 0);
 })();
