@@ -8,6 +8,12 @@ The Office plugin for Cindy uses [OfficeCLI](https://github.com/iOfficeAI/Office
 
 ## Install
 
+### With an Agent
+
+In **Cindy → Plugins → Office → Settings**, click **Copy install prompt**. Paste it into an Agent chat running on the same computer and under the same user account as the Office plugin. The prompt links to the [official OfficeCLI instructions](https://officecli.ai/SKILL.md) and asks the Agent to verify the installed version. When it finishes, click **Check again** on the OfficeCLI card.
+
+### From a terminal
+
 Pick one.
 
 | System | Command |
@@ -27,7 +33,7 @@ Alternatives:
 officecli --version
 ```
 
-It should print a version number such as `1.2.3`. Then open **Cindy → Plugins → Office → Settings** and press the refresh button: the OfficeCLI card shows **Installed** with the version and location. The `document_status` tool reports the same.
+It should print a version number such as `1.2.3`. Then open **Cindy → Plugins → Office → Settings** and click **Check again**. The OfficeCLI card shows **Installed** with the version and location. The `document_status` tool reports the same.
 
 ## Where the plugin looks
 
@@ -37,7 +43,7 @@ The plugin runs the first `officecli` it finds in:
 - macOS / Linux: `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`, `~/bin`;
 - Windows: `%LOCALAPPDATA%\OfficeCLI` and `%LOCALAPPDATA%\Programs\OfficeCLI`.
 
-Cindy is a desktop app, so it may not see the `PATH` of your shell. If `officecli --version` works in a terminal but the settings page says **Not installed** (typical with npm or nvm installs), link it into one of the folders above:
+Cindy checks the official installer's default destinations (`~/.local/bin` on macOS and Linux, `%LOCALAPPDATA%\OfficeCLI` on Windows) even if it started before installation. Cindy may miss custom locations that are only on the terminal's `PATH`. On macOS and Linux, you can link a working installation into a detected location:
 
 ```
 mkdir -p ~/.local/bin && ln -sf "$(which officecli)" ~/.local/bin/officecli

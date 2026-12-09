@@ -8,6 +8,7 @@ const readline = require('node:readline');
 const ops = require('./lib/ops.cjs');
 const officecli = require('./lib/officecli.cjs');
 const deck = require('./lib/deck.cjs');
+const documentEditor = require('./lib/document-editor.cjs');
 const { OfficeError } = require('./lib/util.cjs');
 const { t, withLocale } = require('./lib/i18n.cjs');
 
@@ -66,6 +67,17 @@ const METHODS = {
   'deck/export': async (params) => ({ result: await deck.exportChunk(params) }),
   'deck/read': async (params) => ({ result: await deck.readSlide(params) }),
   'deck/locate': async (params) => ({ result: await deck.locate(params) }),
+  'doc/open': async (params) => ({ result: await documentEditor.open(params) }),
+  'doc/state': async (params) => ({ result: await documentEditor.state(params) }),
+  'doc/unit': async (params) => ({ result: await documentEditor.unit(params) }),
+  'doc/save': async (params) => ({ result: await documentEditor.save(params) }),
+  'doc/undo': async (params) => ({ result: await documentEditor.undo(params) }),
+  'doc/request': async (params) => ({ result: await documentEditor.createRequest(params) }),
+  'doc/request-mark': async (params) => ({ result: await documentEditor.markRequest(params) }),
+  'doc/propose': async (params) => ({ result: await documentEditor.propose(params) }),
+  'doc/resolve': async (params) => ({ result: await documentEditor.resolve(params) }),
+  'doc/export': async (params) => ({ result: await documentEditor.exportChunk(params) }),
+  'doc/read': async (params) => ({ result: await documentEditor.read(params) }),
 };
 
 async function handle(request) {

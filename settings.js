@@ -1,6 +1,6 @@
 'use strict';
 // Office plugin settings: shows which engines the plugin found on this computer.
-// It never downloads or installs anything; for OfficeCLI it explains how to install it yourself.
+// The OfficeCLI setup action copies instructions for the user's Agent.
 // The page shows the last known state at once and asks the plugin for a fresh one.
 
 (() => {
@@ -11,8 +11,11 @@
       version: 'Version', path: 'Location',
       notInstalled: 'Not installed', installed: (v) => (v ? `Installed · ${v}` : 'Installed'),
       refresh: 'Check again',
-      howtoLead: 'Install with one of these commands, then refresh:',
-      howtoCmds: 'macOS / Linux:  brew install officecli\nWindows:        scoop install officecli\nAny OS (npm):   npm install -g @officecli/officecli',
+      howtoLead: 'Paste the prompt into an Agent chat on the computer running the Office plugin. Check again after installation.',
+      copyPrompt: 'Copy install prompt',
+      copied: 'Prompt copied.',
+      copyFailed: 'Select and copy the prompt below.',
+      installPrompt: 'Please install OfficeCLI for the current user on the computer running my Cindy Office plugin. Read the official installation instructions at https://officecli.ai/SKILL.md (for example, curl -fsSL https://officecli.ai/SKILL.md), then follow the Install section for this OS. Use the default per-user location so Cindy can find it after installation (~/.local/bin on macOS or Linux, or %LOCALAPPDATA%\\OfficeCLI on Windows). Verify with officecli --version or by calling the executable at its full path, and tell me its version and location. I will then click Check again in the Office settings.',
       guide: 'Install guide',
       project: 'Project page',
       loDesc: 'Fallback renderer and converter for OpenDocument, CSV, or when Microsoft Office is unavailable.',
@@ -37,8 +40,11 @@
       version: '版本', path: '路径',
       notInstalled: '未安装', installed: (v) => (v ? `已安装 · ${v}` : '已安装'),
       refresh: '重新检测',
-      howtoLead: '使用任一命令安装后刷新即可：',
-      howtoCmds: 'macOS / Linux：brew install officecli\nWindows：      scoop install officecli\n通用（npm）：   npm install -g @officecli/officecli',
+      howtoLead: '把提示词粘贴到运行 Office 插件那台电脑上的 Agent 对话中，装好后点「重新检测」。',
+      copyPrompt: '复制安装提示词',
+      copied: '已复制提示词。',
+      copyFailed: '请选中并复制下方提示词。',
+      installPrompt: '请在运行我的 Cindy Office 插件的这台电脑上，为当前用户安装 OfficeCLI。先读取官方安装说明 https://officecli.ai/SKILL.md（例如执行 curl -fsSL https://officecli.ai/SKILL.md），再按 Install 小节中适用于当前系统的步骤安装。请使用官方默认的用户安装位置，方便 Cindy 检测（macOS 或 Linux 为 ~/.local/bin，Windows 为 %LOCALAPPDATA%\\OfficeCLI）。安装后运行 officecli --version，或通过可执行文件的完整路径验证，并告诉我版本和安装位置。完成后我会回 Office 设置页点「重新检测」。',
       guide: '安装说明',
       project: '项目主页',
       loDesc: '用于未装 Microsoft Office 时，或处理 OpenDocument、CSV 等格式。',
@@ -70,6 +76,7 @@
   let connecting = false;    // the plugin is slow to answer the first request
   let statusText = '';
   let statusTone = '';
+  let copyFeedback = '';
 
   const GUIDE_EN = 'https://github.com/RuisongZhou/cindy-office/blob/main/docs/officecli-install.md';
   const GUIDE_ZH = 'https://github.com/RuisongZhou/cindy-office/blob/main/docs/officecli-install.zh-CN.md';
@@ -125,7 +132,36 @@
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
   }
 
-    const setBadge = (el, text, tone) => { el.textContent = text; if (tone) el.dataset.tone = tone; else delete el.dataset.tone; };
+  const setBadge = (el, text, tone) => { el.textContent = text; if (tone) el.dataset.tone = tone; else delete el.dataset.tone; };
+
+  function renderInstallPrompt() {
+    $('oc-howto-lead').textContent = t.howtoLead;
+    $('oc-copy').textContent = t.copyPrompt;
+    $('oc-refresh').textContent = t.refresh;
+    $('oc-refresh').disabled = refreshing;
+    $('oc-copy-status').textContent = t[copyFeedback] || '';
+    const prompt = $('oc-prompt');
+    prompt.setAttribute('aria-label', t.copyPrompt);
+    prompt.value = t.installPrompt;
+    prompt.hidden = copyFeedback !== 'copyFailed';
+  }
+
+  async function copyInstallPrompt() {
+    const prompt = $('oc-prompt');
+    try {
+      await navigator.clipboard.writeText(t.installPrompt);
+      copyFeedback = 'copied';
+    } catch {
+      prompt.hidden = false;
+      prompt.focus();
+      prompt.select();
+      let copied = false;
+      try { copied = document.execCommand('copy'); } catch { /* offer the selected text */ }
+      copyFeedback = copied ? 'copied' : 'copyFailed';
+      if (copied) $('oc-copy').focus();
+    }
+    renderInstallPrompt();
+  }
 
   function render() {
     $('lead').textContent = t.lead;
@@ -160,8 +196,7 @@
       $('oc-path').textContent = oc.path || '—';
     }
     $('oc-howto').hidden = !engines || installed;
-    $('oc-howto-lead').textContent = t.howtoLead;
-    $('oc-cmds').textContent = t.howtoCmds;
+    renderInstallPrompt();
     $('refresh').disabled = refreshing;
     $('refresh').classList.toggle('spinning', refreshing);
     $('oc-status').textContent = statusText || (connecting ? t.connecting : '');
@@ -208,8 +243,10 @@
   }
 
   async function loadEngines(force) {
+    if (refreshing) return;
     refreshing = true;
     $('refresh').disabled = true;
+    $('oc-refresh').disabled = true;
     $('refresh').classList.add('spinning');
     try {
       const status = await ask('engines', { refresh: force });
@@ -218,7 +255,8 @@
       statusText = ''; statusTone = '';
       writeCache();
     } catch (error) {
-      if (!fresh) { statusText = error.message; statusTone = 'error'; }
+      statusText = error.message;
+      statusTone = 'error';
     }
     refreshing = false;
     connecting = false;
@@ -226,7 +264,13 @@
     render();
   }
 
-  $('refresh').onclick = () => { statusText = ''; statusTone = ''; loadEngines(true); };
+  $('refresh').onclick = $('oc-refresh').onclick = () => {
+    statusText = '';
+    statusTone = '';
+    copyFeedback = '';
+    loadEngines(true);
+  };
+  $('oc-copy').onclick = copyInstallPrompt;
 
   // Show the last known state at once; the plugin may need a few seconds to start.
   readCache();

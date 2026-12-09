@@ -149,15 +149,24 @@
   }
   .foot a:hover, .hint a:hover { border-color: currentColor; }
 
-  .cmds {
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  .prompt {
+    display: block;
+    width: 100%;
+    min-height: 96px;
     margin: 8px 0 0;
     padding: 10px 12px;
     border: 1px solid var(--border-default, #e4e4e0);
     border-radius: 9px;
     background: var(--surface-chip, rgba(128, 128, 128, .06));
-    overflow-x: auto;
-    font: 12px/1.75 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    user-select: all;
+    color: var(--text-primary, #1a1a1a);
+    font: inherit;
+    resize: vertical;
   }
   .hint {
     margin: 10px 0 0;
@@ -207,7 +216,12 @@
     </dl>
     <div id="oc-howto" hidden>
       <p class="hint" id="oc-howto-lead"></p>
-      <pre class="cmds" id="oc-cmds"></pre>
+      <div class="actions">
+        <button type="button" id="oc-copy"></button>
+        <button type="button" id="oc-refresh"></button>
+      </div>
+      <p class="status" id="oc-copy-status" role="status"></p>
+      <textarea class="prompt" id="oc-prompt" readonly hidden></textarea>
     </div>
     <p class="status" id="oc-status" role="status" aria-live="polite"></p>
     <p class="foot" id="oc-foot"></p>

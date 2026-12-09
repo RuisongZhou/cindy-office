@@ -8,6 +8,12 @@ Cindy 的 Office 插件用 [OfficeCLI](https://github.com/iOfficeAI/OfficeCLI)�
 
 ## 安装
 
+### 交给 Agent 安装
+
+打开 **Cindy → 插件 → Office → 设置**，点「复制安装提示词」，粘贴到与 Office 插件运行在同一台电脑、同一用户下的 Agent 对话中。提示词会让 Agent 读取 [OfficeCLI 官方说明](https://officecli.ai/SKILL.md) 并验证安装版本。完成后，在 OfficeCLI 卡片点「重新检测」。
+
+### 在终端安装
+
 任选一种。
 
 | 系统 | 命令 |
@@ -27,7 +33,7 @@ Cindy 的 Office 插件用 [OfficeCLI](https://github.com/iOfficeAI/OfficeCLI)�
 officecli --version
 ```
 
-应该输出类似 `1.2.3` 的版本号。然后打开 **Cindy → 插件 → Office → 设置**，点刷新按钮：OfficeCLI 卡片会显示**已安装**以及版本和位置。`document_status` 工具给出的结果相同。
+应该输出类似 `1.2.3` 的版本号。打开 **Cindy → 插件 → Office → 设置**，点「重新检测」。OfficeCLI 卡片会显示**已安装**以及版本和位置。`document_status` 工具给出的结果相同。
 
 ## 插件在哪里找
 
@@ -37,7 +43,7 @@ officecli --version
 - macOS / Linux：`/opt/homebrew/bin`、`/usr/local/bin`、`~/.local/bin`、`~/bin`；
 - Windows：`%LOCALAPPDATA%\OfficeCLI` 和 `%LOCALAPPDATA%\Programs\OfficeCLI`。
 
-Cindy 是桌面应用，可能看不到你终端里的 `PATH`。如果终端里 `officecli --version` 正常，设置页却显示**未安装**（用 npm 或 nvm 安装时常见），把它链接到上面某个文件夹：
+即使 Cindy 早于安装启动，也会直接检查官方安装程序的默认位置（macOS 和 Linux 的 `~/.local/bin`、Windows 的 `%LOCALAPPDATA%\OfficeCLI`）。如果自定义安装位置只出现在终端的 `PATH` 中，Cindy 可能找不到。macOS 和 Linux 可以把可执行文件链接到插件会查找的位置：
 
 ```
 mkdir -p ~/.local/bin && ln -sf "$(which officecli)" ~/.local/bin/officecli

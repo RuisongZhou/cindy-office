@@ -1,0 +1,426 @@
+'use strict';
+
+const fs = require('node:fs');
+const fsp = require('node:fs/promises');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const zip = require('./zip.cjs');
+const content = require('./document-content.cjs');
+const util = require('./util.cjs');
+const { lang, t } = require('./i18n.cjs');
+const { dirs, realpath, isInside, resolveInput, MAX_INPUT_BYTES } = require('./paths.cjs');
+const { internal } = require('./ops.cjs');
+const { withIndex, checkSession, sessionRecord, MAX_DOCS_PER_SESSION } = internal;
+
+const kinds = { '.docx': 'word', '.xlsx': 'excel' };
+const queues = new Map();
+const hash = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
+const kindOf = (file) => kinds[path.extname(file).toLowerCase()];
+const active = (r) => ['waiting', 'proposed'].includes(r.status);
+const EXPORT_CHUNK = 600 * 1024;
+const MAX_HISTORY = 5;
+const MAX_REQUESTS = 20;
+const MAX_EDITS_TEXT = 30000;
+const empty = () => ({ history: [], requests: {} });
+let recent = null;
+
+function fail(code, key, ...args) { throw new util.OfficeError(code, t(key, ...args)); }
+function conflict() { fail('VERSION_CONFLICT', 'editorVersionConflict'); }
+function serialize(key, run) {
+  const previous = queues.get(key) || Promise.resolve();
+  const next = previous.then(run, run);
+  queues.set(key, next);
+  return next.finally(() => { if (queues.get(key) === next) queues.delete(key); });
+}
+
+function stateFolder(id) { return path.join(dirs().cache, 'document-editor', id); }
+function undoFile(id, entry) { return path.join(stateFolder(id), `${entry.id}.undo`); }
+async function getState(id) {
+  try { return JSON.parse(await fsp.readFile(path.join(stateFolder(id), 'state.json'), 'utf8')); }
+  catch (e) { if (e.code === 'ENOENT') return empty(); throw e; }
+}
+async function putState(id, state) {
+  const folder = stateFolder(id);
+  await fsp.mkdir(folder, { recursive: true, mode: 0o700 });
+  const temp = path.join(folder, `.${util.randomId(6)}.tmp`);
+  try {
+    await fsp.writeFile(temp, JSON.stringify(state), { mode: 0o600 });
+    await fsp.rename(temp, path.join(folder, 'state.json'));
+  } finally { await util.removeQuietly(temp); }
+}
+
+function verifyPath(record, file) {
+  if (!file || realpath(file) !== file || !isInside(file, record.root)) fail('NOT_FOUND', 'movedFile', record.name);
+  const stat = fs.statSync(file);
+  if (!stat.isFile()) fail('NOT_FOUND', 'movedFile', record.name);
+  if (stat.size > MAX_INPUT_BYTES) fail('INPUT_TOO_LARGE', 'tooLarge', record.name, MAX_INPUT_BYTES / 1024 / 1024);
+  return stat;
+}
+
+function patchRecord(docId, patch) {
+  return withIndex((index) => {
+    if (!index[docId]) fail('PREVIEW_EXPIRED', 'previewExpired');
+    Object.assign(index[docId], patch);
+  });
+}
+
+// A pending save records the package checksum before publishing its file. If the host
+// stopped after publishing, the next read can finish recording the same operation.
+async function reconcile(record, id, state) {
+  const pending = state.pending;
+  if (!pending) return state;
+  const { target, version, next } = pending;
+  if (isInside(target, record.root) && realpath(target) === target && util.isFile(target) && await util.sha256File(target) === version) {
+    const stat = verifyPath(record, target);
+    const patch = { editPath: target, editDisplay: path.relative(record.root, target), mtimeMs: stat.mtimeMs, size: stat.size };
+    await patchRecord(id, patch);
+    Object.assign(record, patch);
+    await putState(id, next);
+    const keep = new Set(next.history.map((entry) => entry.id));
+    for (const entry of state.history) if (!keep.has(entry.id)) await util.removeQuietly(undoFile(id, entry));
+    return next;
+  }
+  delete state.pending;
+  await putState(id, state);
+  if (pending.snapshot) await util.removeQuietly(undoFile(id, pending.snapshot));
+  return state;
+}
+
+function currentFile(record) {
+  // A missing edited copy may fall back to the source for viewing. A symlink may not.
+  if (record.editPath && fs.existsSync(record.editPath)) return record.editPath;
+  return record.path;
+}
+async function load(record, fresh = false) {
+  const file = currentFile(record);
+  const stat = verifyPath(record, file);
+  const key = JSON.stringify([lang(), file, stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs]);
+  if (!fresh && recent?.key === key) return recent.package;
+  const bytes = await fsp.readFile(file);
+  const version = hash(bytes);
+  const packageData = { file, stat, bytes, version, model: content.open(zip.parse(bytes), kindOf(record.path)) };
+  recent = { key, package: packageData };
+  return packageData;
+}
+
+async function access(params, run) {
+  const record = await withIndex((index) => ({ dirty: false, value: sessionRecord(index, params.docId, params.sessionId) }));
+  if (!record.editor || kindOf(record.path) !== record.editor) fail('UNSUPPORTED_FORMAT', 'editorFormat');
+  return serialize(record.path, async () => {
+    const current = await withIndex((index) => ({ dirty: false, value: sessionRecord(index, params.docId, params.sessionId) }));
+    if (params.access) requireTaskFolder(current, params.access);
+    const state = await reconcile(current, params.docId, await getState(params.docId));
+    return run(current, state);
+  });
+}
+
+function assertWritable(record, access) {
+  if (!access || typeof access.readOnly !== 'boolean' || access.sessionId !== record.sessionId) fail('PLAN_UNKNOWN', 'deckPlanUnknown');
+  if (access.readOnly) fail('READ_ONLY', 'deckReadOnly');
+  requireTaskFolder(record, access);
+}
+
+function getUnit(packageData, id, range) {
+  return { ...packageData.model.read(id, range), version: packageData.version };
+}
+
+function requireTaskFolder(record, ctx) {
+  if (ctx?.local !== true || realpath(ctx.workdir || '') !== record.root) fail('NOT_LOCAL', 'deckNotLocal');
+}
+
+async function open(params) {
+  await internal.housekeeping();
+  const sessionId = checkSession(params.sessionId);
+  const source = resolveInput(params.input, params.ctx);
+  const editor = kindOf(source.path);
+  if (!editor) fail('UNSUPPORTED_FORMAT', 'editorFormat');
+  return serialize(source.path, async () => {
+    const existing = await withIndex((index) => ({
+      dirty: false, value: Object.entries(index).find(([, r]) => r.sessionId === sessionId && (r.path === source.path || r.editPath === source.path)),
+    }));
+    const docId = existing?.[0] || util.randomId(16);
+    const record = existing?.[1] || {
+      sessionId, name: path.basename(source.path), display: source.display, root: source.root,
+      path: source.path, family: source.family, createdAt: Date.now(), editor,
+    };
+    const file = await load(record);
+    const previous = file.model.units.some((unit) => unit.id === record.lastUnitId) ? record.lastUnitId : null;
+    const unitId = params.unitId || previous || file.model.units[0].id;
+    if (!file.model.units.some((unit) => unit.id === unitId)) fail('INVALID_ARGS', 'editorUnknownUnit');
+    await withIndex((index) => {
+      index[docId] = { ...record, editor, lastUnitId: unitId, lastUsed: Date.now(), mtimeMs: file.stat.mtimeMs, size: file.stat.size };
+      const mine = Object.entries(index).filter(([, r]) => r.sessionId === sessionId).sort((a, b) => b[1].lastUsed - a[1].lastUsed);
+      for (const [id] of mine.slice(MAX_DOCS_PER_SESSION)) delete index[id];
+    });
+    return { docId, name: record.name, path: record.display, kind: editor, unitId, units: file.model.units, editing: record.editDisplay || null };
+  });
+}
+
+function viewRequest(r, version) {
+  const { base, ...view } = r;
+  return { ...view, conflict: r.baseVersion !== version };
+}
+
+function state(params) {
+  return access(params, async (record, saved) => {
+    const file = await load(record);
+    const activeRequests = Object.values(saved.requests).filter(active);
+    const requests = [];
+    let budget = 130000;
+    // Keep the newest pending suggestions with their complete diff in the polling response.
+    for (const request of activeRequests.reverse()) {
+      const view = viewRequest(request, file.version);
+      const size = JSON.stringify(view).length;
+      if (budget - size < 0) break;
+      budget -= size;
+      requests.unshift(view);
+    }
+    const latest = saved.history.at(-1);
+    return {
+      docId: params.docId, name: record.name, path: record.display, kind: record.editor,
+      editing: file.file === record.editPath ? record.editDisplay : null,
+      lastUnitId: record.lastUnitId, units: file.model.units, requests, undo: latest ? { unitId: latest.unitId } : null,
+    };
+  });
+}
+
+function unit(params) {
+  return access(params, async (record) => {
+    const file = await load(record);
+    const model = getUnit(file, params.unitId || record.lastUnitId, params.range);
+    if (params.remember) await patchRecord(params.docId, {
+      lastUnitId: model.id, lastUsed: Date.now(), mtimeMs: file.stat.mtimeMs, size: file.stat.size,
+    });
+    return model;
+  });
+}
+
+function changesFor(edits, model) {
+  if (!Array.isArray(edits) || !edits.length || edits.length > 360) fail('INVALID_ARGS', 'editorEdits');
+  const input = new Map(model.items.map((item) => [item.id, item]));
+  const seen = new Set();
+  let bytes = 0;
+  const changes = [];
+  for (const edit of edits) {
+    const item = input.get(edit?.id);
+    const value = typeof edit?.value === 'string' ? edit.value.replace(/\r\n?/g, '\n') : null;
+    if (!item?.editable || value === null || value.length > content.MAX_VALUE || seen.has(edit.id)) fail('INVALID_ARGS', 'editorInvalidEdit', edit?.id || '');
+    if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff]/u.test(value) || /[\ud800-\udfff]/u.test(value)) fail('INVALID_ARGS', 'editorInvalidEdit', edit.id);
+    if (model.kind === 'word' && /[\n\t]/.test(value)) fail('INVALID_ARGS', 'editorWordPlainText');
+    if (model.kind === 'excel' && value.startsWith('=')) {
+      if (/^=\s*$/.test(value)) fail('INVALID_ARGS', 'editorEmptyFormula');
+      if (value.length > content.MAX_FORMULA + 1) fail('INVALID_ARGS', 'editorFormulaLength');
+    }
+    seen.add(edit.id);
+    if (item.value !== value) {
+      bytes += Buffer.byteLength(item.value) + Buffer.byteLength(value);
+      if (bytes > MAX_EDITS_TEXT) fail('INVALID_ARGS', 'editorEdits');
+      changes.push({ id: edit.id, before: item.value, after: value });
+    }
+  }
+  return changes;
+}
+
+async function commit(record, params, old, next, file, bytes, snapshot) {
+  const dir = path.dirname(record.path);
+  const ext = path.extname(record.path);
+  const replacing = file.file === record.editPath;
+  const target = replacing ? file.file : util.firstFreePath(dir, path.basename(record.path, ext) + '.edited', ext);
+  if (realpath(dir) !== dir || !isInside(dir, record.root)) fail('PATH_NOT_ALLOWED', 'outsideWorkdir', target);
+  const version = hash(bytes);
+  const temporary = path.join(dir, `.${path.basename(target)}.${util.randomId(6)}.tmp`);
+  try {
+    await fsp.writeFile(temporary, bytes, { flag: 'wx', mode: file.stat.mode & 0o777 });
+    if (snapshot) {
+      await fsp.mkdir(stateFolder(params.docId), { recursive: true, mode: 0o700 });
+      await fsp.writeFile(undoFile(params.docId, snapshot), file.bytes, { flag: 'wx', mode: 0o600 });
+    }
+    await putState(params.docId, { ...old, pending: { target, version, next, snapshot } });
+    verifyPath(record, file.file);
+    if (await util.sha256File(file.file) !== file.version) conflict();
+    if (replacing) await fsp.rename(temporary, target);
+    else await fsp.link(temporary, target);
+    const finalized = await reconcile(record, params.docId, await getState(params.docId));
+    if (JSON.stringify(finalized) !== JSON.stringify(next)) conflict();
+    return { version, editing: path.relative(record.root, target) };
+  } finally { await util.removeQuietly(temporary); }
+}
+
+function addHistory(saved, entry) {
+  return { ...saved, history: [...saved.history, entry].slice(-MAX_HISTORY) };
+}
+
+function write(record, params, old, next, file, model, changes, requestId) {
+  if (!changes.length) return { version: file.version, editing: record.editDisplay || null };
+  const bytes = file.model.write(model.id, model.range, changes.map(({ id, after }) => ({ id, value: after })));
+  const entry = { id: util.randomId(10), unitId: model.id, range: model.range, version: hash(bytes), requestId };
+  return commit(record, params, old, addHistory(next, entry), file, bytes, entry);
+}
+
+function save(params) {
+  return access(params, async (record, saved) => {
+    assertWritable(record, params.access);
+    const file = await load(record, true);
+    if (file.version !== params.baseVersion) conflict();
+    const model = getUnit(file, params.unitId, params.range);
+    return write(record, params, saved, saved, file, model, changesFor(params.edits, model));
+  });
+}
+
+function undo(params) {
+  return access(params, async (record, saved) => {
+    assertWritable(record, params.access);
+    const entry = saved.history.at(-1);
+    if (!entry) fail('NOTHING_TO_UNDO', 'nothingToUndo');
+    const file = await load(record, true);
+    if (file.version !== entry.version || file.file !== record.editPath) conflict();
+    const bytes = await fsp.readFile(undoFile(params.docId, entry));
+    const requests = { ...saved.requests };
+    if (requests[entry.requestId]) requests[entry.requestId] = { ...requests[entry.requestId], status: 'undone' };
+    const next = { requests, history: saved.history.slice(0, -1) };
+    return { ...(await commit(record, params, saved, next, file, bytes)), unitId: entry.unitId, range: entry.range };
+  });
+}
+
+function createRequest(params) {
+  return access(params, async (record, saved) => {
+    const file = await load(record);
+    if (file.version !== params.baseVersion) conflict();
+    const model = getUnit(file, params.unitId, params.range);
+    const instruction = typeof params.instruction === 'string' ? params.instruction.trim() : '';
+    if (!instruction || instruction.length > 4000) fail('INVALID_ARGS', 'editorInstruction');
+    if (params.targetId && !model.items.some((item) => item.id === params.targetId && item.editable)) fail('INVALID_ARGS', 'editorInvalidEdit', params.targetId);
+    const request = {
+      requestId: util.randomId(12), unitId: model.id, range: model.range, baseVersion: file.version,
+      status: 'waiting', instruction, targetId: params.targetId || null, createdAt: Date.now(), base: model,
+    };
+    rememberRequest(saved, request);
+    await putState(params.docId, saved);
+    return { request: viewRequest(request, file.version), name: record.name, label: model.label, kind: record.editor };
+  });
+}
+
+function rememberRequest(saved, request) {
+  const entries = Object.values(saved.requests);
+  if (entries.filter(active).length >= MAX_REQUESTS) fail('INVALID_ARGS', 'editorTooManyRequests');
+  const keep = [...entries.filter(active), ...entries.filter((r) => !active(r)).slice(-MAX_REQUESTS)];
+  saved.requests = Object.fromEntries([...keep, request].map((r) => [r.requestId, r]));
+}
+
+function findRequest(saved, id) {
+  if (!/^[0-9a-f]{24}$/.test(id || '') || !Object.hasOwn(saved.requests, id)) fail('REQUEST_NOT_FOUND', 'requestNotFound');
+  return saved.requests[id];
+}
+
+async function locateRequest(sessionId, requestId) {
+  checkSession(sessionId);
+  if (!/^[0-9a-f]{24}$/.test(requestId || '')) fail('REQUEST_NOT_FOUND', 'requestNotFound');
+  const ids = await withIndex((index) => ({
+    dirty: false, value: Object.keys(index).filter((id) => index[id].sessionId === sessionId && index[id].editor),
+  }));
+  for (const id of ids) {
+    if (Object.hasOwn((await getState(id)).requests, requestId)) return id;
+  }
+  fail('REQUEST_NOT_FOUND', 'requestNotFound');
+}
+
+function markRequest(params) {
+  return access(params, async (_record, saved) => {
+    const request = findRequest(saved, params.requestId);
+    if (params.delivery) request.delivery = params.delivery;
+    if (params.cancel && active(request)) request.status = 'cancelled';
+    await putState(params.docId, saved);
+    return { requestId: request.requestId, status: request.status };
+  });
+}
+
+async function modelParams(params) {
+  if (params.requestId) return { ...params, docId: await locateRequest(params.sessionId, params.requestId) };
+  return { ...params, docId: (await open(params)).docId };
+}
+
+async function read(params) {
+  const resolved = await modelParams(params);
+  return access(resolved, async (record, saved) => {
+    requireTaskFolder(record, params.ctx);
+    const file = await load(record);
+    const request = resolved.requestId ? findRequest(saved, resolved.requestId) : null;
+    if (request?.status === 'waiting' && !request.seenAt) {
+      request.seenAt = Date.now();
+      await putState(resolved.docId, saved);
+    }
+    return {
+      input: record.display, editedCopy: record.editDisplay || null,
+      unit: request ? request.base : getUnit(file, resolved.unitId || record.lastUnitId, resolved.range),
+      ...(request ? { request: viewRequest(request, file.version) } : {}),
+    };
+  });
+}
+
+async function propose(params) {
+  const resolved = await modelParams(params);
+  return access(resolved, async (record, saved) => {
+    requireTaskFolder(record, params.ctx);
+    const file = await load(record);
+    let request;
+    if (resolved.requestId) {
+      request = findRequest(saved, resolved.requestId);
+      if (!active(request)) fail('REQUEST_CLOSED', 'requestClosed');
+    } else {
+      if (file.version !== params.baseVersion) conflict();
+      const base = getUnit(file, resolved.unitId || record.lastUnitId, resolved.range);
+      request = { requestId: util.randomId(12), unitId: base.id, range: base.range, baseVersion: base.version, status: 'waiting', instruction: '', createdAt: Date.now(), base };
+      rememberRequest(saved, request);
+    }
+    if (file.version !== request.baseVersion) conflict();
+    const changes = changesFor(params.edits, request.base);
+    if (!changes.length) fail('NO_CHANGE', 'proposalNoChange');
+    request.status = 'proposed';
+    request.proposal = { summary: (params.summary || '').trim().slice(0, 600), changes };
+    await putState(resolved.docId, saved);
+    return { docId: resolved.docId, kind: record.editor, request: viewRequest(request, file.version) };
+  });
+}
+
+function resolve(params) {
+  return access(params, async (record, saved) => {
+    const request = findRequest(saved, params.requestId);
+    if (params.action === 'discard' && active(request)) {
+      request.status = 'discarded';
+      await putState(params.docId, saved);
+      return { requestId: request.requestId, status: request.status };
+    }
+    if (params.action !== 'apply' || request.status !== 'proposed') fail('REQUEST_CLOSED', 'requestClosed');
+    assertWritable(record, params.access);
+    const file = await load(record, true);
+    if (file.version !== request.baseVersion) conflict();
+    const model = getUnit(file, request.unitId, request.range);
+    const next = { ...saved, requests: { ...saved.requests, [request.requestId]: { ...request, status: 'applied' } } };
+    return { ...(await write(record, params, saved, next, file, model, request.proposal.changes, request.requestId)), requestId: request.requestId, status: 'applied' };
+  });
+}
+
+function exportChunk(params) {
+  return access(params, async (record) => {
+    const file = currentFile(record);
+    verifyPath(record, file);
+    const handle = await fsp.open(file, 'r');
+    try {
+      const stat = await handle.stat();
+      const version = hash(JSON.stringify([file, stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs]));
+      const offset = Number.isInteger(params.offset) ? Math.min(stat.size, Math.max(0, params.offset)) : 0;
+      if (offset > 0 && version !== params.baseVersion) conflict();
+      const buffer = Buffer.alloc(Math.min(EXPORT_CHUNK, stat.size - offset));
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, offset);
+      const after = await handle.stat();
+      if (after.size !== stat.size || after.mtimeMs !== stat.mtimeMs) conflict();
+      const end = offset + bytesRead;
+      return {
+        name: path.basename(file), path: path.relative(record.root, file), size: stat.size, offset, version,
+        data: buffer.subarray(0, bytesRead).toString('base64'), next: bytesRead && end < stat.size ? end : null, edited: file === record.editPath,
+      };
+    } finally { await handle.close(); }
+  });
+}
+
+module.exports = { open, state, unit, save, undo, createRequest, markRequest, read, propose, resolve, exportChunk };

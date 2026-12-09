@@ -18,9 +18,18 @@ GitHub：[RuisongZhou/cindy-office](https://github.com/RuisongZhou/cindy-office)
 | `document_fill` | 把模板里的 `{{key}}` 占位符填好，另存为新文件。 |
 | `document_reference` | 查编辑时要用的准确元素名和属性名。 |
 | `document_status` | 查看本机装了哪些引擎、缺的怎么装。 |
+| `document_open` | 把 Word 或 Excel 文件显示为卡片，点击段落组或工作表即可在 Office 侧栏打开。 |
+| `document_read_section` | 读取一组 Word 段落或一块 Excel 单元格，包括可编辑状态和版本。 |
+| `document_propose_edit` | 在侧栏显示建议修改，供用户查看前后内容并决定是否应用。 |
 | `presentation_open` | 在回复里用卡片显示一份 `.pptx` 的文件名、页数和一排可滚动的缩略图。点击缩略图可在右侧栏定位到对应页。 |
 | `presentation_read_slide` | 让 AI 读取某一页的文本框，带 id、角色和这一页的版本。 |
 | `presentation_propose_slide_edit` | AI 为某一页提出文字修改；你在侧栏看修改前后对照，决定是否应用。 |
+
+### 和 AI 一起修改 Word 与 Excel
+
+在文件卡片中打开 `.docx` 或 `.xlsx`，也可以从任务标题栏进入 **Office**。Word 按段落组浏览和编辑。Excel 支持切换工作表、定位单元格区域、修改单元格和输入以 `=` 开头的普通公式。以单引号开头可以输入字面文本，例如 `'=1+1`。带签名的文件、受保护内容、Word 域和 Excel 数组公式等特殊对象以只读方式呈现。
+
+选中段落或单元格后，可以向当前任务或 Cindy 伙伴提出修改要求，在侧栏比较修改前后的内容并选择应用或放弃。文件版本变化时，重新载入后可再提请求。手动保存和应用建议都会写到原文件旁的 `<文件名>.edited.docx` 或 `<文件名>.edited.xlsx`，支持撤销和下载。计划模式下可以浏览。Excel 在打开副本时重新计算公式，需要提前写入计算结果时可以调用 `document_recalculate`。
 
 ### 和 AI 一起改幻灯片
 
@@ -51,6 +60,7 @@ GitHub：[RuisongZhou/cindy-office](https://github.com/RuisongZhou/cindy-office)
 
 ## 文件与隐私
 
+- 发送 Word 或 Excel 修改请求后，当前任务或伙伴会收到修改要求，并可读取对应版本的一组段落或一块单元格，包括所选内容以外的同组文字。使用云端模型时，这些内容可能发送到设备外处理。
 - 文件转换、渲染、预览和手动编辑在运行任务的设备上处理。这些操作不会把文档发送给 AI 模型。
 - 发送幻灯片修改请求或追问时，当前任务的 AI 会收到你输入的要求、该页文字（包括选区以外的文字）、文件路径，以及相关的历史请求和建议。任务使用云端模型时，这些内容可能离开设备进行处理。
 - 只读写任务工作目录里的文件。转换结果写在原文件旁边，除非你要求，否则不会覆盖已有文件；计划模式下输出放在临时文件夹。

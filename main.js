@@ -420,6 +420,80 @@ MODEL_TOOLS.presentation_propose_slide_edit = async function (msg, args, ctx) {
   };
 };
 
+MODEL_TOOLS.document_open = async function (msg, args, ctx) {
+  requireString(args, 'input');
+  optional(args, 'unit_id', 'string');
+  const sessionId = await taskSession(ctx);
+  const { result: document } = await callWorker(msg, 'doc/open', { input: args.input, unitId: args.unit_id, ctx, sessionId });
+  navigate(sessionId, { docId: document.docId, slideId: document.unitId, editor: document.kind });
+  const forModel = {
+    input: document.path, kind: document.kind, unitId: document.unitId, units: document.units,
+    ...(document.editing ? { editedCopy: document.editing } : {}),
+    note: lang === 'zh'
+      ? '文件卡片可在 Office 侧栏打开。请用 document_read_section 和 document_propose_edit 协助修改。'
+      : 'Open the file card in the Office sidebar. Use document_read_section and document_propose_edit to collaborate.',
+  };
+  return { result: {
+    content: [{ type: 'text', text: JSON.stringify(forModel) }],
+    structuredContent: forModel,
+    _meta: { officeDocument: document },
+  } };
+};
+
+async function documentToolParams(args, ctx) {
+  optional(args, 'request_id', 'string');
+  optional(args, 'unit_id', 'string');
+  optional(args, 'range', 'string');
+  if (!args.request_id) requireString(args, 'input');
+  return {
+    sessionId: await taskSession(ctx), ctx, input: args.input,
+    requestId: args.request_id, unitId: args.unit_id, range: args.range,
+  };
+}
+
+MODEL_TOOLS.document_read_section = async function (msg, args, ctx) {
+  return callWorker(msg, 'doc/read', await documentToolParams(args, ctx));
+};
+
+MODEL_TOOLS.document_propose_edit = async function (msg, args, ctx) {
+  optional(args, 'base_version', 'string');
+  optional(args, 'summary', 'string');
+  optional(args, 'edits', 'array');
+  const params = await documentToolParams(args, ctx);
+  if (!params.requestId) requireString(args, 'base_version');
+  const { result } = await callWorker(msg, 'doc/propose', {
+    ...params, baseVersion: args.base_version, edits: args.edits, summary: args.summary,
+  });
+  const { docId, request, kind } = result;
+  const target = { docId, requestId: request.requestId, slideId: request.unitId, editor: kind };
+  navigate(params.sessionId, target);
+  toPage({ type: 'proposal', session: params.sessionId, ...target });
+  return { result: {
+    request_id: request.requestId, changedItems: request.proposal.changes.length,
+    status: 'waiting for the user', note: t('proposeNote'),
+  } };
+};
+
+async function askDocument(m) {
+  const created = await documentWorker('request', m);
+  const { request, name, label } = created;
+  const where = [name, label, request.range, request.targetId].filter(Boolean).join(' · ');
+  const text = lang === 'zh'
+    ? `Office 修改请求（${where}）：${request.instruction}`
+    : `Office change request (${where}): ${request.instruction}`;
+  const brief = lang === 'zh'
+    ? `请用 Office 插件（office-kit）的 document_read_section 读取 request_id "${request.requestId}"，再用 document_propose_edit 提出同一 request_id 的修改。edits 列出 {id, value}。用户在侧栏审核应用。`
+    : `Use the Office plugin (office-kit) document_read_section with request_id "${request.requestId}", then document_propose_edit with the same request_id and edits as {id, value}. The user reviews and applies the proposal in the sidebar.`;
+  const context = [brief, request.targetId && (lang === 'zh' ? `用户选中了 ${request.targetId}。` : `The user selected ${request.targetId}.`)].filter(Boolean).join('\n');
+  const sent = await deliverRequest(m.session, { text, brief, context }, `office-kit:${request.requestId}`);
+  const delivery = sent.ok ? sent.delivery : 'manual';
+  await documentWorker('request-mark', { ...m, requestId: request.requestId, delivery }).catch(() => {});
+  return {
+    request: { ...request, delivery }, sent: sent.ok,
+    ...(sent.ok ? {} : { fallback: { reason: sent.message, code: sent.code, text: `${text}\n\n${brief}` } }),
+  };
+}
+
 /**
  * The request as a message: a short visible line, the full details for the AI (sent as hidden
  * context where the host supports it) and a brief version for when everything must be visible
@@ -567,8 +641,8 @@ async function requestProgress(sessionId, r) {
   return { phase: 'sent', since: sentAt };
 }
 
-async function deckStateWithProgress(m) {
-  const state = await worker('deck/state', { sessionId: m.session, docId: m.docId }, m.reqId);
+async function stateWithProgress(m, type = 'deck') {
+  const state = await worker(`${type}/state`, { sessionId: m.session, docId: m.docId, access: m.access }, m.reqId);
   await Promise.all((state.requests || []).map(async (r) => {
     const progress = await requestProgress(m.session, r);
     if (progress) r.progress = progress;
@@ -576,8 +650,8 @@ async function deckStateWithProgress(m) {
   return state;
 }
 
-async function cancelRequest(m) {
-  const out = await worker('deck/request-mark', { sessionId: m.session, docId: m.docId, requestId: m.requestId, cancel: true }, m.reqId);
+async function cancelRequest(m, type = 'deck') {
+  const out = await worker(`${type}/request-mark`, { sessionId: m.session, docId: m.docId, requestId: m.requestId, cancel: true }, m.reqId);
   if (cindy.targets && typeof cindy.targets.cancel === 'function') {
     await cindy.targets.cancel({ requestKey: `office-kit:${m.requestId}` }).catch(() => {});
   }
@@ -647,7 +721,27 @@ const NAV_FRESH_MS = 2 * 60 * 1000;
 const sidebars = new Map();
 const BRIDGE_MAX_IDLE_MS = 20_000;
 const BRIDGE_WRITE_WAIT_MS = 6_000;
-const EDIT_OPS = ['deck-save', 'deck-undo', 'deck-resolve'];
+const EDIT_OPS = ['deck-save', 'deck-undo', 'deck-resolve', 'doc-save', 'doc-undo', 'doc-resolve'];
+
+function documentWorker(method, m) {
+  const fields = pick(m, ['docId', 'unitId', 'range', 'remember', 'baseVersion', 'edits',
+    'instruction', 'targetId', 'requestId', 'action', 'delivery', 'offset']);
+  return worker(`doc/${method}`, { ...fields, sessionId: m.session, access: m.access }, m.reqId);
+}
+
+async function openEditorTarget(m) {
+  const all = await worker('office/preview-state', { sessionId: m.session }, m.reqId);
+  const record = all.docs.find((doc) => doc.docId === m.docId);
+  if (!record?.editable) throw new ToolError('PREVIEW_EXPIRED', t('requestFailed'));
+  if (record.editor) {
+    const unit = await documentWorker('unit', { ...m, remember: true });
+    return { docId: m.docId, slideId: unit.id, editor: record.editor };
+  }
+  const { lastSlideId } = await worker('deck/locate', { docId: m.docId }, m.reqId);
+  const slideId = m.slideId || lastSlideId;
+  const slide = slideId && await worker('deck/slide', { sessionId: m.session, docId: m.docId, slideId, remember: true }, m.reqId);
+  return { docId: m.docId, ...(slide ? { slideId: slide.slideId } : {}) };
+}
 
 // A taskView has no host tool context. The card passes fresh host permission to each queued
 // save/apply/undo by calling editor-poll. Its last response is for button state only.
@@ -694,7 +788,7 @@ const UI_OPS = {
   page: PAGE_OPS.page,
   check: PAGE_OPS.check,
   // The task may enter or leave plan mode at any time: what the editor shows follows this call.
-  'deck-state': async (m) => Object.assign(await deckStateWithProgress(m), { readOnly: m.access.readOnly !== false || m.access.local !== true }),
+  'deck-state': async (m) => Object.assign(await stateWithProgress(m), { readOnly: m.access.readOnly !== false || m.access.local !== true }),
   'deck-slide': (m) => worker('deck/slide', { sessionId: m.session, docId: m.docId, slideId: m.slideId, remember: m.remember === true }, m.reqId),
   'deck-thumbs': (m) => worker('deck/thumbs', { sessionId: m.session, docId: m.docId, from: m.from, count: m.count }, m.reqId),
   'deck-proposal-preview': (m) => worker('deck/proposal-preview', { sessionId: m.session, docId: m.docId, requestId: m.requestId }, m.reqId),
@@ -705,12 +799,19 @@ const UI_OPS = {
   'deck-save': (m) => worker('deck/save', { sessionId: m.session, docId: m.docId, slideId: m.slideId, baseVersion: m.baseVersion, changes: m.changes, access: m.access }, m.reqId),
   'deck-undo': (m) => worker('deck/undo', { sessionId: m.session, docId: m.docId, access: m.access }, m.reqId),
   'deck-resolve': (m) => worker('deck/resolve', { sessionId: m.session, docId: m.docId, requestId: m.requestId, action: m.action === 'discard' ? 'discard' : 'apply', access: m.access }, m.reqId),
+  'doc-state': async (m) => Object.assign(await stateWithProgress(m, 'doc'), {
+    readOnly: m.access.readOnly !== false || m.access.local !== true,
+  }),
+  'doc-unit': (m) => documentWorker('unit', m),
+  'doc-save': (m) => documentWorker('save', m),
+  'doc-undo': (m) => documentWorker('undo', m),
+  'doc-ask': (m) => askDocument(m),
+  'doc-cancel': (m) => cancelRequest(m, 'doc'),
+  'doc-resolve': (m) => documentWorker('resolve', m),
+  'doc-export': (m) => documentWorker('export', m),
   'open-sidebar': async (m) => {
-    const { sessionId, lastSlideId } = await worker('deck/locate', { docId: m.docId }, m.reqId);
-    if (sessionId !== m.session) throw new ToolError('PREVIEW_EXPIRED', t('requestFailed'));
-    const slideId = m.slideId || lastSlideId;
-    const slide = slideId && await worker('deck/slide', { sessionId, docId: m.docId, slideId, remember: true }, m.reqId);
-    const target = { docId: m.docId, ...(slide ? { slideId: slide.slideId } : {}) };
+    const sessionId = m.session;
+    const target = await openEditorTarget(m);
     navigate(sessionId, target);
     // Named cards can open the native MCP App editor. Ordinary cards open the taskView editor.
     if (m.taskSidebar === true) {
@@ -741,20 +842,23 @@ const UI_OPS = {
     return { seq: n ? Math.max(n.seq, after) : after };
   },
 };
-const UI_FIELDS = ['docId', 'slideId', 'remember', 'from', 'count', 'page', 'refresh', 'baseVersion', 'changes', 'instruction', 'selection', 'replaces', 'requestId', 'action', 'offset', 'after', 'taskSidebar'];
+const UI_FIELDS = ['docId', 'slideId', 'remember', 'from', 'count', 'page', 'refresh', 'baseVersion', 'changes', 'instruction', 'selection', 'replaces', 'requestId', 'action', 'offset', 'after', 'taskSidebar', 'unitId', 'range', 'edits', 'targetId'];
 const UI_DOCLESS = new Set(['state', 'nav']);
 
-for (const op of ['deck-slide', 'deck-ask', 'deck-cancel', 'deck-proposal-preview', 'deck-export']) PAGE_OPS[op] = UI_OPS[op];
+for (const op of ['deck-slide', 'deck-ask', 'deck-cancel', 'deck-proposal-preview', 'deck-export',
+  'doc-unit', 'doc-ask', 'doc-cancel', 'doc-export']) PAGE_OPS[op] = UI_OPS[op];
 for (const op of EDIT_OPS) PAGE_OPS[op] = (m) => queueSidebarEdit(op, m);
-PAGE_OPS['deck-state'] = async (m) => {
+PAGE_OPS['deck-state'] = (m) => sidebarState(m, 'deck');
+PAGE_OPS['doc-state'] = (m) => sidebarState(m, 'doc');
+async function sidebarState(m, type) {
   const editor = sidebars.get(m.session);
   const now = Date.now();
   pageSeen.set(m.session, now);
   if (editor) editor.usedAt = now;
   const disconnected = !editor || now - editor.checkedAt > BRIDGE_WRITE_WAIT_MS;
-  const state = await deckStateWithProgress(m);
+  const state = await stateWithProgress(m, type);
   return { ...state, readOnly: disconnected || editor.readOnly, disconnected };
-};
+}
 servePage(channel, PAGE_OPS, true);
 
 /**
