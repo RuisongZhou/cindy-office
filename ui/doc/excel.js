@@ -1,4 +1,5 @@
-// Excel: cell addresses and ranges, editing a cell in place, the range and formula bar, and the grid.
+// Excel: native spreadsheet view with styles, number/date formatting, column widths, row heights,
+// merged cells, frozen panes, sheet tabs, formula bar with editable Name Box, and inline editing.
 // Part of the Word and Excel editor: scripts/build.cjs joins ui/doc/*.js into one function, so
 // these files share their variables.
 
@@ -34,21 +35,27 @@ function formatRange(startCol, startRow, endCol, endRow) {
 
 function parseRangeInput(raw) {
   const cleaned = String(raw || '').trim().toUpperCase().replace(/\s+/g, '');
-  if (!cleaned) return { range: DEFAULT_RANGE, focusId: null };
+  if (!cleaned) return { range: undefined, focusId: null };
   const parts = cleaned.split(':');
   if (parts.length > 2) return null;
   const start = parseCellAddr(parts[0]);
   if (!start) return null;
   if (parts.length === 1) {
-    // Single cell address: open a comfortable 10x20 window anchored at that cell and focus it.
-    const endCol = Math.min(MAX_EXCEL_COL, start.col + 9);
-    const endRow = Math.min(MAX_EXCEL_ROW, start.row + 19);
+    // If the cell is already in the current viewport, focus it without reloading.
+    if (currentUnit && currentUnit.range && rangeContains(currentUnit.range, parts[0])) {
+      return { range: currentUnit.range, focusId: parts[0], inView: true };
+    }
+    // Otherwise open a comfortable viewport anchored at that cell and focus it.
+    const endCol = Math.min(MAX_EXCEL_COL, start.col + 11);
+    const endRow = Math.min(MAX_EXCEL_ROW, start.row + 29);
     return { range: formatRange(start.col, start.row, endCol, endRow), focusId: parts[0] };
   }
   const end = parseCellAddr(parts[1]);
   if (!end || end.col < start.col || end.row < start.row) return null;
-  if (end.col - start.col + 1 > MAX_COLS || end.row - start.row + 1 > MAX_ROWS) return null;
-  return { range: `${parts[0]}:${parts[1]}`, focusId: null };
+  const cols = end.col - start.col + 1;
+  const rows = end.row - start.row + 1;
+  if (cols > MAX_COLS || rows > MAX_ROWS || cols * rows > MAX_CELLS) return null;
+  return { range: `${parts[0]}:${parts[1]}`, focusId: parts[0] };
 }
 
 function parseExactRange(range) {
@@ -61,6 +68,124 @@ function parseExactRange(range) {
 
 function isNumericString(v) {
   return typeof v === 'string' && v !== '' && /^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(v.trim());
+}
+
+// ------------------------------------------------------------------ Excel look / style helpers
+const sheetLook = () => (currentUnit && currentUnit.look) || null;
+const excelStyleOf = (i) => {
+  const look = sheetLook();
+  return look && look.styles && i !== undefined && i >= 0 ? look.styles[i] : null;
+};
+
+function borderCss(b) {
+  if (!b || !b.s) return '';
+  const c = b.c || '#000000';
+  switch (b.s) {
+    case 'hair': return `0.75px solid ${c}`;
+    case 'thin': return `1px solid ${c}`;
+    case 'medium': return `2px solid ${c}`;
+    case 'thick': return `3px solid ${c}`;
+    case 'double': return `3px double ${c}`;
+    case 'dotted': return `1px dotted ${c}`;
+    case 'dashed': case 'dashDot': case 'dashDotDot': return `1px dashed ${c}`;
+    case 'mediumDashed': case 'mediumDashDot': case 'mediumDashDotDot': case 'slantDashDot': return `2px dashed ${c}`;
+    default: return `1px solid ${c}`;
+  }
+}
+
+function excelFontCss(style) {
+  if (!style) return {};
+  const css = {};
+  if (style.b) css.fontWeight = '700';
+  if (style.i) css.fontStyle = 'italic';
+  const lines = [style.u ? 'underline' : '', style.s ? 'line-through' : ''].filter(Boolean);
+  if (lines.length) css.textDecorationLine = lines.join(' ');
+  if (style.sz) css.fontSize = `${style.sz}pt`;
+  if (style.c) css.color = style.c;
+  if (style.f) css.fontFamily = fontFamily(style.f);
+  return css;
+}
+
+function applyCellStyle(td, style, itemLook) {
+  if (style) {
+    Object.assign(td.style, excelFontCss(style));
+    if (style.bg) td.style.backgroundColor = style.bg;
+    if (style.bd) {
+      if (style.bd.t) td.style.borderTop = borderCss(style.bd.t);
+      if (style.bd.r) td.style.borderRight = borderCss(style.bd.r);
+      if (style.bd.b) td.style.borderBottom = borderCss(style.bd.b);
+      if (style.bd.l) td.style.borderLeft = borderCss(style.bd.l);
+    }
+    if (style.va) {
+      td.style.verticalAlign = style.va === 'top' ? 'top' : style.va === 'bottom' ? 'bottom' : 'middle';
+    }
+    if (style.ha) {
+      td.style.textAlign = (style.ha === 'center' || style.ha === 'centerContinuous') ? 'center'
+        : style.ha === 'right' ? 'right'
+        : (style.ha === 'justify' || style.ha === 'distributed') ? 'justify' : 'left';
+    }
+    if (style.w) td.classList.add('is-wrap');
+    if (style.in) td.style.setProperty('--cell-indent', `${style.in * 10}px`);
+  }
+  if (itemLook && itemLook.c) td.style.color = itemLook.c;
+}
+
+/** What a cell shows when not being edited: draft if dirty, else formatted display / cached formula result. */
+function cellDisplayText(item) {
+  if (!item) return '';
+  if (drafts.has(item.id)) return drafts.get(item.id);
+  if (item.look && item.look.d !== undefined) return item.look.d;
+  return item.value || '';
+}
+
+function cellIsRawFormula(item) {
+  if (!item) return false;
+  const val = valueOf(item.id);
+  if (!val.startsWith('=')) return false;
+  if (drafts.has(item.id)) return true;
+  return !(item.look && item.look.d !== undefined);
+}
+
+function cellDefaultAlign(item, displayText) {
+  const st = item && item.look ? excelStyleOf(item.look.s) : null;
+  if (st && st.ha) return '';
+  if (cellIsRawFormula(item)) return '';
+  const t = item && item.look && item.look.t;
+  if (t === 'b' || t === 'e') return 'is-center';
+  if (t === 'n' || isNumericString(displayText)) return 'is-num';
+  return '';
+}
+
+function renderCellContent(td, item, autoFilter) {
+  const span = h('span', { class: 'de-cell-text' });
+  const dirty = drafts.has(item.id);
+  if (!dirty && item.look && item.look.r && item.look.r.length) {
+    for (const run of item.look.r) {
+      const s = run.s !== undefined ? excelStyleOf(run.s) : null;
+      const part = h('span', { text: run.t });
+      if (s) Object.assign(part.style, excelFontCss(s));
+      span.append(part);
+    }
+  } else {
+    span.textContent = cellDisplayText(item);
+  }
+  const children = [span];
+  if (autoFilter) children.push(h('span', { class: 'de-af-btn', 'aria-hidden': 'true', text: '▾' }));
+  td.replaceChildren(...children);
+}
+
+function refreshCellDisplay(td, item) {
+  if (!td || !item) return;
+  const val = valueOf(item.id);
+  const disp = cellDisplayText(item);
+  const rawFormula = cellIsRawFormula(item);
+  const alignCls = cellDefaultAlign(item, disp);
+  const hasAf = Boolean(td.dataset.af);
+  renderCellContent(td, item, hasAf);
+  td.title = cellTooltip(item, val);
+  td.classList.toggle('is-formula', rawFormula);
+  td.classList.toggle('is-num', alignCls === 'is-num');
+  td.classList.toggle('is-center', alignCls === 'is-center');
 }
 
 // ------------------------------------------------------------------ Excel inline cell editing
@@ -143,18 +268,18 @@ function commitActiveCellEdit(refocusCell, allowBlur) {
   const cellId = editingCellId;
   editingCellId = null;
   const td = root.querySelector(`.de-cell[data-item-id="${CSS.escape(cellId)}"]`);
-  if (td) {
+  const item = itemById(cellId);
+  if (td && item) {
     td.classList.remove('is-editing');
-    const val = valueOf(cellId);
-    td.replaceChildren(h('span', { class: 'de-cell-text', text: val }));
-    td.title = cellTooltip(itemById(cellId), val);
-    td.classList.toggle('is-formula', val.startsWith('='));
-    td.classList.toggle('is-num', isNumericString(val));
+    refreshCellDisplay(td, item);
     if (refocusCell && !allowBlur) td.focus();
   }
   syncWorkspaceMarks();
   syncExcelFormulaBar();
 }
+
+// Per-render lookup from (rIdx, cIdx) -> anchor cell id, for stepping cleanly across merged cells.
+let cellGridMap = null;
 
 function moveGridSelection(fromId, dCol, dRow, wrapCols) {
   if (!currentUnit || !currentUnit.columns || !currentUnit.rows) return;
@@ -165,28 +290,46 @@ function moveGridSelection(fromId, dCol, dRow, wrapCols) {
   let ri = currentUnit.rows.indexOf(addr.row);
   if (ci < 0 || ri < 0) return;
 
-  ci += dCol;
-  ri += dRow;
-  if (wrapCols) {
-    if (ci >= currentUnit.columns.length) { ci = 0; ri++; }
-    else if (ci < 0) { ci = currentUnit.columns.length - 1; ri--; }
+  const look = sheetLook();
+  const colsMeta = (look && look.cols) || [];
+  const rowsMeta = (look && look.rows) || [];
+  const td = root.querySelector(`.de-cell[data-item-id="${CSS.escape(fromId)}"]`);
+  // Jump past the full span when moving out of a merged cell.
+  if (dCol > 0 && td && td.colSpan > 1) ci += td.colSpan - 1;
+  if (dRow > 0 && td && td.rowSpan > 1) ri += td.rowSpan - 1;
+
+  const maxC = currentUnit.columns.length;
+  const maxR = currentUnit.rows.length;
+  for (let steps = 0; steps < maxC * maxR; steps++) {
+    ci += dCol;
+    ri += dRow;
+    if (wrapCols) {
+      if (ci >= maxC) { ci = 0; ri++; }
+      else if (ci < 0) { ci = maxC - 1; ri--; }
+    }
+    if (ci < 0 || ci >= maxC || ri < 0 || ri >= maxR) return;
+    if (colsMeta[ci]?.h || rowsMeta[ri]?.hid) continue;
+    const targetId = (cellGridMap && cellGridMap.get(`${ri}:${ci}`)) || `${currentUnit.columns[ci]}${currentUnit.rows[ri]}`;
+    if (targetId === fromId) continue;
+    focusItem(targetId);
+    return;
   }
-  ci = Math.max(0, Math.min(currentUnit.columns.length - 1, ci));
-  ri = Math.max(0, Math.min(currentUnit.rows.length - 1, ri));
-  const nextId = `${currentUnit.columns[ci]}${currentUnit.rows[ri]}`;
-  focusItem(nextId);
 }
 
 function cellTooltip(item, val) {
   if (!item) return '';
   if (!item.editable) return `${item.id}: ${T.lockedCell}`;
+  const disp = cellDisplayText(item);
+  if (val && val.startsWith('=') && disp && disp !== val) return `${item.id}: ${disp}  (${val})`;
   return val ? `${item.id}: ${val}` : item.id;
 }
 
 function updateCellAddrStyle(val) {
-  if (cellAddrEl) cellAddrEl.classList.toggle('is-formula', String(val || '').startsWith('='));
+  const isF = String(val || '').startsWith('=');
+  if (fxTagEl) fxTagEl.classList.toggle('is-formula', isF);
 }
 
+// ------------------------------------------------------------------ Excel Formula Bar & Sheet Tabs
 function renderExcelBar() {
   if (!isExcel()) {
     excelBarEl.hidden = true;
@@ -194,9 +337,8 @@ function renderExcelBar() {
   }
   excelBarEl.hidden = false;
 
-  // Build Excel bar once (or rebuild on locale change), then sync values in-place.
   const langKey = P.lang;
-  if (excelBarEl.dataset.lang !== langKey || !rangeInputEl) {
+  if (excelBarEl.dataset.lang !== langKey || !formulaInputEl) {
     excelBarEl.dataset.lang = langKey;
     navButtons = {
       left: h('button', { type: 'button', class: 'de-btn de-icon', title: T.rangeNavLeft, 'aria-label': T.rangeNavLeft, onclick: () => shiftExcelRange(-1, 0) }, iconEl('left')),
@@ -204,30 +346,47 @@ function renderExcelBar() {
       down: h('button', { type: 'button', class: 'de-btn de-icon', title: T.rangeNavDown, 'aria-label': T.rangeNavDown, onclick: () => shiftExcelRange(0, 1) }, iconEl('down')),
       right: h('button', { type: 'button', class: 'de-btn de-icon', title: T.rangeNavRight, 'aria-label': T.rangeNavRight, onclick: () => shiftExcelRange(1, 0) }, iconEl('right')),
     };
-    rangeInputEl = h('input', {
+
+    // Editable Excel Name Box: shows current cell address; type a cell or range + Enter to jump.
+    cellAddrEl = h('input', {
       type: 'text',
-      class: 'de-range-input',
-      placeholder: T.rangePlaceholder,
-      'aria-label': T.rangePlaceholder,
+      class: 'de-name-box',
+      title: T.nameBoxTip,
+      'aria-label': T.nameBoxTip,
+      spellcheck: 'false',
     });
-    const goBtn = h('button', { type: 'submit', class: 'de-btn', text: T.rangeGo });
-    const rangeForm = h('form', {
-      class: 'de-range-form',
-      onsubmit: async (e) => {
+    rangeInputEl = cellAddrEl;
+    cellAddrEl.addEventListener('focus', () => cellAddrEl.select());
+    cellAddrEl.addEventListener('keydown', async (e) => {
+      if (e.isComposing) return;
+      if (e.key === 'Escape') {
         e.preventDefault();
-        const parsed = parseRangeInput(rangeInputEl.value);
+        cellAddrEl.value = selectedId || '';
+        cellAddrEl.blur();
+        return;
+      }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        e.stopPropagation();
+        const parsed = parseRangeInput(cellAddrEl.value);
         if (!parsed) {
           status(T.rangeInvalid, true);
-          rangeInputEl.focus();
-          rangeInputEl.select();
+          cellAddrEl.select();
           return;
         }
         status('');
-        await navigateUnit(currentUnitId, parsed.range, { remember: false, focusId: parsed.focusId });
-      },
-    }, rangeInputEl, goBtn);
+        if (parsed.inView && parsed.focusId) {
+          focusItem(parsed.focusId);
+        } else {
+          await navigateUnit(currentUnitId, parsed.range, { remember: false, focusId: parsed.focusId });
+        }
+      }
+    });
+    cellAddrEl.addEventListener('blur', () => {
+      cellAddrEl.value = selectedId || '';
+    });
 
-    cellAddrEl = h('span', { class: 'de-cell-addr', text: '—' });
+    fxTagEl = h('span', { class: 'de-fx-tag', 'aria-hidden': 'true', text: 'fx' });
     formulaInputEl = h('input', {
       type: 'text',
       class: 'de-formula-input',
@@ -247,13 +406,7 @@ function renderExcelBar() {
       const val = formulaInputEl.value;
       setDraft(selectedId, val);
       const td = root.querySelector(`.de-cell[data-item-id="${CSS.escape(selectedId)}"]`);
-      if (td && editingCellId !== selectedId) {
-        const span = td.querySelector('.de-cell-text');
-        if (span) span.textContent = val;
-        td.title = cellTooltip(item, val);
-        td.classList.toggle('is-formula', val.startsWith('='));
-        td.classList.toggle('is-num', isNumericString(val));
-      }
+      if (td && editingCellId !== selectedId) refreshCellDisplay(td, item);
       updateCellAddrStyle(val);
     });
     formulaInputEl.addEventListener('keydown', (e) => {
@@ -274,24 +427,23 @@ function renderExcelBar() {
         e.preventDefault();
         e.stopPropagation();
         setDraft(selectedId, cellPreEditVal);
+        const item = itemById(selectedId);
         const td = root.querySelector(`.de-cell[data-item-id="${CSS.escape(selectedId)}"]`);
-        if (td) {
-          const span = td.querySelector('.de-cell-text');
-          if (span) span.textContent = cellPreEditVal;
-          td.classList.toggle('is-formula', cellPreEditVal.startsWith('='));
-          td.classList.toggle('is-num', isNumericString(cellPreEditVal));
-        }
+        if (td && item) refreshCellDisplay(td, item);
         formulaInputEl.value = cellPreEditVal;
         focusItem(selectedId);
       }
     });
 
+    rangeMetaEl = h('span', { class: 'de-range-meta' });
+    rangeBarEl = h('div', { class: 'de-range-bar', hidden: true },
+      h('div', { class: 'de-nav-group' }, navButtons.left, navButtons.up, navButtons.down, navButtons.right),
+      rangeMetaEl,
+    );
+
     excelBarEl.replaceChildren(
-      h('div', { class: 'de-range-row' },
-        h('div', { class: 'de-nav-group' }, navButtons.left, navButtons.up, navButtons.down, navButtons.right),
-        rangeForm,
-      ),
-      h('div', { class: 'de-formula-row' }, cellAddrEl, formulaInputEl, lockTagEl),
+      h('div', { class: 'de-formula-row' }, cellAddrEl, fxTagEl, formulaInputEl, lockTagEl),
+      rangeBarEl,
     );
   }
 
@@ -299,11 +451,22 @@ function renderExcelBar() {
 }
 
 function syncExcelFormulaBar() {
-  if (!isExcel() || !rangeInputEl) return;
-  if (document.activeElement !== rangeInputEl) {
-    rangeInputEl.value = (currentUnit && currentUnit.range) || currentRange || DEFAULT_RANGE;
+  if (!isExcel() || !formulaInputEl) return;
+  const curRange = (currentUnit && currentUnit.range) || currentRange || DEFAULT_RANGE;
+  const { start, end } = parseExactRange(curRange);
+  const used = sheetLook()?.used;
+  const overflows = Boolean(
+    start.col > 1 || start.row > 1
+    || (used && (used.cols > end.col || used.rows > end.row)),
+  );
+  if (rangeBarEl) {
+    rangeBarEl.hidden = !overflows;
+    if (overflows && rangeMetaEl) {
+      rangeMetaEl.textContent = used
+        ? T.sheetExtent(curRange, Math.max(used.cols, end.col), Math.max(used.rows, end.row))
+        : curRange;
+    }
   }
-  const { start, end } = parseExactRange((currentUnit && currentUnit.range) || currentRange);
   navButtons.left.disabled = loadingUnit || start.col <= 1;
   navButtons.right.disabled = loadingUnit || end.col >= MAX_EXCEL_COL;
   navButtons.up.disabled = loadingUnit || start.row <= 1;
@@ -311,7 +474,9 @@ function syncExcelFormulaBar() {
 
   const item = selectedId ? itemById(selectedId) : null;
   const val = item ? valueOf(item.id) : '';
-  cellAddrEl.textContent = item ? item.id : '—';
+  if (document.activeElement !== cellAddrEl) {
+    cellAddrEl.value = item ? item.id : '';
+  }
   updateCellAddrStyle(val);
   const canEdit = Boolean(item && item.editable && isWritable());
   formulaInputEl.disabled = !canEdit;
@@ -322,6 +487,25 @@ function syncExcelFormulaBar() {
   lockTagEl.title = item && !item.editable ? T.lockedCell : '';
 }
 
+function renderExcelSheetTabs() {
+  const units = (docState && docState.units) || [];
+  if (!isExcel() || !units.length) {
+    sheetTabsEl.hidden = true;
+    return;
+  }
+  sheetTabsEl.hidden = false;
+  sheetTabsEl.replaceChildren(
+    ...units.map((u) => h('button', {
+      type: 'button',
+      class: `de-sheet-tab${u.id === currentUnitId ? ' is-active' : ''}`,
+      title: u.label,
+      text: u.label,
+      onclick: () => navigateUnit(u.id, sheetRanges.get(u.id), { remember: true }),
+    })),
+  );
+}
+
+// ------------------------------------------------------------------ Excel Spreadsheet Grid
 function renderExcelWorkspace() {
   const rows = currentUnit.rows || [];
   const cols = currentUnit.columns || [];
@@ -329,29 +513,160 @@ function renderExcelWorkspace() {
     workspaceEl.replaceChildren(h('div', { class: 'de-empty-state', text: T.emptySheet }));
     return;
   }
+  const look = sheetLook() || {};
+  const colsMeta = look.cols || [];
+  const rowsMeta = look.rows || [];
   const byId = new Map((currentUnit.items || []).map((it) => [it.id, it]));
   const proposed = proposedItemIds();
 
+  // Visible columns and rows (skipping Excel hidden columns/rows).
+  const visCols = [];
+  for (let c = 0; c < cols.length; c++) {
+    if (!colsMeta[c]?.h) visCols.push(c);
+  }
+  const visRows = [];
+  for (let r = 0; r < rows.length; r++) {
+    if (!rowsMeta[r]?.hid) visRows.push(r);
+  }
+
+  // Merge maps: anchor -> { colSpan, rowSpan }, covered -> anchorId.
+  const mergeSpan = new Map();
+  const covered = new Map();
+  const startCoord = parseExactRange(currentUnit.range).start;
+  for (const m of look.merges || []) {
+    const mVisRows = visRows.filter((r) => r >= m.r1 && r <= m.r2);
+    const mVisCols = visCols.filter((c) => c >= m.c1 && c <= m.c2);
+    if (!mVisRows.length || !mVisCols.length) continue;
+    const ar = mVisRows[0];
+    const ac = mVisCols[0];
+    const anchorId = `${cols[ac]}${rows[ar]}`;
+    mergeSpan.set(`${ar}:${ac}`, { colSpan: mVisCols.length, rowSpan: mVisRows.length });
+    for (const r of mVisRows) {
+      for (const c of mVisCols) {
+        if (r === ar && c === ac) continue;
+        covered.set(`${r}:${c}`, anchorId);
+      }
+    }
+  }
+  cellGridMap = new Map();
+  for (const r of visRows) {
+    for (const c of visCols) {
+      const k = `${r}:${c}`;
+      cellGridMap.set(k, covered.get(k) || `${cols[c]}${rows[r]}`);
+    }
+  }
+
+  // Frozen panes: only apply when the sheet starts at row 1 (for freeze.r) / col 1 (for freeze.c).
+  const freezeR = look.freeze && startCoord.row === 1 ? Math.min(look.freeze.r || 0, rows.length) : 0;
+  const freezeC = look.freeze && startCoord.col === 1 ? Math.min(look.freeze.c || 0, cols.length) : 0;
+  const colWidthOf = (c) => (colsMeta[c] && colsMeta[c].w) || 72;
+  const rowHeightOf = (r) => (rowsMeta[r] && rowsMeta[r].h) || 22;
+
+  const ROW_HDR_W = 40;
+  const COL_HDR_H = 24;
+  const frozenLeft = new Map();
+  let accLeft = ROW_HDR_W;
+  let lastFrozenC = -1;
+  for (const c of visCols) {
+    if (c < freezeC) {
+      frozenLeft.set(c, accLeft);
+      accLeft += colWidthOf(c);
+      lastFrozenC = c;
+    }
+  }
+  const frozenTop = new Map();
+  let accTop = COL_HDR_H;
+  let lastFrozenR = -1;
+  for (const r of visRows) {
+    if (r < freezeR) {
+      frozenTop.set(r, accTop);
+      accTop += rowHeightOf(r);
+      lastFrozenR = r;
+    }
+  }
+
+  // AutoFilter header row bounds.
+  const af = look.autoFilter ? parseExactRange(look.autoFilter) : null;
+
+  // Colgroup for exact column widths.
+  const colgroup = h('colgroup', {},
+    h('col', { style: `width:${ROW_HDR_W}px` }),
+    ...visCols.map((c) => h('col', { style: `width:${colWidthOf(c)}px` })),
+  );
+
+  // Column headers (A, B, C...).
   const headRow = h('tr', {}, h('th', { class: 'de-corner', text: '' }));
-  for (const col of cols) {
-    headRow.append(h('th', { 'data-col-hdr': col, text: col }));
+  for (const c of visCols) {
+    const col = cols[c];
+    const th = h('th', {
+      class: `${frozenLeft.has(c) ? 'is-frozen-col' : ''}${c === lastFrozenC ? ' is-freeze-right' : ''}`.trim() || undefined,
+      'data-col-hdr': col,
+      text: col,
+    });
+    if (frozenLeft.has(c)) th.style.left = `${frozenLeft.get(c)}px`;
+    headRow.append(th);
   }
 
   const tbody = h('tbody');
-  for (const rNum of rows) {
-    const tr = h('tr', {}, h('th', { class: 'de-row-hdr', 'data-row-hdr': String(rNum), text: String(rNum) }));
-    for (const col of cols) {
+  for (const r of visRows) {
+    const rNum = rows[r];
+    const rH = rowHeightOf(r);
+    const isFRow = frozenTop.has(r);
+    const tr = h('tr', {});
+    tr.style.height = `${rH}px`;
+    const rowHdr = h('th', {
+      class: `de-row-hdr${isFRow ? ' is-frozen-row' : ''}${r === lastFrozenR ? ' is-freeze-bottom' : ''}`,
+      'data-row-hdr': String(rNum),
+      text: String(rNum),
+    });
+    if (isFRow) rowHdr.style.top = `${frozenTop.get(r)}px`;
+    tr.append(rowHdr);
+
+    for (const c of visCols) {
+      const k = `${r}:${c}`;
+      if (covered.has(k)) continue;
+      const col = cols[c];
       const id = `${col}${rNum}`;
       const item = byId.get(id) || { id, value: '', editable: false };
       const val = valueOf(id);
+      const disp = cellDisplayText(item);
+      const rawFormula = cellIsRawFormula(item);
+      const alignCls = cellDefaultAlign(item, disp);
+      const span = mergeSpan.get(k);
+      const isFCol = frozenLeft.has(c);
+      const isAf = Boolean(af && rNum === af.start.row && (startCoord.col + c) >= af.start.col && (startCoord.col + c) <= af.end.col);
+
+      const classes = [
+        'de-cell',
+        item.editable ? '' : 'is-locked',
+        selectedId === id ? 'is-selected' : '',
+        drafts.has(id) ? 'is-dirty' : '',
+        proposed.has(id) ? 'is-proposed' : '',
+        rawFormula ? 'is-formula' : '',
+        alignCls,
+        isFRow ? 'is-frozen-row' : '',
+        isFCol ? 'is-frozen-col' : '',
+        r === lastFrozenR ? 'is-freeze-bottom' : '',
+        c === lastFrozenC ? 'is-freeze-right' : '',
+      ].filter(Boolean).join(' ');
+
       const td = h('td', {
-        class: `de-cell${item.editable ? '' : ' is-locked'}${selectedId === id ? ' is-selected' : ''}${drafts.has(id) ? ' is-dirty' : ''}${proposed.has(id) ? ' is-proposed' : ''}${val.startsWith('=') ? ' is-formula' : ''}${isNumericString(val) ? ' is-num' : ''}`,
+        class: classes,
         'data-item-id': id,
         'data-col': col,
         'data-row': String(rNum),
+        ...(isAf ? { 'data-af': '1' } : {}),
+        ...(span && span.colSpan > 1 ? { colspan: String(span.colSpan) } : {}),
+        ...(span && span.rowSpan > 1 ? { rowspan: String(span.rowSpan) } : {}),
         tabindex: selectedId === id ? '0' : '-1',
         title: cellTooltip(item, val),
-      }, h('span', { class: 'de-cell-text', text: val }));
+      });
+
+      const style = item.look ? excelStyleOf(item.look.s) : null;
+      applyCellStyle(td, style, item.look);
+      if (isFRow) td.style.top = `${frozenTop.get(r)}px`;
+      if (isFCol) td.style.left = `${frozenLeft.get(c)}px`;
+      renderCellContent(td, item, isAf);
 
       td.addEventListener('mousedown', () => {
         if (editingCellId === id) return;
@@ -372,6 +687,7 @@ function renderExcelWorkspace() {
         if (e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); moveGridSelection(id, 0, 1); return; }
         if (e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); moveGridSelection(id, -1, 0); return; }
         if (e.key === 'ArrowRight') { e.preventDefault(); e.stopPropagation(); moveGridSelection(id, 1, 0); return; }
+        if (e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); moveGridSelection(id, e.shiftKey ? -1 : 1, 0, true); return; }
         if (e.key === 'Enter' || e.key === 'F2') {
           e.preventDefault();
           e.stopPropagation();
@@ -382,14 +698,10 @@ function renderExcelWorkspace() {
           e.preventDefault();
           e.stopPropagation();
           setDraft(id, '');
-          const span = td.querySelector('.de-cell-text');
-          if (span) span.textContent = '';
-          td.title = cellTooltip(item, '');
-          td.classList.remove('is-formula', 'is-num');
+          refreshCellDisplay(td, item);
           syncExcelFormulaBar();
           return;
         }
-        // Printable character starts editing directly (like native spreadsheets).
         if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.length === 1 && item.editable && isWritable()) {
           e.preventDefault();
           e.stopPropagation();
@@ -402,6 +714,13 @@ function renderExcelWorkspace() {
     tbody.append(tr);
   }
 
-  const table = h('table', { class: 'de-grid', role: 'grid' }, h('thead', {}, headRow), tbody);
+  const table = h('table', {
+    class: `de-grid${look.gridLines === false ? ' no-gridlines' : ''}`,
+    role: 'grid',
+  }, colgroup, h('thead', {}, headRow), tbody);
+  if (look.font) {
+    if (look.font.f) table.style.fontFamily = fontFamily(look.font.f);
+    if (look.font.sz) table.style.fontSize = `${look.font.sz}pt`;
+  }
   workspaceEl.replaceChildren(h('div', { class: 'de-sheet-wrap' }, table));
 }

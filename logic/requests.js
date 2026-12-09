@@ -164,7 +164,8 @@ async function requestProgress(sessionId, r) {
 }
 
 async function stateWithProgress(m, type = 'deck') {
-  const state = await worker(`${type}/state`, { sessionId: m.session, docId: m.docId, access: m.access }, m.reqId);
+  // Word and Excel editors show page views, which may span several of the AI's sections.
+  const state = await worker(`${type}/state`, { sessionId: m.session, docId: m.docId, access: m.access, ...(type === 'doc' ? { view: true } : {}) }, m.reqId);
   await Promise.all((state.requests || []).map(async (r) => {
     const progress = await requestProgress(m.session, r);
     if (progress) r.progress = progress;

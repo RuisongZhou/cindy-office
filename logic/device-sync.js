@@ -137,9 +137,21 @@ async function serveDocSync(lease, data) {
   if ((action === 'doc-save' || action === 'doc-undo') && !lease.writable)
     throw syncError('READ_ONLY', 'syncGrantReadOnly');
   const { docId, sessionId, access } = lease;
-  const reply = await worker(DOC_SYNC_METHODS[action], { docId, sessionId, access, unitId, range, baseVersion, edits, undoId });
+  // The receiving sidebar shows page views with their formatting, like a local file.
+  const view = action !== 'doc-undo';
+  let reply = await worker(DOC_SYNC_METHODS[action], { docId, sessionId, access, unitId, range, baseVersion, edits, undoId,
+    ...(view ? { view: true } : {}), ...(action === 'doc-unit' ? { look: true } : {}) });
+  if (action === 'doc-unit' && reply.kind === 'excel' && !range && !syncFits(reply)) {
+    // A wide auto-fitted sheet did not fit in one sync packet: fall back to the default A1:J20 window.
+    reply = await worker(DOC_SYNC_METHODS[action], { docId, sessionId, access, unitId, range: 'A1:J20', look: true });
+  }
+  if (action === 'doc-unit' && reply.look && !syncFits(reply)) {
+    // Too much to send with the formatting: send the text alone.
+    delete reply.look;
+    for (const item of reply.items || []) delete item.look;
+  }
   if (action === 'doc-state') return {
-    ...pick(reply, ['name', 'kind', 'lastUnitId', 'units']), docId: data.share, path: reply.name,
+    ...pick(reply, ['name', 'kind', 'lastUnitId', 'units', 'sections']), docId: data.share, path: reply.name,
     editing: reply.editing ? t('syncSavedToSourceCopy') : null,
     readOnly: !lease.writable, remote: true, requests: [],
     undo: lease.writable && reply.undo?.id ? pick(reply.undo, ['id', 'unitId']) : null,

@@ -73,6 +73,7 @@ const METHODS = {
   'doc/open': async (params) => ({ result: await documentEditor.open(params) }),
   'doc/state': async (params) => ({ result: await documentEditor.state(params) }),
   'doc/unit': async (params) => ({ result: await documentEditor.unit(params) }),
+  'doc/media': async (params) => ({ result: await documentEditor.media(params) }),
   'doc/save': async (params) => ({ result: await documentEditor.save(params) }),
   'doc/undo': async (params) => ({ result: await documentEditor.undo(params) }),
   'doc/request': async (params) => ({ result: await documentEditor.createRequest(params) }),

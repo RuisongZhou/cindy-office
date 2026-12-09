@@ -5,6 +5,8 @@ const xml = require('../xml.cjs');
 const zip = require('../zip.cjs');
 const { OfficeError } = require('../util.cjs');
 const { t } = require('../i18n.cjs');
+const { wordLook } = require('./word-look.cjs');
+const { excelLook } = require('./excel-look.cjs');
 
 const WORD = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const SHEETS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
@@ -13,6 +15,23 @@ const PARAGRAPHS_PER_UNIT = 20;
 const MAX_VALUE = 32767;
 const MAX_FORMULA = 8192;
 const MAX_WINDOW_TEXT = 80000;
+// The sidebar's page view shows several sections at once, up to these limits.
+const VIEW_PARAGRAPHS = 200;
+const VIEW_BYTES = 24000;
+// Excel sidebar viewport: fits normal sheets in one view; AI tools stay at 12 x 30.
+const EXCEL_VIEW_MAX_COLS = 30;
+const EXCEL_VIEW_MAX_ROWS = 100;
+const EXCEL_VIEW_MAX_CELLS = 2000;
+const MAX_VIEW_WINDOW_TEXT = 160000;
+const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
+const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.bmp': 'image/bmp', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
+// Windows vector pictures (common in documents from Visio or older Office): browsers cannot show them.
+const VECTOR_TYPES = ['.emf', '.wmf', '.emz', '.wmz'];
+// Elements that may sit between the runs of a paragraph, or inside a run, without making its
+// text harder to edit: bookmarks, proofing marks and Word's last page-break hint.
+const PARAGRAPH_MARKS = ['pPr', 'r', 'bookmarkStart', 'bookmarkEnd', 'proofErr', 'permStart', 'permEnd'];
+const RUN_MARKS = ['rPr', 't', 'lastRenderedPageBreak'];
+const WRAPPERS = ['sdt', 'sdtContent', 'customXml', 'ins', 'del'];
 
 const local = (node) => node.name.split(':').pop();
 const prefix = (node) => node.name.slice(0, node.name.lastIndexOf(':') + 1);
@@ -68,11 +87,11 @@ function readParagraph(p, supported) {
   const tag = prefix(p);
   const runs = children(p, 'r').filter((r) => r.name === tag + 'r');
   const text = [];
-  let editable = supported && xml.kids(p).every((el) => [tag + 'pPr', tag + 'r'].includes(el.name));
+  let editable = supported && xml.kids(p).every((el) => PARAGRAPH_MARKS.some((name) => el.name === tag + name));
   for (const run of runs) {
     for (const el of xml.kids(run)) {
       if (el.name === tag + 't') text.push(el);
-      else if (el.name !== tag + 'rPr') editable = false;
+      else if (!RUN_MARKS.some((name) => el.name === tag + name)) editable = false;
     }
   }
   const value = editable ? text.map(string).join('') : xml.findAll(p, (el) => el.name === tag + 't', false).map(string).join('');
@@ -89,20 +108,100 @@ function wordModel(entries) {
   const protection = settings && child(part(entries, targetPart(document.name, settings.attrs.Target))?.root, 'documentProtection');
   const protectedDocument = protection && !['0', 'false', 'off'].includes(protection.attrs[prefix(protection) + 'enforcement'] || '0');
   const paragraphs = [];
-  const walk = (container, supported) => {
+  const tables = [];
+  // `cell`: where a paragraph sits in a top-level table (nested tables count as their cell's text).
+  const walk = (container, supported, cell) => {
     for (const el of xml.kids(container)) {
-      if (el.name === prefix(root) + 'p') paragraphs.push(readParagraph(el, supported));
-      else if (['tbl', 'tr', 'tc'].includes(local(el))) walk(el, supported);
-      else if (['sdt', 'sdtContent', 'customXml', 'ins', 'del'].includes(local(el))) walk(el, false);
+      if (el.name === prefix(root) + 'p') paragraphs.push(Object.assign(readParagraph(el, supported), cell ? { cell } : {}));
+      else if (local(el) === 'tbl' && !cell) walkTable(el, supported);
+      else if (['tbl', 'tr', 'tc'].includes(local(el))) walk(el, supported, cell);
+      else if (WRAPPERS.includes(local(el))) walk(el, false, cell);
     }
+  };
+  const walkTable = (tbl, supported) => {
+    const table = tables.push(tbl) - 1;
+    let row = 0;
+    const cellsIn = (tr, ok, position) => {
+      for (const el of xml.kids(tr)) {
+        if (local(el) === 'tc') {
+          walk(el, ok, { table, row, column: position.column, tc: el });
+          position.column += Math.max(1, Number(child(child(el, 'tcPr'), 'gridSpan')?.attrs[prefix(el) + 'val']) || 1);
+        } else if (WRAPPERS.includes(local(el))) cellsIn(el, false, position);
+      }
+    };
+    const rowsIn = (node, ok) => {
+      for (const el of xml.kids(node)) {
+        if (local(el) === 'tr') { cellsIn(el, ok, { column: 0 }); row++; }
+        else if (WRAPPERS.includes(local(el))) rowsIn(el, false);
+      }
+    };
+    rowsIn(tbl, supported);
   };
   walk(body, !protectedDocument);
   const units = [];
   for (let i = 0; i < paragraphs.length; i += PARAGRAPHS_PER_UNIT) {
-    units.push({ id: 'w' + (i + 1), label: t('editorParagraphs', i + 1, Math.min(i + PARAGRAPHS_PER_UNIT, paragraphs.length)), start: i });
+    units.push({ id: 'w' + (i + 1), label: t('editorParagraphs', i + 1, Math.min(i + PARAGRAPHS_PER_UNIT, paragraphs.length)), start: i,
+      end: Math.min(i + PARAGRAPHS_PER_UNIT, paragraphs.length) });
   }
-  if (!units.length) units.push({ id: 'w1', label: t('editorEmptyWord'), start: 0 });
-  return { document, paragraphs, units };
+  if (!units.length) units.push({ id: 'w1', label: t('editorEmptyWord'), start: 0, end: 0 });
+  // Views: runs of whole sections for the page view, so most documents show on one page.
+  const views = [];
+  for (const unit of units) {
+    const bytes = paragraphs.slice(unit.start, unit.end).reduce((n, p) => n + Buffer.byteLength(p.value), 0);
+    const last = views[views.length - 1];
+    if (last && unit.end - last.start <= VIEW_PARAGRAPHS && last.bytes + bytes <= VIEW_BYTES) {
+      Object.assign(last, { end: unit.end, bytes: last.bytes + bytes });
+      last.units.push(unit);
+    } else views.push({ id: unit.id, start: unit.start, end: unit.end, bytes, units: [unit] });
+  }
+  for (const view of views) view.label = view.end ? t('editorParagraphs', view.start + 1, view.end) : t('editorEmptyWord');
+  let looks = null;
+  /** Formatting helpers and every paragraph's list marker, worked out on first use. */
+  const look = () => {
+    if (!looks) {
+      const helper = wordLook((name) => part(entries, name), document, rels, targetPart);
+      const markers = paragraphs.map((p) => {
+        const list = helper.listOf(p.p);
+        return list ? helper.numbering.next(list) : null;
+      });
+      looks = { helper, markers, tables: new Map() };
+    }
+    return looks;
+  };
+  return { document, paragraphs, units, views, body, tables, look };
+}
+
+/** The page view's description of paragraphs [from, to): formatting tables plus one look per paragraph. */
+function describeWord(model, from, items) {
+  const { helper, markers, tables } = model.look();
+  const runs = [];
+  const paras = [];
+  const index = (list, keys) => (style) => {
+    const key = JSON.stringify(style);
+    let i = keys.get(key);
+    if (i === undefined) { i = list.push(style) - 1; keys.set(key, i); }
+    return i;
+  };
+  const addRun = index(runs, new Map());
+  const addPara = index(paras, new Map());
+  const usedTables = {};
+  const looks = items.map((item, i) => {
+    const paragraph = model.paragraphs[from + i];
+    // A shortened paragraph shows its shortened value in the paragraph's style.
+    const look = helper.describe(paragraph.p, item.editable, markers[from + i], addRun, addPara);
+    if (!item.editable && item.value.endsWith('…') && item.value !== paragraph.value) delete look.r;
+    if (look.r && item.editable && look.r.some((r) => r.n === undefined)) delete look.r;
+    const pPr = child(paragraph.p, 'pPr');
+    if (child(pPr, 'sectPr')) look.se = 1;
+    if (paragraph.cell) {
+      const { table, row, column, tc } = paragraph.cell;
+      if (!tables.has(table)) tables.set(table, helper.table(model.tables[table]));
+      usedTables[table] = tables.get(table);
+      look.cell = { t: table, ...helper.cell(tc, row, column) };
+    }
+    return look;
+  });
+  return { looks, look: { page: helper.page(model.body), runs, paras, tables: usedTables } };
 }
 
 function patchParagraph(src, model, value) {
@@ -164,10 +263,15 @@ function bounds(value) {
   if (!start || !end || end.column < start.column || end.row < start.row) return null;
   return { start, end };
 }
-function rangeOf(value) {
-  const range = typeof value === 'string' ? value.trim().toUpperCase() : 'A1:J20';
+function rangeOf(value, view = false) {
+  const range = typeof value === 'string' && value.trim() ? value.trim().toUpperCase() : 'A1:J20';
   const rectangle = bounds(range);
-  if (!rectangle || rectangle.end.column - rectangle.start.column >= 12 || rectangle.end.row - rectangle.start.row >= 30) {
+  const cols = rectangle ? rectangle.end.column - rectangle.start.column + 1 : 0;
+  const rows = rectangle ? rectangle.end.row - rectangle.start.row + 1 : 0;
+  const ok = view
+    ? (cols <= EXCEL_VIEW_MAX_COLS && rows <= EXCEL_VIEW_MAX_ROWS && cols * rows <= EXCEL_VIEW_MAX_CELLS)
+    : (cols <= 12 && rows <= 30);
+  if (!rectangle || !ok) {
     fail('INVALID_ARGS', 'editorRange');
   }
   return { range, ...rectangle };
@@ -200,41 +304,66 @@ function excelModel(entries) {
   const sharedStrings = items.find((rel) => rel.attrs.Type?.endsWith('/sharedStrings'));
   const readStrings = () => {
     const table = sharedStrings && part(entries, targetPart(workbook.name, sharedStrings.attrs.Target));
-    return children(table?.root, 'si').map((node) => ({ value: decodeExcel(sqText(node)), rich: Boolean(child(node, 'r')) }));
+    return children(table?.root, 'si').map((node) => ({ value: decodeExcel(sqText(node)), rich: Boolean(child(node, 'r')), node }));
   };
-  return { workbook, units, entries, rels, links: items, readStrings };
+  let looks = null;
+  const look = () => {
+    if (!looks) looks = excelLook((name) => part(entries, name), workbook, items, targetPart);
+    return looks;
+  };
+  return { workbook, units, entries, rels, links: items, readStrings, look };
 }
 
-function readSheet(model, unit, requestedRange) {
-  const { range, start, end } = rangeOf(requestedRange);
+function autoExcelRange(used) {
+  const endCol = Math.min(EXCEL_VIEW_MAX_COLS, Math.max(10, Math.min(used.cols + 2, 26)));
+  const maxRows = Math.max(25, Math.floor(1600 / endCol));
+  const endRow = Math.min(EXCEL_VIEW_MAX_ROWS, maxRows, Math.max(25, used.rows + 5));
+  return `A1:${columnName(endCol)}${endRow}`;
+}
+
+function readSheet(model, unit, requestedRange, options = {}) {
   const sheet = part(model.entries, unit.part);
   const root = mainRoot(sheet, 'worksheet', SHEETS, 'spreadsheetml/main');
   const data = child(root, 'sheetData');
   if (!data) fail('INVALID_DOCUMENT', 'editorInvalidPackage');
   const protectedSheet = Boolean(child(root, 'sheetProtection'));
   const merges = children(child(root, 'mergeCells'), 'mergeCell').map((el) => bounds(el.attrs.ref || '')).filter(Boolean);
+  const dim = bounds(child(root, 'dimension')?.attrs.ref || '');
+  const used = { cols: dim ? dim.end.column : 0, rows: dim ? dim.end.row : 0 };
+  for (const m of merges) {
+    if (m.end.column > used.cols) used.cols = m.end.column;
+    if (m.end.row > used.rows) used.rows = m.end.row;
+  }
   const formulaRanges = [];
   const rows = new Map();
-  const cells = new Map();
+  const allCells = [];
   let valid = true;
   let lastRow = 0;
   for (const row of children(data, 'row')) {
     const number = Number(row.attrs.r);
     if (!Number.isInteger(number) || number <= lastRow || number > 1048576) valid = false;
     lastRow = number;
+    if (number > used.rows) used.rows = number;
     rows.set(number, row);
     let lastColumn = 0;
     for (const cell of children(row, 'c')) {
       const address = cellAddress(cell.attrs.r);
       if (!address || address.row !== number || address.column <= lastColumn) { valid = false; continue; }
       lastColumn = address.column;
+      if (address.column > used.cols) used.cols = address.column;
       const formula = child(cell, 'f');
       if (formula?.attrs.t && formula.attrs.t !== 'normal' && formula.attrs.ref) {
         const area = bounds(formula.attrs.ref);
         if (area) formulaRanges.push(area);
       }
-      if (contains({ start, end }, address)) cells.set(cell.attrs.r, cell);
+      allCells.push({ address, cell });
     }
+  }
+  const targetRange = options.view && !requestedRange ? autoExcelRange(used) : requestedRange;
+  const { range, start, end } = rangeOf(targetRange, options.view === true);
+  const cells = new Map();
+  for (const { address, cell } of allCells) {
+    if (contains({ start, end }, address)) cells.set(cell.attrs.r, cell);
   }
   const shared = [...cells.values()].some((cell) => cell.attrs.t === 's') ? model.readStrings() : [];
   const viewRows = [];
@@ -265,7 +394,7 @@ function readSheet(model, unit, requestedRange) {
       items.push({ id, value, editable });
     }
   }
-  return { sheet, data, cells, rows, view: { range, rows: viewRows, columns, items } };
+  return { sheet, root, data, cells, rows, merges, shared, start, end, used, view: { range, rows: viewRows, columns, items } };
 }
 
 function cellText(tag, id, value, src, cell) {
@@ -393,17 +522,37 @@ function open(entries, kind) {
     if (!unit) fail('INVALID_ARGS', 'editorUnknownUnit');
     return unit;
   }
-  function read(id, range) {
+  /** The page view that holds section `id` (each section id names the view it starts). */
+  function viewOf(id) {
     const unit = unitById(id);
+    return model.views.find((view) => view.units.includes(unit));
+  }
+  /**
+   * Read section `id`. With `options.view` (the sidebar's page view), the view holding it, which
+   * may span several sections; with `options.look`, the formatting the page view draws.
+   */
+  function read(id, range, options = {}) {
+    let unit = unitById(id);
     let content;
+    let extra = {};
+    let sheetData = null;
     if (kind === 'word') {
-      const paragraphs = model.paragraphs.slice(unit.start, unit.start + PARAGRAPHS_PER_UNIT);
+      let end = unit.end;
+      if (options.view) {
+        const view = viewOf(id);
+        unit = { id: view.id, label: view.label, start: view.start };
+        end = view.end;
+        extra = { units: view.units.map((u) => ({ id: u.id, label: u.label, start: u.start + 1, end: u.end })) };
+      }
+      const paragraphs = model.paragraphs.slice(unit.start, end);
       content = { items: paragraphs.map((p, i) => ({ id: 'p' + (unit.start + i + 1), value: p.value, editable: p.editable })) };
     } else {
-      content = readSheet(model, unit, range).view;
+      sheetData = readSheet(model, unit, range, options);
+      content = sheetData.view;
     }
     const size = content.items.reduce((total, item) => total + Buffer.byteLength(item.value), 0);
-    if (kind === 'excel' && size > MAX_WINDOW_TEXT) fail('RESULT_TOO_LARGE', 'editorWindowTooLarge');
+    const maxText = options.view ? MAX_VIEW_WINDOW_TEXT : MAX_WINDOW_TEXT;
+    if (kind === 'excel' && size > maxText) fail('RESULT_TOO_LARGE', 'editorWindowTooLarge');
     const paragraphBudget = size > MAX_WINDOW_TEXT ? Math.floor(MAX_WINDOW_TEXT / content.items.length) : MAX_WINDOW_TEXT;
     const items = content.items.map((item) => {
       if (kind === 'word' && (item.value.length > MAX_VALUE || Buffer.byteLength(item.value) > paragraphBudget)) {
@@ -412,9 +561,41 @@ function open(entries, kind) {
       }
       return { ...item, editable: item.editable && !signed };
     });
-    return { ...content, items, id: unit.id, label: unit.label, kind };
+    if (kind === 'word' && options.look) {
+      try {
+        const { looks, look } = describeWord(model, unit.start, items.map((item, i) => ({ ...item, editable: item.editable || (signed && content.items[i].editable) })));
+        items.forEach((item, i) => { item.look = looks[i]; });
+        extra.look = look;
+      } catch { /* Formatting that cannot be read leaves the plain text view. */ }
+    } else if (kind === 'excel' && options.look && sheetData) {
+      try {
+        const { look, itemLooks } = model.look().describeSheet({
+          sheetRoot: sheetData.root, start: sheetData.start, end: sheetData.end,
+          viewRows: content.rows, columns: content.columns, rows: sheetData.rows,
+          cells: sheetData.cells, merges: sheetData.merges, shared: sheetData.shared,
+          items, used: sheetData.used, decodeExcel,
+        });
+        items.forEach((item, i) => { if (itemLooks[i]) item.look = itemLooks[i]; });
+        extra.look = look;
+      } catch { /* Formatting that cannot be read leaves the plain spreadsheet grid. */ }
+    }
+    return { ...content, ...extra, items, id: unit.id, label: unit.label, kind };
   }
-  function write(id, range, edits) {
+  /**
+   * An image of the document, by its relationship id, for the page view: { mimeType, bytes }, or
+   * { vector: '.emf', bytes } for a picture that has to be converted first; null when there is none.
+   */
+  function media(id) {
+    if (kind !== 'word') fail('INVALID_ARGS', 'editorUnknownUnit');
+    const name = model.look().helper.images.get(id);
+    const entry = name && entries.find((candidate) => candidate.name === name);
+    const ext = name ? path.extname(name).toLowerCase() : '';
+    if (!entry || (!IMAGE_TYPES[ext] && !VECTOR_TYPES.includes(ext))) return null;
+    const bytes = zip.inflate(entry);
+    if (bytes.length > MAX_IMAGE_BYTES) return null;
+    return IMAGE_TYPES[ext] ? { mimeType: IMAGE_TYPES[ext], bytes } : { vector: ext, bytes };
+  }
+  function write(id, range, edits, options = {}) {
     if (signed) fail('READ_ONLY', 'editorSigned');
     const unit = unitById(id);
     const changed = new Map();
@@ -424,14 +605,15 @@ function open(entries, kind) {
       const patches = edits.flatMap((edit) => patchParagraph(src, model.paragraphs[Number(edit.id.slice(1)) - 1], edit.value));
       changed.set(name, splice(src, patches));
     } else {
-      const view = readSheet(model, unit, range);
+      const view = readSheet(model, unit, range, { view: options.view === true });
       changed.set(unit.part, patchSheet(view, edits));
       setRecalculation(model, changed, removed);
     }
     const replacements = new Map([...changed].map(([name, src]) => [name, Buffer.from(src, 'utf8')]));
     return zip.build(entries.filter((entry) => !removed.has(entry.name)), replacements);
   }
-  return { kind, units, read, write };
+  const views = kind === 'word' ? model.views.map(({ id, label }) => ({ id, label })) : units;
+  return { kind, units, views, viewOf: kind === 'word' ? (id) => viewOf(id).id : (id) => unitById(id).id, read, write, media };
 }
 
 module.exports = { open, MAX_VALUE, MAX_FORMULA };

@@ -30,8 +30,9 @@ const toolbarEl = h('div', { class: 'de-toolbar' });
 const excelBarEl = h('div', { class: 'de-excel-bar', hidden: true });
 const bannersEl = h('div', { class: 'de-banners' });
 const workspaceEl = h('div', { class: 'de-workspace' });
+const sheetTabsEl = h('div', { class: 'de-sheet-tabs', hidden: true });
 const aiEl = h('div', { class: 'de-ai' });
-root.append(toolbarEl, excelBarEl, bannersEl, workspaceEl, aiEl);
+root.append(toolbarEl, excelBarEl, bannersEl, workspaceEl, sheetTabsEl, aiEl);
 els.viewer.append(root);
 
 // ------------------------------------------------------------------ state
@@ -67,7 +68,10 @@ let savedZoomHidden = [false, false, false];
 
 // References to live Excel formula bar elements to avoid clobbering focus on updates.
 let rangeInputEl = null;
+let rangeBarEl = null;
+let rangeMetaEl = null;
 let cellAddrEl = null;
+let fxTagEl = null;
 let formulaInputEl = null;
 let lockTagEl = null;
 let navButtons = {};
@@ -165,8 +169,39 @@ const isWritable = () => Boolean(docState && !docState.readOnly);
 const isRemote = () => Boolean((docState && docState.remote) || (P.embed && P.embed.kind === 'remote-ppt'));
 const canAsk = () => isWritable() && !isRemote();
 
+// Word's page view (docState.units) may span several of the AI's sections (docState.sections).
 function unitById(id) {
-  return docState && docState.units ? docState.units.find((u) => u.id === id) || null : null;
+  if (!docState) return null;
+  return (docState.units || []).find((u) => u.id === id)
+    || (docState.sections || []).find((u) => u.id === id)
+    || (currentUnit && currentUnit.units || []).find((u) => u.id === id) || null;
+}
+
+/** The AI section matching `id` (prefers sections over the page view that starts at the same id). */
+function sectionById(id) {
+  if (!docState) return null;
+  return (docState.sections || []).find((u) => u.id === id)
+    || (currentUnit && currentUnit.units || []).find((u) => u.id === id)
+    || (docState.units || []).find((u) => u.id === id) || null;
+}
+
+/** The section an AI request without a chosen paragraph works on. */
+function askScopeId() {
+  return isWord() ? sectionOf(selectedId || (currentUnit && currentUnit.items && currentUnit.items[0] && currentUnit.items[0].id)) : currentUnitId;
+}
+
+/** Whether the shown page view (or Excel range) holds section `unitId`. */
+function coversUnit(unitId) {
+  if (!currentUnit) return false;
+  return currentUnit.id === unitId || Boolean(currentUnit.units && currentUnit.units.some((u) => u.id === unitId));
+}
+
+/** The AI's section holding Word paragraph `itemId` (the shown unit for Excel). */
+function sectionOf(itemId) {
+  const list = currentUnit && currentUnit.units;
+  if (!isWord() || !list || !list.length) return currentUnit && currentUnit.id;
+  const n = Number(String(itemId || '').slice(1));
+  return (list.find((u) => n >= u.start && n <= u.end) || list[0]).id;
 }
 
 function itemById(id) {
@@ -191,12 +226,21 @@ function setDraft(id, nextValue) {
 }
 
 function scopeText(unitId, range) {
-  const u = unitById(unitId || currentUnitId);
+  const u = (isWord() ? sectionById : unitById)(unitId || currentUnitId);
   const label = (u && u.label) || (currentUnit && currentUnit.label) || unitId || '';
   if (isExcel() && (range || (currentUnit && currentUnit.range))) {
     return `${label} · ${range || currentUnit.range}`;
   }
   return label;
+}
+
+/** How a paragraph or cell is named to the user: a Word paragraph by its number and first words. */
+function itemLabel(id, short) {
+  if (!isWord()) return T.targetLabel(id);
+  const n = Number(String(id || '').slice(1)) || id;
+  const text = !short && itemById(id) ? valueOf(id).trim() : '';
+  const words = [...text];
+  return T.paraLabel(n, words.length > 12 ? `${words.slice(0, 12).join('')}…` : text);
 }
 
 function activeTargetId() {
@@ -205,13 +249,42 @@ function activeTargetId() {
   return it && it.editable ? it.id : null;
 }
 
+function rangeContains(outerStr, innerStr) {
+  if (!outerStr || !innerStr) return false;
+  const o = parseExactRange(outerStr);
+  const i = parseExactRange(innerStr);
+  return i.start.col >= o.start.col && i.end.col <= o.end.col && i.start.row >= o.start.row && i.end.row <= o.end.row;
+}
+
+function rangesOverlap(aStr, bStr) {
+  if (!aStr || !bStr) return false;
+  const a = parseExactRange(aStr);
+  const b = parseExactRange(bStr);
+  return a.start.col <= b.end.col && a.end.col >= b.start.col && a.start.row <= b.end.row && a.end.row >= b.start.row;
+}
+
+/** Valid AI range (<= 12 cols x 30 rows) inside the current Excel viewport, centered on targetId. */
+function excelAiRange(targetId) {
+  const cur = (currentUnit && currentUnit.range) || currentRange || DEFAULT_RANGE;
+  const { start, end } = parseExactRange(cur);
+  const cols = end.col - start.col + 1;
+  const rows = end.row - start.row + 1;
+  if (cols <= AI_MAX_COLS && rows <= AI_MAX_ROWS) return cur;
+  const focus = parseCellAddr(targetId || selectedId) || start;
+  const c1 = Math.max(start.col, Math.min(focus.col - Math.floor(AI_MAX_COLS / 2), end.col - AI_MAX_COLS + 1));
+  const c2 = Math.min(end.col, c1 + AI_MAX_COLS - 1);
+  const r1 = Math.max(start.row, Math.min(focus.row - Math.floor(AI_MAX_ROWS / 2), end.row - AI_MAX_ROWS + 1));
+  const r2 = Math.min(end.row, r1 + AI_MAX_ROWS - 1);
+  return formatRange(c1, r1, c2, r2);
+}
+
 function proposedItemIds() {
   const set = new Set();
   if (!docState || !currentUnit) return set;
   for (const r of docState.requests || []) {
     if (r.status !== 'proposed' || !r.proposal) continue;
-    if (r.unitId !== currentUnit.id) continue;
-    if (isExcel() && r.range && currentUnit.range && r.range.toUpperCase() !== currentUnit.range.toUpperCase()) continue;
+    if (!coversUnit(r.unitId)) continue;
+    if (isExcel() && r.range && currentUnit.range && !rangesOverlap(currentUnit.range, r.range)) continue;
     for (const ch of r.proposal.changes || []) set.add(ch.id);
   }
   return set;
@@ -219,9 +292,9 @@ function proposedItemIds() {
 
 function requestMatchesCurrent(r) {
   if (!currentUnit) return false;
-  if (r.unitId !== currentUnit.id) return false;
+  if (!coversUnit(r.unitId)) return false;
   if (isExcel() && r.range && currentUnit.range) {
-    return r.range.toUpperCase() === currentUnit.range.toUpperCase();
+    return rangesOverlap(currentUnit.range, r.range);
   }
   return true;
 }

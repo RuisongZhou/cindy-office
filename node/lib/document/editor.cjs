@@ -14,6 +14,8 @@ const { lang, t } = require('../i18n.cjs');
 const { dirs, realpath, isInside, resolveInput, resolvePicked, MAX_INPUT_BYTES } = require('../paths.cjs');
 const { housekeeping } = require('../ops/shared.cjs');
 const { withIndex, checkSession, sessionRecord, MAX_DOCS_PER_SESSION } = require('../ops/preview.cjs');
+const { detectEngines, pluginDirs } = require('../engines.cjs');
+const soffice = require('../soffice.cjs');
 
 const kinds = { '.docx': 'word', '.xlsx': 'excel' };
 const queues = new Map();
@@ -123,9 +125,11 @@ function assertWritable(record, access) {
   requireTaskFolder(record, access);
 }
 
-function getUnit(packageData, id, range) {
-  return { ...packageData.model.read(id, range), version: packageData.version };
+// options.view: the sidebar's page view, which may span several sections; options.look adds its formatting.
+function getUnit(packageData, id, range, options) {
+  return { ...packageData.model.read(id, range, options), version: packageData.version };
 }
+const viewOptions = (params) => ({ view: params.view === true, look: params.look === true });
 
 function requireTaskFolder(record, ctx) {
   if (ctx?.local !== true) fail('NOT_LOCAL', 'deckNotLocal');
@@ -187,10 +191,14 @@ function state(params) {
       requests.unshift(view);
     }
     const latest = saved.history.at(-1);
+    const view = params.view === true;
+    let lastUnitId = record.lastUnitId;
+    try { if (view && lastUnitId) lastUnitId = file.model.viewOf(lastUnitId); } catch { lastUnitId = null; }
     return {
       docId: params.docId, name: record.name, path: record.display, kind: record.editor,
       editing: file.file === record.editPath ? record.editDisplay : null,
-      lastUnitId: record.lastUnitId, units: file.model.units, requests, undo: latest ? { id: latest.id, unitId: latest.unitId } : null,
+      lastUnitId, units: view ? file.model.views : file.model.units, ...(view ? { sections: file.model.units } : {}),
+      requests, undo: latest ? { id: latest.id, unitId: latest.unitId } : null,
     };
   });
 }
@@ -198,7 +206,7 @@ function state(params) {
 function unit(params) {
   return access(params, async (record) => {
     const file = await load(record);
-    const model = getUnit(file, params.unitId || record.lastUnitId, params.range);
+    const model = getUnit(file, params.unitId || record.lastUnitId, params.range, viewOptions(params));
     if (params.remember) await patchRecord(params.docId, {
       lastUnitId: model.id, lastUsed: Date.now(), mtimeMs: file.stat.mtimeMs, size: file.stat.size,
     });
@@ -263,7 +271,7 @@ function addHistory(saved, entry) {
 
 function write(record, params, old, next, file, model, changes, requestId) {
   if (!changes.length) return { version: file.version, editing: record.editDisplay || null };
-  const bytes = file.model.write(model.id, model.range, changes.map(({ id, after }) => ({ id, value: after })));
+  const bytes = file.model.write(model.id, model.range, changes.map(({ id, after }) => ({ id, value: after })), { view: params.view === true });
   const entry = { id: util.randomId(10), unitId: model.id, range: model.range, version: hash(bytes), requestId };
   return commit(record, params, old, addHistory(next, entry), file, bytes, entry);
 }
@@ -273,7 +281,7 @@ function save(params) {
     assertWritable(record, params.access);
     const file = await load(record, true);
     if (file.version !== params.baseVersion) conflict();
-    const model = getUnit(file, params.unitId, params.range);
+    const model = getUnit(file, params.unitId, params.range, { view: params.view === true });
     return write(record, params, saved, saved, file, model, changesFor(params.edits, model));
   });
 }
@@ -413,6 +421,56 @@ function resolve(params) {
   });
 }
 
+// Pictures converted to PNG, by the checksum of their bytes (null: could not be converted).
+const converted = new Map();
+const MAX_CONVERTED = 40;
+
+/** A Windows vector picture as PNG, through LibreOffice when it is installed. */
+async function vectorPicture(bytes, ext) {
+  const key = hash(bytes);
+  if (converted.has(key)) return converted.get(key);
+  let image = null;
+  try {
+    const engines = await detectEngines();
+    if (engines.soffice) {
+      const dir = await util.makeTempDir(path.join(pluginDirs().temp, 'work'), 'picture-');
+      try {
+        const input = path.join(dir, `picture${ext}`);
+        await fsp.writeFile(input, bytes, { mode: 0o600 });
+        // LibreOffice draws the picture on a blank page; the page view trims the margins. Twice the
+        // page's pixel size keeps lines sharp on high-density screens.
+        const filter = 'png:draw_png_Export:{"PixelWidth":{"type":"long","value":"1588"},"PixelHeight":{"type":"long","value":"2246"}}';
+        const { work, files } = await soffice.convert(engines, { input, filter, timeoutMs: 45000 });
+        try {
+          const png = files.find((f) => f.toLowerCase().endsWith('.png'));
+          const data = png ? await fsp.readFile(png) : null;
+          if (data && data.length <= 6 * 1024 * 1024) image = { mimeType: 'image/png', data: data.toString('base64'), trim: true };
+        } finally { await util.removeQuietly(work); }
+      } finally { await util.removeQuietly(dir); }
+    }
+  } catch { /* shown as a placeholder */ }
+  converted.set(key, image);
+  while (converted.size > MAX_CONVERTED) converted.delete(converted.keys().next().value);
+  return image;
+}
+
+/** An image of a Word document, for the page view; null when it cannot be shown. */
+function media(params) {
+  if (typeof params.mediaId !== 'string' || !/^[A-Za-z0-9_.-]{1,64}$/.test(params.mediaId)) fail('INVALID_ARGS', 'editorUnknownUnit');
+  return access(params, async (record) => {
+    const file = await load(record);
+    const found = file.model.media(params.mediaId);
+    if (!found) return { image: null };
+    if (!found.vector) return { image: { mimeType: found.mimeType, data: found.bytes.toString('base64') } };
+    return { image: null, vector: found.vector, bytes: found.bytes };
+  }).then(async (result) => {
+    // Converting can take a few seconds; it runs outside the file's queue so saving is not held up.
+    if (!result.vector) return result;
+    const image = await vectorPicture(result.bytes, result.vector);
+    return { image, ...(image ? {} : { unsupported: result.vector.slice(1).toUpperCase() }) };
+  });
+}
+
 function exportChunk(params) {
   return access(params, async (record) => {
     const file = currentFile(record);
@@ -436,4 +494,4 @@ function exportChunk(params) {
   });
 }
 
-module.exports = { open, state, unit, save, undo, createRequest, markRequest, read, propose, resolve, exportChunk };
+module.exports = { open, state, unit, save, undo, createRequest, markRequest, read, propose, resolve, exportChunk, media };

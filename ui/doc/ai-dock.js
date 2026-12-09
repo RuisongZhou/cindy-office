@@ -64,7 +64,7 @@ function fillAiScope(container) {
   if (tid) {
     container.replaceChildren(
       h('span', { class: 'de-scope-chip' },
-        h('span', { text: T.targetLabel(tid) }),
+        h('span', { text: itemLabel(tid) }),
         h('button', {
           type: 'button',
           title: T.clearTarget,
@@ -81,7 +81,7 @@ function fillAiScope(container) {
       ),
     );
   } else {
-    container.replaceChildren(h('span', { text: T.noSelection(scopeText(currentUnitId, currentRange)) }));
+    container.replaceChildren(h('span', { text: T.noSelection(scopeText(askScopeId(), isExcel() ? excelAiRange() : currentRange)) }));
   }
 }
 
@@ -99,7 +99,7 @@ function syncAiDraftHint() {
 }
 
 function renderComposer() {
-  const scope = scopeText(currentUnitId, currentRange);
+  const scope = scopeText(askScopeId(), isExcel() ? excelAiRange() : currentRange);
   const area = h('textarea', {
     class: 'de-ask-area',
     rows: '2',
@@ -135,7 +135,7 @@ function renderComposer() {
 
   const chip = composer.targetId
     ? h('span', { class: 'de-scope-chip' },
-      h('span', { text: T.targetLabel(composer.targetId) }),
+      h('span', { text: itemLabel(composer.targetId) }),
       h('button', {
         type: 'button',
         title: T.clearTarget,
@@ -177,7 +177,7 @@ function renderWaitingCard(r) {
   const card = h('div', { class: 'de-card', 'data-request': r.requestId });
   if (r.instruction) card.append(h('div', { class: 'de-summary', text: r.instruction }));
   if (r.targetId) {
-    card.append(h('span', { class: 'de-scope-chip' }, h('span', { text: T.targetLabel(r.targetId) })));
+    card.append(h('span', { class: 'de-scope-chip' }, h('span', { text: itemLabel(r.targetId) })));
   }
 
   if (fb) {
@@ -234,7 +234,7 @@ function renderProposalCard(r) {
       h('button', {
         type: 'button',
         class: 'de-diff-id',
-        text: ch.id,
+        text: itemLabel(ch.id, true),
         onclick: () => focusItem(ch.id),
       }),
       renderDiffContent(ch.before || '', ch.after || ''),

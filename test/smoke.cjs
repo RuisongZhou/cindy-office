@@ -75,6 +75,10 @@ async function tool(label, name, args, expectError = false) {
   return r.structuredContent ? { ...r.structuredContent, _meta: r._meta } : r;
 }
 const ui = (label, op, args, expectError) => tool(label, 'presentation_ui', { op, ...args }, expectError);
+function check(label, ok, detail) {
+  if (!ok) failures++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}${ok || detail === undefined ? '' : ` -> ${JSON.stringify(detail).slice(0, 300)}`}`);
+}
 
 async function presentation() {
   const opened = await tool('pptx: open', 'presentation_open', { input: 'deck.pptx' });
@@ -100,26 +104,47 @@ async function document(input, value) {
   const docId = opened._meta.officeDocument.docId;
   const state = await ui(`${input}: state`, 'doc-state', { docId });
   const unit = await ui(`${input}: read section`, 'doc-unit', { docId, unitId: state.lastUnitId });
+  if (input.endsWith('.docx')) {
+    check(`${input}: page view spans multiple AI sections`, state.units.length === 1 && state.sections.length > 1 && unit.units.length === state.sections.length, { views: state.units, sections: state.sections });
+    check(`${input}: page view carries formatting tables`, Boolean(unit.look && unit.look.page && unit.look.runs.length && unit.look.paras.length && unit.items[0].look), unit.look);
+    const missingMedia = await ui(`${input}: missing media returns null`, 'doc-media', { docId, mediaId: 'rId999' });
+    check(`${input}: missing media is null`, missingMedia && missingMedia.image === null, missingMedia);
+    await ui(`${input}: invalid mediaId refused`, 'doc-media', { docId, mediaId: '../bad' }, true);
+  } else if (input.endsWith('.xlsx')) {
+    const b2 = unit.items.find((i) => i.id === 'B2');
+    const e2 = unit.items.find((i) => i.id === 'E2');
+    check(`${input}: spreadsheet view carries styles, freeze and number formats`,
+      Boolean(unit.look && unit.look.styles.length && unit.look.freeze?.r === 1 && unit.look.autoFilter === 'A1:E6' && b2?.look?.d === '1,200' && e2?.look?.d === '0.0%'),
+      { look: unit.look && { styles: unit.look.styles.length, freeze: unit.look.freeze, autoFilter: unit.look.autoFilter }, b2, e2 });
+    const wide = await ui(`${input}: larger sidebar viewport allowed`, 'doc-unit', { docId, unitId: state.lastUnitId, range: 'A1:P40' });
+    check(`${input}: larger viewport returned 16x40`, wide.columns.length === 16 && wide.rows.length === 40, { cols: wide.columns.length, rows: wide.rows.length });
+    const { formatExcelValue } = require(path.join(ROOT, 'node', 'lib', 'document', 'excel-look.cjs'));
+    check('excel-look: date format with escaped hyphens', formatExcelValue('46310', 'n', 'yyyy\\-mm\\-dd', false).text === '2026-10-15');
+    check('excel-look: negative red currency format', (() => {
+      const r = formatExcelValue('-13200', 'n', '¥#,##0.00;[Red](¥#,##0.00);"-"', false);
+      return r.text === '(¥13,200.00)' && r.color === '#C00000';
+    })());
+  }
   const item = unit.items.find((i) => i.editable);
-  const edit = { docId, unitId: unit.id, range: unit.range, baseVersion: unit.version, edits: [{ id: item.id, value }] };
+  const secondSection = input.endsWith('.docx') ? unit.units[1] : null;
+  const secondItem = secondSection ? unit.items.find((i) => i.editable && Number(i.id.slice(1)) >= secondSection.start) : null;
+  const edit = { docId, unitId: unit.id, range: unit.range, baseVersion: unit.version, edits: [{ id: item.id, value }, ...(secondItem ? [{ id: secondItem.id, value: `${value} 2` }] : [])] };
   await ui(`${input}: save`, 'doc-save', edit);
   await ui(`${input}: stale save refused`, 'doc-save', edit, true);
   await ui(`${input}: undo`, 'doc-undo', { docId });
   const fresh = await ui(`${input}: read section again`, 'doc-unit', { docId, unitId: unit.id, range: unit.range });
-  const asked = await ui(`${input}: ask AI`, 'doc-ask', { docId, unitId: unit.id, range: unit.range, baseVersion: fresh.version, instruction: 'Improve', targetId: item.id });
+  const askTarget = secondItem || item;
+  const askUnit = secondSection ? secondSection.id : unit.id;
+  const asked = await ui(`${input}: ask AI`, 'doc-ask', { docId, unitId: askUnit, range: unit.range, baseVersion: fresh.version, instruction: 'Improve', targetId: askTarget.id });
   const requestId = asked.request.requestId;
   await tool(`${input}: AI reads the request`, 'document_read_section', { request_id: requestId });
-  await tool(`${input}: AI proposes`, 'document_propose_edit', { request_id: requestId, edits: [{ id: item.id, value }] });
+  await tool(`${input}: AI proposes`, 'document_propose_edit', { request_id: requestId, edits: [{ id: askTarget.id, value }] });
   await ui(`${input}: apply proposal`, 'doc-resolve', { docId, requestId, action: 'apply' });
 }
 
 async function filePicker() {
   // The worker's home folder is sandbox/home; the task folder sandbox/work lies outside it.
   const home = fs.realpathSync(path.join(sandbox, 'home'));
-  const check = (label, ok, detail) => {
-    if (!ok) failures++;
-    console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}${ok ? '' : ` -> ${JSON.stringify(detail).slice(0, 300)}`}`);
-  };
   fs.mkdirSync(path.join(work, 'sub', '.hidden'), { recursive: true });
   fs.copyFileSync(path.join(work, 'budget.xlsx'), path.join(work, 'sub', 'nested.xlsx'));
   fs.copyFileSync(path.join(work, 'budget.xlsx'), path.join(work, 'sub', '.hidden', 'skip.xlsx'));

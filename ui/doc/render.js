@@ -44,23 +44,25 @@ function selectItem(id, opts) {
   }
 }
 
-function focusItem(id) {
+function focusItem(id, atStart) {
   selectItem(id, { scroll: true });
   if (isWord()) {
-    const area = root.querySelector(`.de-para[data-item-id="${CSS.escape(id)}"] .de-para-input`);
-    if (area) area.focus();
+    const host = root.querySelector(`.de-pw[data-item-id="${CSS.escape(id)}"] .de-t[contenteditable]`);
+    if (host) placeCaret(host, !atStart);
   } else if (isExcel()) {
     const cell = root.querySelector(`.de-cell[data-item-id="${CSS.escape(id)}"]`);
     if (cell) cell.focus();
   }
 }
 
+/** Move to the next (or previous) editable paragraph; false when there is none. */
 function stepWordFocus(fromId, delta) {
-  if (!currentUnit) return;
+  if (!currentUnit) return false;
   const editableItems = currentUnit.items.filter((it) => it.editable);
   const idx = editableItems.findIndex((it) => it.id === fromId);
   const next = editableItems[idx + delta];
-  if (next) focusItem(next.id);
+  if (next) focusItem(next.id, delta > 0);
+  return Boolean(next);
 }
 
 // ------------------------------------------------------------------ Rendering
@@ -74,6 +76,7 @@ function renderAll(opts) {
   P.renderChrome();
   renderToolbar();
   renderExcelBar();
+  renderExcelSheetTabs();
   renderBanners();
   if (options.rebuildWorkspace) renderWorkspace();
   else syncWorkspaceMarks();
@@ -83,7 +86,9 @@ function renderAll(opts) {
 function renderToolbar() {
   if (!active) return;
   const u = unitById(currentUnitId);
-  const label = (currentUnit && currentUnit.label) || (u && u.label) || '';
+  // A document that fits on one page view needs no section name.
+  const whole = isWord() && docState && docState.units && docState.units.length === 1;
+  const label = whole ? T.wholeDoc : (currentUnit && currentUnit.label) || (u && u.label) || '';
   const dirtyCount = drafts.size;
 
   const info = h('div', { class: 'de-toolbar-info' },
@@ -195,7 +200,7 @@ function syncWorkspaceMarks() {
   const proposed = proposedItemIds();
 
   if (isWord()) {
-    for (const row of workspaceEl.querySelectorAll('.de-para')) {
+    for (const row of workspaceEl.querySelectorAll('.de-pw')) {
       const id = row.dataset.itemId;
       const dirty = drafts.has(id);
       const prop = proposed.has(id);
@@ -204,33 +209,24 @@ function syncWorkspaceMarks() {
       row.classList.toggle('is-proposed', prop);
       const revertBtn = row.querySelector('[data-role="revert-item"]');
       if (revertBtn) revertBtn.hidden = !dirty;
-      const flags = row.querySelector('.de-para-flags');
-      if (flags) {
-        let dirtyEl = flags.querySelector('[data-flag="dirty"]');
-        if (dirty && !dirtyEl) {
-          dirtyEl = h('span', { class: 'de-flag dirty', 'data-flag': 'dirty', text: '*' });
-          flags.append(dirtyEl);
-        } else if (!dirty && dirtyEl) dirtyEl.remove();
-
-        let propEl = flags.querySelector('[data-flag="proposed"]');
-        if (prop && !propEl) {
-          propEl = h('span', { class: 'de-flag proposed', 'data-flag': 'proposed', text: T.badgeProposal });
-          flags.append(propEl);
-        } else if (!prop && propEl) propEl.remove();
-      }
     }
     return;
   }
 
   if (isExcel()) {
+    const selCell = selectedId ? root.querySelector(`.de-cell[data-item-id="${CSS.escape(selectedId)}"]`) : null;
     const selAddr = selectedId ? parseCellAddr(selectedId) : null;
-    const selCol = selAddr ? colToLetters(selAddr.col) : '';
-    const selRow = selAddr ? String(selAddr.row) : '';
+    const selColStart = selAddr ? selAddr.col : -1;
+    const selColEnd = selAddr ? selAddr.col + Math.max(1, (selCell && selCell.colSpan) || 1) - 1 : -1;
+    const selRowStart = selAddr ? selAddr.row : -1;
+    const selRowEnd = selAddr ? selAddr.row + Math.max(1, (selCell && selCell.rowSpan) || 1) - 1 : -1;
     for (const th of workspaceEl.querySelectorAll('[data-col-hdr]')) {
-      th.classList.toggle('is-active-hdr', th.dataset.colHdr === selCol);
+      const c = parseCellAddr(`${th.dataset.colHdr}1`)?.col ?? -1;
+      th.classList.toggle('is-active-hdr', c >= selColStart && c <= selColEnd);
     }
     for (const th of workspaceEl.querySelectorAll('[data-row-hdr]')) {
-      th.classList.toggle('is-active-hdr', th.dataset.rowHdr === selRow);
+      const r = Number(th.dataset.rowHdr);
+      th.classList.toggle('is-active-hdr', r >= selRowStart && r <= selRowEnd);
     }
     for (const td of workspaceEl.querySelectorAll('.de-cell')) {
       const id = td.dataset.itemId;

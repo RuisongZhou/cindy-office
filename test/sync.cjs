@@ -107,6 +107,11 @@ async function document(input, kind, value) {
   const state = await panel(`${input}: state`, 'doc-state', at);
   check(`${input}: state is remote and writable`, state.remote === true && state.readOnly === false && state.kind === kind && state.units.length > 0, state);
   const unit = await panel(`${input}: read section`, 'doc-unit', { ...at, unitId: state.lastUnitId, ...(kind === 'excel' ? { range: 'A1:J20' } : {}) });
+  if (kind === 'word') {
+    check(`${input}: remote page view carries formatting`, Boolean(state.sections && unit.look && unit.look.page && unit.items[0].look), { sections: state.sections, look: unit.look });
+  } else if (kind === 'excel') {
+    check(`${input}: remote spreadsheet view carries formatting`, Boolean(unit.look && unit.look.styles.length && unit.look.freeze?.r === 1), unit.look);
+  }
   const item = unit.items.find((i) => i.editable);
   const edit = { ...at, unitId: unit.id, ...(unit.range ? { range: unit.range } : {}), baseVersion: unit.version, edits: [{ id: item.id, value }] };
   const saved = await panel(`${input}: save`, 'doc-save', edit);

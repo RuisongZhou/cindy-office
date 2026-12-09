@@ -895,23 +895,57 @@ body.inline.deck #viewer{min-height:0}
 
 /* Word / Excel editor: range and formula bar, banners, workspace and the Word paragraph list. */
 
-/* ---- Excel range & formula bar ---- */
+/* ---- Excel formula bar & optional range pan strip ---- */
 #docEditor .de-excel-bar {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 7px 10px;
+  gap: 5px;
+  padding: 6px 10px;
   background: var(--bg);
   border-bottom: 1px solid var(--line-subtle);
   flex-shrink: 0;
 }
 
-#docEditor .de-range-row,
-#docEditor .de-formula-row {
+#docEditor .de-formula-row,
+#docEditor .de-range-bar {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
+}
+
+#docEditor .de-name-box {
+  width: 72px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 5px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+#docEditor .de-fx-tag {
+  font: italic 600 13px Georgia, "Times New Roman", serif;
+  color: var(--muted);
+  padding: 0 2px;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+#docEditor .de-fx-tag.is-formula {
+  color: #217346;
+}
+
+#docEditor .de-formula-input {
+  flex: 1;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 5px;
+  font-size: 12.5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 #docEditor .de-nav-group {
@@ -919,65 +953,24 @@ body.inline.deck #viewer{min-height:0}
   align-items: center;
   gap: 2px;
   padding: 2px;
-  border-radius: 8px;
+  border-radius: 7px;
   background: var(--soft);
   border: 1px solid var(--line-subtle);
   flex-shrink: 0;
 }
 
 #docEditor .de-nav-group .de-btn.de-icon {
-  width: 24px;
-  height: 22px;
-  border-radius: 6px;
+  width: 22px;
+  height: 20px;
+  border-radius: 5px;
 }
 
-#docEditor .de-range-form {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  flex: 1;
-  min-width: 0;
-}
-
-#docEditor .de-range-input {
-  flex: 1;
-  min-width: 72px;
-  max-width: 150px;
-  height: 26px;
-  padding: 0 8px;
-  font-size: 12px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  text-transform: uppercase;
-}
-
-#docEditor .de-cell-addr {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 44px;
-  height: 26px;
-  padding: 0 7px;
-  border-radius: 7px;
-  background: var(--soft);
-  border: 1px solid var(--line-subtle);
+#docEditor .de-range-meta {
   font-size: 11.5px;
-  font-weight: 600;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   color: var(--muted);
-  flex-shrink: 0;
-}
-
-#docEditor .de-cell-addr.is-formula {
-  color: var(--accent);
-  border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
-}
-
-#docEditor .de-formula-input {
-  flex: 1;
-  height: 26px;
-  padding: 0 8px;
-  font-size: 12.5px;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 #docEditor .de-lock-tag {
@@ -1084,167 +1077,261 @@ body.inline.deck #viewer{min-height:0}
   to { background-position: 0 0; }
 }
 
-/* ---- Word paragraph list ---- */
-#docEditor .de-word-list {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px 10px;
+/* ---- Word page view ---- */
+/* The desk is the grey area around the paper; the paper stays white in dark mode too, as in Word. */
+#docEditor.de-word .de-workspace {
+  background: color-mix(in srgb, var(--fg) 7%, var(--bg));
 }
 
-#docEditor .de-para {
+#docEditor .de-desk {
   display: flex;
   flex-direction: column;
-  gap: 3px;
-  padding: 6px 8px;
-  border-radius: 8px;
-  border: 1px solid var(--line-subtle);
+  align-items: center;
+  gap: 14px;
+  padding: 14px 10px 24px;
+  min-height: 100%;
+  box-sizing: border-box;
+}
+
+#docEditor .de-sheet {
+  position: relative;
+  width: 100%;
+  max-width: var(--page-w);
+  box-sizing: border-box;
+  padding: var(--page-mt) var(--page-mr) var(--page-mb) var(--page-ml);
+  background: #fff;
+  color: #000;
+  border-radius: 2px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 4px 14px rgba(0, 0, 0, 0.06);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 11pt;
+  line-height: 1.2;
+  overflow-wrap: break-word;
+  text-align: left;
+}
+
+#docEditor .de-pw {
+  position: relative;
+  border-radius: 2px;
+}
+
+#docEditor .de-p {
+  min-height: 1lh;
+  white-space: pre-wrap;
+  cursor: text;
+}
+
+#docEditor .de-pw.is-locked .de-p {
+  cursor: default;
+}
+
+#docEditor .de-t {
+  outline: none;
+  caret-color: currentColor;
+}
+
+#docEditor .de-mark {
+  display: inline-block;
+  text-indent: 0;
+  user-select: none;
+  white-space: nowrap;
+}
+
+#docEditor .de-tab {
+  display: inline-block;
+  white-space: pre;
+}
+
+/* Margin marks: selected (accent), unsaved (amber), suggested by the AI (green). */
+#docEditor .de-pw::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -9px;
+  width: 3px;
+  border-radius: 2px;
+  background: transparent;
+  pointer-events: none;
+}
+
+#docEditor .de-pw.is-selected::before {
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+#docEditor .de-pw.is-dirty::before {
+  background: var(--warn-color);
+}
+
+#docEditor .de-pw.is-proposed {
+  background: color-mix(in srgb, var(--ok-color) 9%, transparent);
+}
+
+#docEditor .de-pw.is-proposed::before {
+  background: var(--ok-color);
+}
+
+#docEditor .de-pw.is-locked:hover {
+  background: rgba(0, 0, 0, 0.035);
+}
+
+#docEditor td .de-pw::before {
+  left: -5px;
+  width: 2px;
+}
+
+#docEditor .de-ptools {
+  position: absolute;
+  top: -13px;
+  right: -6px;
+  z-index: 2;
+  display: none;
+  align-items: center;
+  gap: 1px;
+  padding: 1px;
+  border-radius: 7px;
   background: var(--bg);
-  transition: border-color 0.14s var(--ease), background-color 0.14s var(--ease);
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  font-size: 12px;
+  line-height: 1;
+  text-indent: 0;
 }
 
-#docEditor .de-para:hover {
-  border-color: var(--line);
-}
-
-#docEditor .de-para.is-selected {
-  border-color: color-mix(in srgb, var(--accent) 65%, var(--line));
-}
-
-#docEditor .de-para.is-dirty {
-  border-left: 3px solid var(--warn-color);
-}
-
-#docEditor .de-para.is-proposed {
-  border-color: color-mix(in srgb, var(--ok-color) 65%, var(--line));
-  background: color-mix(in srgb, var(--ok-color) 4%, var(--bg));
-}
-
-#docEditor .de-para.is-locked {
-  background: var(--soft);
-}
-
-#docEditor .de-para-head {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  min-height: 18px;
-}
-
-#docEditor .de-para-id {
-  font-size: 11px;
-  font-weight: 500;
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  color: var(--faint);
-  padding: 0 4px;
-  border-radius: 4px;
-}
-
-#docEditor .de-para.is-selected .de-para-id {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 11%, transparent);
-}
-
-#docEditor .de-para-flags {
+#docEditor .de-pw:focus-within .de-ptools,
+#docEditor .de-pw.is-selected:hover .de-ptools,
+#docEditor .de-pw.is-dirty:hover .de-ptools {
   display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 11px;
-  color: var(--muted);
 }
 
-#docEditor .de-flag {
-  display: inline-flex;
-  align-items: center;
-  padding: 1px 6px;
-  border-radius: 999px;
-  font-size: 10.5px;
-  font-weight: 500;
+#docEditor .de-ptools:not(:has(button:not([hidden]))) {
+  display: none !important;
 }
 
-#docEditor .de-flag.dirty {
-  color: color-mix(in srgb, var(--warn-color) 85%, var(--fg));
-  background: color-mix(in srgb, var(--warn-color) 15%, transparent);
-}
-
-#docEditor .de-flag.proposed {
-  color: var(--ins-fg);
-  background: color-mix(in srgb, var(--ok-color) 15%, transparent);
-}
-
-#docEditor .de-flag.locked {
-  color: var(--muted);
-  background: var(--hover);
-}
-
-#docEditor .de-para-tools {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-  margin-left: auto;
-  opacity: 0;
-  transition: opacity 0.14s var(--ease);
-}
-
-#docEditor .de-para:hover .de-para-tools,
-#docEditor .de-para.is-selected .de-para-tools,
-#docEditor .de-para:focus-within .de-para-tools {
-  opacity: 1;
-}
-
-#docEditor .de-para-tools .de-btn.de-icon {
+#docEditor .de-ptools .de-btn.de-icon {
   width: 22px;
   height: 22px;
   border-radius: 6px;
 }
 
-#docEditor .de-para-input {
-  width: 100%;
-  min-height: 28px;
-  padding: 4px 6px;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--fg);
-  font-size: 13px;
-  line-height: 1.55;
-  resize: none;
-  overflow: hidden;
-  display: block;
+#docEditor .de-tbl-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 2px 0 6px;
 }
 
-#docEditor .de-para-input:hover:enabled {
-  background: var(--soft);
+#docEditor .de-tbl {
+  max-width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
 }
 
-#docEditor .de-para-input:focus {
-  background: var(--bg);
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent);
-}
-
-#docEditor .de-para-static {
-  padding: 4px 6px;
-  font-size: 13px;
-  line-height: 1.55;
-  color: var(--muted);
-  white-space: pre-wrap;
+#docEditor .de-tbl td {
+  padding: 2px 7px;
+  vertical-align: top;
   overflow-wrap: anywhere;
-  min-height: 26px;
 }
 
-#docEditor .de-para-static.is-empty {
-  color: var(--faint);
-  font-style: italic;
+#docEditor .de-img,
+#docEditor .de-img-ph {
+  display: inline-block;
+  max-width: 100%;
+  height: auto;
+  vertical-align: bottom;
+  text-indent: 0;
 }
 
-/* Word / Excel editor: the Excel grid. */
+#docEditor .de-img-ph {
+  position: relative;
+  box-sizing: border-box;
+  border: 1px dashed #b8bec8;
+  background: #f4f6f9;
+  color: #7a828e;
+  font: 12px -apple-system, BlinkMacSystemFont, sans-serif;
+}
 
-/* ---- Excel spreadsheet grid ---- */
+#docEditor .de-img-ph.is-loading {
+  animation: dePulse 1.4s ease-in-out infinite;
+}
+
+@keyframes dePulse {
+  50% { opacity: 0.55; }
+}
+
+#docEditor .de-img-ph > span {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  text-align: center;
+  overflow: hidden;
+}
+
+#docEditor .de-obj {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px dashed #b8bec8;
+  border-radius: 3px;
+  color: #7a828e;
+  font-size: 0.85em;
+  text-indent: 0;
+}
+
+#docEditor .de-view-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+#docEditor .de-view-nav:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+#docEditor .de-view-nav svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+#docEditor .de-view-nav.down svg {
+  order: 2;
+  transform: rotate(90deg);
+}
+
+#docEditor .de-view-nav.up svg {
+  transform: rotate(90deg);
+}
+
+/* Word / Excel editor: native-looking Excel spreadsheet grid and bottom sheet tabs. */
+
+/* Keep the spreadsheet paper white in dark mode too (like Word), so cell fills and ink contrast stay faithful. */
+#docEditor.de-excel .de-workspace {
+  --xl-green: #217346;
+  --xl-green-soft: #e6f2eb;
+  --xl-hdr-bg: #f3f4f6;
+  --xl-hdr-fg: #58606d;
+  --xl-hdr-line: #cfd4dc;
+  --xl-grid: #e2e5ea;
+  background: #f5f6f8;
+}
+
 #docEditor .de-sheet-wrap {
   width: 100%;
   min-height: 100%;
   padding: 0;
+  background: #fff;
 }
 
 #docEditor .de-grid {
@@ -1252,135 +1339,224 @@ body.inline.deck #viewer{min-height:0}
   border-spacing: 0;
   width: max-content;
   min-width: 100%;
-  background: var(--bg);
-  font-size: 12.5px;
-  line-height: 1.35;
+  background: #fff;
+  color: #111;
+  font-family: Calibri, "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 11pt;
+  line-height: 1.25;
   table-layout: fixed;
 }
 
 #docEditor .de-grid th,
 #docEditor .de-grid td {
-  border-right: 1px solid var(--line-subtle);
-  border-bottom: 1px solid var(--line-subtle);
+  border-right: 1px solid var(--xl-grid);
+  border-bottom: 1px solid var(--xl-grid);
   padding: 0;
   vertical-align: middle;
 }
 
+#docEditor .de-grid.no-gridlines tbody td {
+  border-right-color: transparent;
+  border-bottom-color: transparent;
+}
+
+/* Column headers (A, B, C...) */
 #docEditor .de-grid thead th {
   position: sticky;
   top: 0;
-  z-index: 3;
-  height: 25px;
-  background: var(--soft);
-  color: var(--muted);
+  z-index: 4;
+  height: 24px;
+  background: var(--xl-hdr-bg);
+  color: var(--xl-hdr-fg);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 500;
   text-align: center;
   user-select: none;
-  border-bottom: 1px solid var(--line);
+  border-right: 1px solid var(--xl-hdr-line);
+  border-bottom: 1px solid var(--xl-hdr-line);
 }
 
 #docEditor .de-grid thead th.de-corner {
   left: 0;
-  z-index: 4;
+  z-index: 6;
   width: 40px;
   min-width: 40px;
-  border-right: 1px solid var(--line);
+  background: #e9ecf0;
 }
 
+#docEditor .de-grid thead th.is-frozen-col {
+  z-index: 5;
+}
+
+/* Row headers (1, 2, 3...) */
 #docEditor .de-grid tbody th.de-row-hdr {
   position: sticky;
   left: 0;
   z-index: 2;
   width: 40px;
   min-width: 40px;
-  background: var(--soft);
-  color: var(--muted);
+  background: var(--xl-hdr-bg);
+  color: var(--xl-hdr-fg);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   font-size: 11px;
   font-weight: 500;
   text-align: center;
   font-variant-numeric: tabular-nums;
   user-select: none;
-  border-right: 1px solid var(--line);
+  border-right: 1px solid var(--xl-hdr-line);
+  border-bottom: 1px solid var(--xl-hdr-line);
 }
 
-#docEditor .de-grid thead th.is-active-hdr,
-#docEditor .de-grid tbody th.is-active-hdr {
-  background: color-mix(in srgb, var(--accent) 13%, var(--bg));
-  color: var(--accent);
+#docEditor .de-grid tbody th.de-row-hdr.is-frozen-row {
+  z-index: 4;
 }
 
+/* Active column / row headers in classic Excel green */
+#docEditor .de-grid thead th.is-active-hdr {
+  background: var(--xl-green-soft);
+  color: var(--xl-green);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--xl-green);
+}
+
+#docEditor .de-grid tbody th.de-row-hdr.is-active-hdr {
+  background: var(--xl-green-soft);
+  color: var(--xl-green);
+  font-weight: 600;
+  box-shadow: inset -2px 0 0 var(--xl-green);
+}
+
+/* Cells */
 #docEditor .de-cell {
   position: relative;
-  width: 96px;
-  min-width: 82px;
-  max-width: 180px;
-  height: 29px;
-  background: var(--bg);
+  background: #fff;
+  color: #111;
   cursor: cell;
   outline: none;
+  overflow: hidden;
 }
 
-#docEditor .de-cell:hover {
-  background: color-mix(in srgb, var(--accent) 4%, var(--bg));
+#docEditor .de-cell.is-frozen-row {
+  position: sticky;
+  z-index: 2;
+}
+
+#docEditor .de-cell.is-frozen-col {
+  position: sticky;
+  z-index: 2;
+}
+
+#docEditor .de-cell.is-frozen-row.is-frozen-col {
+  z-index: 3;
+}
+
+/* Freeze pane dividers */
+#docEditor .de-grid .is-freeze-bottom {
+  border-bottom: 1.5px solid #9aa3b2 !important;
+}
+
+#docEditor .de-grid .is-freeze-right {
+  border-right: 1.5px solid #9aa3b2 !important;
 }
 
 #docEditor .de-cell.is-locked {
-  background: var(--soft);
-  color: var(--muted);
   cursor: default;
 }
 
+/* Subtle indicators for unsaved / AI proposed cells that don't wipe out author cell fills */
 #docEditor .de-cell.is-dirty {
-  background: color-mix(in srgb, var(--warn-color) 11%, var(--bg));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn-color) 60%, transparent);
 }
 
 #docEditor .de-cell.is-proposed {
-  background: color-mix(in srgb, var(--ok-color) 11%, var(--bg));
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ok-color) 70%, transparent);
+  box-shadow: inset 0 0 0 2px #16a34a;
 }
 
+/* Active selected cell: classic Excel green outline */
 #docEditor .de-cell.is-selected {
-  box-shadow: inset 0 0 0 2px var(--accent);
-  z-index: 1;
+  box-shadow: inset 0 0 0 2px var(--xl-green);
+  z-index: 3;
+}
+
+#docEditor .de-cell.is-frozen-row.is-selected,
+#docEditor .de-cell.is-frozen-col.is-selected {
+  z-index: 4;
 }
 
 #docEditor .de-cell.is-editing {
   padding: 0;
-  background: var(--bg);
-  z-index: 2;
+  background: #fff !important;
+  color: #111 !important;
+  z-index: 5;
+  overflow: visible;
 }
 
 #docEditor .de-cell-text {
   display: block;
   width: 100%;
-  height: 100%;
-  padding: 5px 7px;
+  padding: 2px 6px;
+  padding-left: calc(6px + var(--cell-indent, 0px));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-#docEditor .de-cell.is-formula .de-cell-text {
-  color: var(--accent);
-  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  font-size: 12px;
+#docEditor .de-cell[data-af] .de-cell-text {
+  padding-right: 20px;
 }
 
-#docEditor .de-cell.is-num .de-cell-text {
+#docEditor .de-cell.is-wrap .de-cell-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+
+#docEditor .de-cell.is-formula .de-cell-text {
+  color: #1d4ed8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
+}
+
+#docEditor .de-cell.is-num {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
+#docEditor .de-cell.is-center {
+  text-align: center;
+}
+
+/* AutoFilter dropdown hint on header cells */
+#docEditor .de-af-btn {
+  position: absolute;
+  right: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.72);
+  color: #4b5563;
+  font-size: 9px;
+  line-height: 14px;
+  text-align: center;
+  pointer-events: none;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+
+/* Corner dots for dirty (amber top-right) and AI proposal (green bottom-right) */
 #docEditor .de-cell.is-dirty::after {
   content: '';
   position: absolute;
   top: 2px;
   right: 2px;
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
   background: var(--warn-color);
+  box-shadow: 0 0 0 1px #fff;
   pointer-events: none;
 }
 
@@ -1389,26 +1565,78 @@ body.inline.deck #viewer{min-height:0}
   position: absolute;
   bottom: 2px;
   right: 2px;
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
   border-radius: 50%;
-  background: var(--ok-color);
+  background: #16a34a;
+  box-shadow: 0 0 0 1px #fff;
   pointer-events: none;
 }
 
 #docEditor .de-cell-editor {
   display: block;
   width: 100%;
-  height: 29px;
-  padding: 0 6px;
+  height: 100%;
+  min-height: 22px;
+  padding: 1px 5px;
   border: 0 !important;
   border-radius: 0 !important;
   box-shadow: none !important;
-  background: var(--bg);
-  color: var(--fg);
+  background: #fff !important;
+  color: #111 !important;
   font-size: 12.5px;
   font-family: inherit;
   outline: none;
+}
+
+/* ---- Bottom Excel sheet tab bar ---- */
+#docEditor .de-sheet-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 0 8px;
+  height: 30px;
+  background: var(--soft);
+  border-top: 1px solid var(--line);
+  overflow-x: auto;
+  overflow-y: hidden;
+  flex-shrink: 0;
+  scrollbar-width: none;
+}
+
+#docEditor .de-sheet-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+#docEditor .de-sheet-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+  border: 0 !important;
+  border-right: 1px solid var(--line-subtle) !important;
+  border-radius: 0 !important;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.12s var(--ease), color 0.12s var(--ease);
+}
+
+#docEditor .de-sheet-tab:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+#docEditor .de-sheet-tab.is-active {
+  background: var(--bg);
+  color: #217346;
+  font-weight: 600;
+  box-shadow: inset 0 -2.5px 0 #217346;
 }
 
 /* Word / Excel editor: AI dock, proposal diff, scrollbars and narrow sidebars. */

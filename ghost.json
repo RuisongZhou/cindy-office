@@ -711,6 +711,7 @@
               "doc-cancel",
               "doc-resolve",
               "doc-export",
+              "doc-media",
               "open-preview-sidebar",
               "files",
               "open-file",
@@ -848,6 +849,10 @@
             "type": "string",
             "minLength": 1,
             "maxLength": 4096
+          },
+          "mediaId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]{1,64}$"
           }
         },
         "required": [

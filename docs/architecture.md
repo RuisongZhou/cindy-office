@@ -34,7 +34,7 @@ joins the files below in this order. They share one script scope; only `core.js`
 | `ops/tools.cjs` | status, render, convert, recalculate |
 | `ops/preview.cjs` | the sidebar preview and the per-task file index the editors share |
 | `deck/` | the presentation editor: `store.cjs` (saved state, edited copy), `slides.cjs`, `requests.cjs` |
-| `document/` | the Word / Excel editor (`editor.cjs`) and reading / writing the package (`content.cjs`) |
+| `document/` | the Word / Excel editor (`editor.cjs`), reading / writing the package (`content.cjs`), and formatting (`word-look.cjs`, `excel-look.cjs`) |
 | `i18n.cjs`, `i18n/` | the worker's text; `en.cjs` and `zh.cjs` have the same keys |
 | `pptx.cjs`, `ooxml.cjs`, `xml.cjs`, `zip.cjs`, `pdf.cjs` | file formats |
 | `engines.cjs`, `soffice.cjs`, `msoffice.cjs`, `officecli.cjs` | the programs that do the work |

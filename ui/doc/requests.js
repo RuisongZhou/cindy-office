@@ -35,8 +35,9 @@ async function sendAsk(custom) {
   try {
     const r = await P.ask('doc-ask', {
       docId: docIdOf(),
-      unitId: currentUnit.id,
-      ...(isExcel() ? { range: currentUnit.range } : {}),
+      // The AI works on one section: the one holding the paragraph (or a <=12x30 Excel range).
+      unitId: sectionOf(validTarget || selectedId || (currentUnit.items[0] && currentUnit.items[0].id)),
+      ...(isExcel() ? { range: excelAiRange(validTarget || selectedId) } : {}),
       baseVersion: currentUnit.version,
       instruction,
       ...(validTarget ? { targetId: validTarget } : {}),
@@ -107,7 +108,7 @@ async function resolveRequest(r, action) {
     await loadState();
     if (action === 'apply') {
       drafts.clear();
-      const targetRange = isExcel() ? (r.range || currentRange) : undefined;
+      const targetRange = isExcel() ? (rangeContains(currentRange, r.range) ? currentRange : (r.range || currentRange)) : undefined;
       await loadUnit(r.unitId, targetRange, { remember: true });
       status(T.applied(scopeText(r.unitId, r.range)), false, docState && docState.undo ? { label: T.undo, run: undo } : null);
     } else {
@@ -128,7 +129,7 @@ async function regenerateRequest(r) {
   if (!isWritable()) return;
   if (!await confirmDiscardDrafts()) return;
   const targetRange = isExcel() ? (r.range || DEFAULT_RANGE) : undefined;
-  if (currentUnitId !== r.unitId || (isExcel() && targetRange && currentRange !== targetRange)) {
+  if (!coversUnit(r.unitId) || (isExcel() && targetRange && currentRange !== targetRange)) {
     const ok = await loadUnit(r.unitId, targetRange, { remember: true });
     if (!ok) return;
   } else {
@@ -144,8 +145,8 @@ async function regenerateRequest(r) {
 async function jumpToRequest(r) {
   if (!r) return;
   focusRequestId = r.requestId;
-  const sameUnit = currentUnit && currentUnit.id === r.unitId;
-  const sameRange = !isExcel() || !r.range || (currentUnit && currentUnit.range && currentUnit.range.toUpperCase() === r.range.toUpperCase());
+  const sameUnit = coversUnit(r.unitId);
+  const sameRange = !isExcel() || !r.range || (currentUnit && currentUnit.range && rangeContains(currentUnit.range, r.range));
   if (!sameUnit || !sameRange) {
     if (!await confirmDiscardDrafts()) return;
     await loadUnit(r.unitId, isExcel() ? (r.range || DEFAULT_RANGE) : undefined, { remember: true, focusId: r.targetId });

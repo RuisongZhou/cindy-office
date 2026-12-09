@@ -58,7 +58,7 @@ async function loadUnit(unitId, range, opts) {
   const id = docIdOf();
   const targetUnit = unitId || currentUnitId || (docState && docState.lastUnitId) || (docState && docState.units[0] && docState.units[0].id);
   if (!targetUnit) return false;
-  const targetRange = isExcel() ? (range || sheetRanges.get(targetUnit) || DEFAULT_RANGE) : undefined;
+  const targetRange = isExcel() ? (range || sheetRanges.get(targetUnit) || undefined) : undefined;
 
   loadingUnit = true;
   loadError = null;
@@ -75,6 +75,7 @@ async function loadUnit(unitId, range, opts) {
       remember: Boolean(options.remember),
     });
     if (!active || mine !== unitSeq || docIdOf() !== id) return false;
+    const switchedUnit = Boolean(currentUnitId && currentUnitId !== model.id);
     currentUnit = model;
     currentUnitId = model.id;
     if (model.kind === 'excel') {
@@ -85,12 +86,13 @@ async function loadUnit(unitId, range, opts) {
     externalChanged = false;
     loadError = null;
 
-    // Pick selection: explicit focusId, keep existing if still present, else first item.
+    // Pick selection: explicit focusId, keep existing on same unit, else first item.
     if (options.focusId && model.items.some((it) => it.id === options.focusId)) {
       selectedId = options.focusId;
-    } else if (!selectedId || !model.items.some((it) => it.id === selectedId)) {
+    } else if (switchedUnit || !selectedId || !model.items.some((it) => it.id === selectedId)) {
+      // A page starts with nothing selected; a sheet starts on its first cell.
       const firstEditable = model.items.find((it) => it.editable);
-      selectedId = (firstEditable || model.items[0] || {}).id || null;
+      selectedId = model.kind === 'word' ? null : (firstEditable || model.items[0] || {}).id || null;
     }
     if (composer && composer.targetId && !model.items.some((it) => it.id === composer.targetId && it.editable)) {
       composer.targetId = null;

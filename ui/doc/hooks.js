@@ -62,7 +62,7 @@ async function open(record, options) {
   const mine = ++openSeq;
   const switching = !active || !docState || docState.docId !== record.docId;
 
-  if (!switching && opts.slideId && opts.slideId !== currentUnitId) {
+  if (!switching && opts.slideId && !coversUnit(opts.slideId)) {
     if (!await confirmDiscardDrafts()) return;
   }
 
@@ -119,11 +119,11 @@ async function open(record, options) {
     || (docState.lastUnitId && unitById(docState.lastUnitId) ? docState.lastUnitId : null)
     || (docState.units[0] && docState.units[0].id);
 
-  const sameAlreadyLoaded = !switching && currentUnit && currentUnit.id === targetUnit && drafts.size > 0;
+  const sameAlreadyLoaded = !switching && currentUnit && coversUnit(targetUnit) && drafts.size > 0;
   if (sameAlreadyLoaded) {
     renderAll();
   } else if (targetUnit) {
-    await loadUnit(targetUnit, isExcel() ? (sheetRanges.get(targetUnit) || DEFAULT_RANGE) : undefined, { remember: Boolean(opts.slideId) });
+    await loadUnit(targetUnit, isExcel() ? sheetRanges.get(targetUnit) : undefined, { remember: Boolean(opts.slideId) });
   } else {
     renderAll({ rebuildWorkspace: true });
   }
@@ -156,6 +156,8 @@ function close() {
   root.classList.remove('de-word', 'de-excel', 'de-readonly');
   toolbarEl.replaceChildren();
   excelBarEl.hidden = true;
+  sheetTabsEl.hidden = true;
+  sheetTabsEl.replaceChildren();
   bannersEl.replaceChildren();
   workspaceEl.replaceChildren();
   aiEl.replaceChildren();
@@ -205,12 +207,12 @@ async function step(delta) {
   if (!active || !docState || !docState.units || !docState.units.length) return;
   const idx = docState.units.findIndex((u) => u.id === currentUnitId);
   const next = docState.units[idx + delta];
-  if (next) await navigateUnit(next.id, isExcel() ? (sheetRanges.get(next.id) || DEFAULT_RANGE) : undefined, { remember: true });
+  if (next) await navigateUnit(next.id, isExcel() ? sheetRanges.get(next.id) : undefined, { remember: true });
 }
 
 async function select(unitId) {
   if (!active || !docState || !unitById(unitId)) return;
-  await navigateUnit(unitId, isExcel() ? (sheetRanges.get(unitId) || DEFAULT_RANGE) : undefined, { remember: true });
+  await navigateUnit(unitId, isExcel() ? sheetRanges.get(unitId) : undefined, { remember: true });
 }
 
 async function reload() {

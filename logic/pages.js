@@ -168,7 +168,7 @@ async function offerEditedFile(ctx, file, slide) {
 const NAV_FRESH_MS = 2 * 60 * 1000;
 function documentWorker(method, m) {
   const fields = pick(m, ['docId', 'unitId', 'range', 'remember', 'baseVersion', 'edits',
-    'instruction', 'targetId', 'requestId', 'action', 'delivery', 'offset']);
+    'instruction', 'targetId', 'requestId', 'action', 'delivery', 'offset', 'view', 'look', 'mediaId']);
   return worker(`doc/${method}`, { ...fields, sessionId: m.session, access: m.access }, m.reqId);
 }
 
@@ -177,7 +177,7 @@ async function openEditorTarget(m) {
   const record = all.docs.find((doc) => doc.docId === m.docId);
   if (!record?.editable) throw new ToolError('PREVIEW_EXPIRED', t('requestFailed'));
   if (record.editor) {
-    const unit = await documentWorker('unit', { ...m, remember: true });
+    const unit = await documentWorker('unit', { ...m, remember: true, view: true });
     return { docId: m.docId, slideId: unit.id, editor: record.editor };
   }
   const { lastSlideId } = await worker('deck/locate', { docId: m.docId }, m.reqId);
@@ -210,8 +210,10 @@ const UI_OPS = {
   'doc-state': async (m) => Object.assign(await stateWithProgress(m, 'doc'), {
     readOnly: m.access.readOnly !== false || m.access.local !== true,
   }),
-  'doc-unit': (m) => documentWorker('unit', m),
-  'doc-save': (m) => documentWorker('save', m),
+  // The editor reads and saves page views, drawn with the document's own formatting.
+  'doc-unit': (m) => documentWorker('unit', { ...m, view: true, look: true }),
+  'doc-save': (m) => documentWorker('save', { ...m, view: true }),
+  'doc-media': (m) => documentWorker('media', m),
   'doc-undo': (m) => documentWorker('undo', m),
   'doc-ask': (m) => askDocument(m),
   'doc-cancel': (m) => cancelRequest(m, 'doc'),
@@ -254,7 +256,7 @@ const UI_OPS = {
     return rest;
   },
 };
-const UI_FIELDS = ['docId', 'slideId', 'remember', 'from', 'count', 'page', 'refresh', 'revision', 'baseVersion', 'changes', 'instruction', 'selection', 'replaces', 'requestId', 'action', 'offset', 'unitId', 'range', 'edits', 'targetId', 'path'];
+const UI_FIELDS = ['docId', 'slideId', 'remember', 'from', 'count', 'page', 'refresh', 'revision', 'baseVersion', 'changes', 'instruction', 'selection', 'replaces', 'requestId', 'action', 'offset', 'unitId', 'range', 'edits', 'targetId', 'path', 'mediaId'];
 const UI_DOCLESS = new Set(['state', 'nav', 'files', 'open-file', 'reveal']);
 
 servePage(channel, PAGE_OPS, true);
@@ -264,7 +266,7 @@ const remotePanel = new BroadcastChannel('office-kit-remote-ppt');
 // its file list) without the AI, and the files other computers share.
 const PANEL_SESSION = 'office-panel';
 const PANEL_OPS = new Set(['state', 'page', 'check', 'files', 'open-file', 'reveal', 'deck-state', 'deck-slide', 'deck-save', 'deck-undo',
-  'doc-state', 'doc-unit', 'doc-save', 'doc-undo']);
+  'doc-state', 'doc-unit', 'doc-save', 'doc-undo', 'doc-media']);
 async function panelOperation(args) {
   const op = typeof args.op === 'string' && PANEL_OPS.has(args.op) ? args.op : null;
   if (!op) throw new ToolError('INVALID_ARGS', t('unknownRequest'));
