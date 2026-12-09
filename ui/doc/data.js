@@ -223,7 +223,7 @@ async function undo() {
   undoing = true;
   P.renderChrome();
   try {
-    const r = await P.ask('doc-undo', { docId: docIdOf() });
+    const r = await P.ask('doc-undo', { docId: docIdOf(), ...(isRemote() && docState.undo.id ? { undoId: docState.undo.id } : {}) });
     await loadState();
     const targetUnit = (r && r.unitId) || currentUnitId;
     const targetRange = isExcel() ? ((r && r.range) || currentRange) : undefined;

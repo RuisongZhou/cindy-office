@@ -6,7 +6,6 @@
   const TEXT = {
     en: {
       emptyTitle: 'No file open',
-      remoteTitle: 'No shared presentations',
       emptyHint: '',
       rendering: (n) => `Rendering page ${n}…`, loading: 'Loading…', checking: 'Reloading…',
       page: 'page', slide: 'slide', sheet: 'sheet',
@@ -20,7 +19,6 @@
     },
     zh: {
       emptyTitle: '未打开文件',
-      remoteTitle: '暂无共享的 PPT',
       emptyHint: '',
       rendering: (n) => `渲染第 ${n} 页…`, loading: '加载中…', checking: '刷新中…',
       page: '页', slide: '页', sheet: '个工作表',
@@ -148,7 +146,7 @@
   }
 
   function renderChrome() {
-    els.emptyTitle.textContent = embed?.kind === 'remote-ppt' ? t.remoteTitle : t.emptyTitle;
+    els.emptyTitle.textContent = t.emptyTitle;
     els.emptyHint.textContent = t.emptyHint;
     for (const [el, label] of [[els.prev, t.prev], [els.next, t.next], [els.refresh, t.refresh], [els.zoomIn, t.zoomIn], [els.zoomOut, t.zoomOut], [els.zoomFit, t.zoomFit], [els.docs, t.docs], [els.pageSelect, t.pages]]) {
       el.title = label;
@@ -162,7 +160,8 @@
         const option = document.createElement('option');
         option.value = d.docId;
         // Two previewed files can share a name (e.g. a/deck.pptx and b/deck.pptx): show their paths then.
-        option.textContent = docs.some((o) => o !== d && o.name === d.name) ? d.path : d.name;
+        // Shared files always name the computer they come from.
+        option.textContent = d.remote || docs.some((o) => o !== d && o.name === d.name) ? d.path : d.name;
         option.title = d.path;
         return option;
       }));
@@ -323,6 +322,7 @@
     if (embed && embed.kind !== 'card-preview') installEditors();
     await loadLocale();
     renderChrome();
+    window.OfficeFileBrowser?.setup();
     if (!session) return;
     try {
       const state = await refreshList();
@@ -334,6 +334,8 @@
         if (target.requestId && hooks.proposal) await hooks.proposal(target);
         return;
       }
+      // Opened without a file to show (from the tab or the task menu): let the user pick one.
+      if ((embed?.kind === 'sidebar' || embed?.kind === 'remote-ppt') && window.OfficeFileBrowser) { window.OfficeFileBrowser.open(); return; }
       if (state.current) await openDoc(state.current, docs.find((d) => d.docId === state.current)?.lastPage);
     } catch (error) {
       setStatus(error.message || t.failed, true);

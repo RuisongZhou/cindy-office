@@ -79,8 +79,27 @@ const callRemote = window.createRemotePptTransport(
   () => new Error(T().syncExpired),
 );
 
+// Files other computers shared with this one, as last read for the editor tab's file list.
+// Requests about them travel over device sync; everything else stays with the task.
+let shared = [];
+const isShared = (docId) => typeof docId === 'string' && shared.some((d) => d.docId === docId);
+
 async function call(op, fields, onProgress, timeout) {
   if (remotePpt) return callRemote(op, fields, onProgress, timeout);
+  if (sidebar) {
+    if (op === 'shared') {
+      const data = await callRemote('state', {}, onProgress, timeout);
+      shared = (data.docs || []).map((d) => ({ ...d, remote: true }));
+      return { docs: shared };
+    }
+    if (isShared(fields?.docId)) return callRemote(op, fields, onProgress, timeout);
+    if (op === 'state') {
+      const local = await tool('presentation_ui', { ...fields, op }, onProgress, timeout);
+      // Expired shares drop out of the list; the task's files keep their order.
+      shared = shared.filter((d) => d.expiresAt > Date.now());
+      return { ...local, docs: [...local.docs, ...shared] };
+    }
+  }
   const card = documentCard || deck;
   const args = { ...(!sidebar && card ? { docId: card.docId } : {}), ...fields, op };
   return tool('presentation_ui', args, onProgress, timeout);

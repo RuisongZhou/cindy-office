@@ -161,6 +161,9 @@ const docIdOf = () => (docState && docState.docId) || (P.doc && P.doc.docId);
 const isWord = () => (docState && docState.kind === 'word') || (currentUnit && currentUnit.kind === 'word');
 const isExcel = () => (docState && docState.kind === 'excel') || (currentUnit && currentUnit.kind === 'excel');
 const isWritable = () => Boolean(docState && !docState.readOnly);
+// A file shared from another computer: edit, save and undo only; AI requests stay with its source task.
+const isRemote = () => Boolean((docState && docState.remote) || (P.embed && P.embed.kind === 'remote-ppt'));
+const canAsk = () => isWritable() && !isRemote();
 
 function unitById(id) {
   return docState && docState.units ? docState.units.find((u) => u.id === id) || null : null;

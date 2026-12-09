@@ -37,6 +37,8 @@ module.exports = {
   notFound: (p) => `File not found: ${p}`,
   notFoundHint: 'Check the path; relative paths start at the task\'s working folder.',
   outsideWorkdir: (p) => `${p} is outside the task's working folder.`,
+  outsideHome: (p) => `${p} is outside your home folder.`,
+  revealFailed: 'Could not open the folder.',
   copyIntoWorkdirHint: 'Copy the file into the working folder first, then pass the copy.',
   notAFile: (p) => `${p} is not a file.`,
   tooLarge: (p, mb) => `${p} is larger than ${mb} MB.`,

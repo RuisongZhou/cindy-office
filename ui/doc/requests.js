@@ -4,7 +4,7 @@
 
 // ------------------------------------------------------------------ AI requests
 function openComposer(overrideTargetId) {
-  if (!isWritable() || !currentUnit) return;
+  if (!canAsk() || !currentUnit) return;
   let targetId = overrideTargetId !== undefined ? overrideTargetId : activeTargetId();
   if (targetId) {
     const it = itemById(targetId);

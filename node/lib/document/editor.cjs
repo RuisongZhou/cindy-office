@@ -11,7 +11,7 @@ const zip = require('../zip.cjs');
 const content = require('./content.cjs');
 const util = require('../util.cjs');
 const { lang, t } = require('../i18n.cjs');
-const { dirs, realpath, isInside, resolveInput, MAX_INPUT_BYTES } = require('../paths.cjs');
+const { dirs, realpath, isInside, resolveInput, resolvePicked, MAX_INPUT_BYTES } = require('../paths.cjs');
 const { housekeeping } = require('../ops/shared.cjs');
 const { withIndex, checkSession, sessionRecord, MAX_DOCS_PER_SESSION } = require('../ops/preview.cjs');
 
@@ -128,13 +128,20 @@ function getUnit(packageData, id, range) {
 }
 
 function requireTaskFolder(record, ctx) {
-  if (ctx?.local !== true || realpath(ctx.workdir || '') !== record.root) fail('NOT_LOCAL', 'deckNotLocal');
+  if (ctx?.local !== true) fail('NOT_LOCAL', 'deckNotLocal');
+  // A file the user chose outside the working folder belongs to the task that opened it.
+  if (record.picked) {
+    if (ctx.sessionId && ctx.sessionId !== record.sessionId) fail('NOT_LOCAL', 'deckNotLocal');
+    return;
+  }
+  if (realpath(ctx.workdir || '') !== record.root) fail('NOT_LOCAL', 'deckNotLocal');
 }
 
 async function open(params) {
   await housekeeping();
   const sessionId = checkSession(params.sessionId);
-  const source = resolveInput(params.input, params.ctx);
+  // params.picked: the user chose the file in the editor's file list (never set by AI tools).
+  const source = params.picked === true ? resolvePicked(params.input, params.ctx) : resolveInput(params.input, params.ctx);
   const editor = kindOf(source.path);
   if (!editor) fail('UNSUPPORTED_FORMAT', 'editorFormat');
   return serialize(source.path, async () => {
@@ -145,6 +152,7 @@ async function open(params) {
     const record = existing?.[1] || {
       sessionId, name: path.basename(source.path), display: source.display, root: source.root,
       path: source.path, family: source.family, createdAt: Date.now(), editor,
+      ...(source.picked ? { picked: true } : {}),
     };
     const file = await load(record);
     const previous = file.model.units.some((unit) => unit.id === record.lastUnitId) ? record.lastUnitId : null;
@@ -182,7 +190,7 @@ function state(params) {
     return {
       docId: params.docId, name: record.name, path: record.display, kind: record.editor,
       editing: file.file === record.editPath ? record.editDisplay : null,
-      lastUnitId: record.lastUnitId, units: file.model.units, requests, undo: latest ? { unitId: latest.unitId } : null,
+      lastUnitId: record.lastUnitId, units: file.model.units, requests, undo: latest ? { id: latest.id, unitId: latest.unitId } : null,
     };
   });
 }
@@ -275,6 +283,8 @@ function undo(params) {
     assertWritable(record, params.access);
     const entry = saved.history.at(-1);
     if (!entry) fail('NOTHING_TO_UNDO', 'nothingToUndo');
+    // The remote sidebar names the change it shows, so it never undoes a newer one.
+    if (params.undoId !== undefined && params.undoId !== entry.id) conflict();
     const file = await load(record, true);
     if (file.version !== entry.version || file.file !== record.editPath) conflict();
     const bytes = await fsp.readFile(undoFile(params.docId, entry));

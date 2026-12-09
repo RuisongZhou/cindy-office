@@ -26,7 +26,7 @@
     "html": "ui/task.html"
   },
   "panel": {
-    "title": "Office Editor",
+    "title": "Office Files",
     "html": "ui/remote-panel.html",
     "position": "right"
   },
@@ -710,7 +710,11 @@
               "doc-ask",
               "doc-cancel",
               "doc-resolve",
-              "doc-export"
+              "doc-export",
+              "open-preview-sidebar",
+              "files",
+              "open-file",
+              "reveal"
             ]
           },
           "docId": {
@@ -839,6 +843,11 @@
           "targetId": {
             "type": "string",
             "maxLength": 16
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096
           }
         },
         "required": [
@@ -849,18 +858,29 @@
     },
     {
       "name": "office_remote_ppt_ui",
-      "description": "Read or update the granted PowerPoint from the viewing device's native Office sidebar.",
+      "description": "Read or update a granted PowerPoint, Word or Excel file from the Office 文件 tab on the viewing device.",
       "parameters": {
         "type": "object",
         "properties": {
-          "op": { "enum": ["state", "deck-state", "deck-slide", "page", "check", "deck-save", "deck-undo"] },
+          "op": { "enum": ["state", "deck-state", "deck-slide", "page", "check", "deck-save", "deck-undo", "doc-state", "doc-unit", "doc-save", "doc-undo"] },
           "sourceDeviceId": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
           "ticket": { "type": "string", "pattern": "^[a-f0-9-]{36}$" },
           "slideId": { "type": "string", "pattern": "^[0-9]{1,10}$" },
-          "baseVersion": { "type": "string", "pattern": "^[a-f0-9]{16}$" },
+          "baseVersion": { "type": "string", "pattern": "^(?:[a-f0-9]{16}|[a-f0-9]{64})$" },
           "changes": { "type": "array", "items": { "type": "object" }, "minItems": 1, "maxItems": 100 },
           "page": { "type": "integer", "minimum": 1 },
-          "undoId": { "type": "string", "pattern": "^[a-f0-9]{16}$" }
+          "undoId": { "type": "string", "pattern": "^(?:[a-f0-9]{16}|[a-f0-9]{20})$" },
+          "unitId": { "type": "string", "pattern": "^[A-Za-z0-9_.:-]{1,32}$" },
+          "range": { "type": "string", "pattern": "^[A-Za-z0-9:$]{1,32}$" },
+          "edits": {
+            "type": "array", "minItems": 1, "maxItems": 360,
+            "items": {
+              "type": "object",
+              "properties": { "id": { "type": "string", "maxLength": 16 }, "value": { "type": "string", "maxLength": 32767 } },
+              "required": ["id", "value"],
+              "additionalProperties": false
+            }
+          }
         },
         "required": ["op"],
         "additionalProperties": false
@@ -878,7 +898,7 @@
     },
     {
       "name": "office_sync_share",
-      "description": "Grant one explicitly selected device access to one DOCX, XLSX or PPTX in this local task for 15 minutes. Only use when the user explicitly names the file and device. Ask for writable access only when explicitly requested. This grant permits the selected device to save to an edited copy until revoked or expired. PPTX files appear in the receiving device’s Remote PowerPoint view.",
+      "description": "Grant one explicitly selected device access to one DOCX, XLSX or PPTX in this local task for 15 minutes. Only use when the user explicitly names the file and device. Ask for writable access only when explicitly requested. This grant permits the selected device to save to an edited copy until revoked or expired. The file appears at the top of the file list in the receiving device's Office 文件 tab, where the user can view and edit it.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -1059,7 +1079,7 @@
       "views": [
         {
           "id": "slide-editor",
-          "title": "Office",
+          "title": "Office 文件",
           "resourceUri": "ui://office-kit/deck-editor",
           "scope": "task"
         },
@@ -1073,7 +1093,7 @@
       "contributions": [
         {
           "id": "edit-slides",
-          "title": "Office",
+          "title": "Office 文件",
           "position": "session.menu",
           "view": "slide-editor"
         },

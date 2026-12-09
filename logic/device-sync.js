@@ -1,6 +1,6 @@
 // Experimental Office device sync: a file grant for another computer of the same account, the
-// packets it may send (read / save Word and Excel, PowerPoint slides) and the remote PowerPoint
-// sidebar on the receiving computer. Part of main.js (see core.js).
+// packets it may send (read / save Word and Excel, PowerPoint slides) and the Office 文件
+// sidebar that edits shared files on the receiving computer. Part of main.js (see core.js).
 
 // A short-lived lease binds one host-approved file to one peer. Files and paths
 // are resolved locally when the lease is issued, never from an incoming packet.
@@ -19,12 +19,20 @@ const PPT_SYNC_METHODS = {
   'deck-state': 'deck/state', 'deck-slide': 'deck/slide', page: 'office/preview-page',
   check: 'office/preview-check', 'deck-save': 'deck/save', 'deck-undo': 'deck/undo',
 };
+// Word and Excel in the Office 文件 sidebar. The older read / save actions stay for the AI tool.
+const DOC_SYNC_METHODS = {
+  'doc-state': 'doc/state', 'doc-unit': 'doc/unit', 'doc-save': 'doc/save', 'doc-undo': 'doc/undo',
+};
+const SHARED_KINDS = new Set(['ppt', 'doc']);
+const DOC_UNIT = /^[A-Za-z0-9_.:-]{1,32}$/;
+const DOC_RANGE = /^[A-Za-z0-9:$]{1,32}$/;
+const DOC_UNDO = /^[a-f0-9]{20}$/;
 const syncLeases = new Map();
 try {
   const stored = JSON.parse(localStorage.getItem(PPT_GRANT_STORAGE_KEY) || '[]');
   for (const [id, lease] of stored) {
     if (syncLeases.size >= SYNC_MAX_LEASES) break;
-    if (lease?.kind === 'ppt' && lease.expiresAt > Date.now() && SYNC_TICKET.test(id) && SYNC_DEVICE.test(lease.peer)) {
+    if (SHARED_KINDS.has(lease?.kind) && lease.expiresAt > Date.now() && SYNC_TICKET.test(id) && SYNC_DEVICE.test(lease.peer)) {
       syncLeases.set(id, { ...lease, images: new Map() });
     }
   }
@@ -37,7 +45,7 @@ function syncFits(data) {
 function persistPptGrants() {
   const stored = [];
   for (const [id, lease] of syncLeases) {
-    if (lease.kind !== 'ppt') continue;
+    if (!SHARED_KINDS.has(lease.kind)) continue;
     const { images, ...grant } = lease;
     stored.push([id, grant]);
   }
@@ -64,7 +72,8 @@ function syncResponse(reply) {
 }
 function validateSyncPacket(data) {
   if (!data || data.protocol !== SYNC_PROTOCOL ||
-      (!['read', 'save', 'page-chunk'].includes(data.action) && !Object.hasOwn(PPT_SYNC_METHODS, data.action)) ||
+      (!['read', 'save', 'page-chunk'].includes(data.action) && !Object.hasOwn(PPT_SYNC_METHODS, data.action) &&
+       !Object.hasOwn(DOC_SYNC_METHODS, data.action)) ||
       typeof data.share !== 'string' || !SYNC_TICKET.test(data.share) || !syncFits(data)) {
     throw syncError('INVALID_SYNC_PACKET', 'syncInvalidPacket');
   }
@@ -117,10 +126,45 @@ async function servePptSync(lease, data) {
     docId: share, path: reply.name, image: { ...pick(image, ['mimeType', 'width', 'height']), imageId, ...pptChunk(lease, imageId, 0) } };
 }
 
+async function serveDocSync(lease, data) {
+  const { action, unitId, range, baseVersion, edits, undoId } = data;
+  if ((action !== 'doc-state' && action !== 'doc-undo' && (typeof unitId !== 'string' || !DOC_UNIT.test(unitId))) ||
+      (range !== undefined && (typeof range !== 'string' || !DOC_RANGE.test(range))) ||
+      (action === 'doc-save' && (!/^[a-f0-9]{64}$/.test(baseVersion || '') || !Array.isArray(edits) || !edits.length)) ||
+      (action === 'doc-undo' && !DOC_UNDO.test(undoId || ''))) {
+    throw syncError('INVALID_SYNC_PACKET', 'syncInvalidDocRequest');
+  }
+  if ((action === 'doc-save' || action === 'doc-undo') && !lease.writable)
+    throw syncError('READ_ONLY', 'syncGrantReadOnly');
+  const { docId, sessionId, access } = lease;
+  const reply = await worker(DOC_SYNC_METHODS[action], { docId, sessionId, access, unitId, range, baseVersion, edits, undoId });
+  if (action === 'doc-state') return {
+    ...pick(reply, ['name', 'kind', 'lastUnitId', 'units']), docId: data.share, path: reply.name,
+    editing: reply.editing ? t('syncSavedToSourceCopy') : null,
+    readOnly: !lease.writable, remote: true, requests: [],
+    undo: lease.writable && reply.undo?.id ? pick(reply.undo, ['id', 'unitId']) : null,
+  };
+  if (action === 'doc-save') return { version: reply.version, editing: reply.editing ? t('syncSourceEditedCopy') : null };
+  if (action === 'doc-undo') return { ...pick(reply, ['unitId', 'range', 'version']), editing: reply.editing ? t('syncSourceEditedCopy') : null };
+  return reply;
+}
+
+/** The folder of a shared file on this computer, as the task shows it ("" for the task folder). */
+function folderOf(display) {
+  const parts = String(display || '').split(/[\\/]/);
+  return parts.slice(0, -1).join('/').slice(0, 200);
+}
+
+/** Shares this computer grants to `peer`; `all` adds Word and Excel for receivers that can edit them. */
+function sharedWith(peer, all) {
+  return [...activeLeases()].filter(([, lease]) => lease.peer === peer && (lease.kind === 'ppt' || (all && lease.kind === 'doc')))
+    .map(([ticket, lease]) => ({ ticket, name: lease.name, expiresAt: lease.expiresAt,
+      ...(all ? { kind: lease.kind === 'ppt' ? 'ppt' : lease.editor, folder: lease.folder || '' } : {}) }));
+}
+
 async function serveSyncPacket(peer, data) {
-  if (data?.protocol === SYNC_PROTOCOL && data.action === 'ppt-inbox' && Object.keys(data).length === 2) {
-    return [...activeLeases()].filter(([, lease]) => lease.kind === 'ppt' && lease.peer === peer)
-      .map(([ticket, lease]) => ({ ticket, name: lease.name, expiresAt: lease.expiresAt }));
+  if (data?.protocol === SYNC_PROTOCOL && ['ppt-inbox', 'inbox'].includes(data.action) && Object.keys(data).length === 2) {
+    return sharedWith(peer, data.action === 'inbox');
   }
   validateSyncPacket(data);
   const lease = activeLeases().get(data.share);
@@ -128,6 +172,11 @@ async function serveSyncPacket(peer, data) {
   if (lease.kind === 'ppt') {
     const result = await servePptSync(lease, data);
     if (!syncFits(result)) throw syncError('SYNC_RESULT_TOO_LARGE', 'syncPptTooLarge');
+    return result;
+  }
+  if (Object.hasOwn(DOC_SYNC_METHODS, data.action)) {
+    const result = await serveDocSync(lease, data);
+    if (!syncFits(result)) throw syncError('SYNC_RESULT_TOO_LARGE', 'syncSectionTooLarge');
     return result;
   }
   if (!['read', 'save'].includes(data.action)) throw syncError('INVALID_SYNC_PACKET', 'syncGrantWordExcelOnly');
@@ -183,7 +232,7 @@ MODEL_TOOLS.office_sync_share = async function (msg, args, ctx) {
     const id = crypto.randomUUID();
     const expiresAt = Date.now() + SYNC_LEASE_MS;
     if (existing) leases.delete(existing[0]);
-    leases.set(id, { kind: 'ppt', peer: args.peer, name: ppt.name, writable, docId: ppt.docId,
+    leases.set(id, { kind: 'ppt', peer: args.peer, name: ppt.name, folder: folderOf(ppt.path), writable, docId: ppt.docId,
       sessionId: ctx.sessionId, access: ctx, expiresAt, images: new Map() });
     try { persistPptGrants(); } catch (error) {
       leases.delete(id);
@@ -193,12 +242,23 @@ MODEL_TOOLS.office_sync_share = async function (msg, args, ctx) {
     return { result: { share_id: id, kind: 'ppt', name: ppt.name, expiresAt, writable,
       note: t('syncOpenPptOnPeer') } };
   }
-  if (leases.size >= SYNC_MAX_LEASES) throw syncError('SYNC_LIMIT', 'syncTooManyGrants');
   const { result: doc } = await callWorker(msg, 'doc/open', { input: args.input, sessionId: ctx.sessionId, ctx });
+  // Sharing the same file again with the same device replaces the earlier grant.
+  const existing = [...leases].find(([, lease]) => lease.kind === 'doc' && lease.peer === args.peer &&
+    lease.sessionId === ctx.sessionId && lease.docId === doc.docId);
+  if (!existing && leases.size >= SYNC_MAX_LEASES) throw syncError('SYNC_LIMIT', 'syncTooManyGrants');
   const id = crypto.randomUUID();
   const expiresAt = Date.now() + SYNC_LEASE_MS;
-  syncLeases.set(id, { peer: args.peer, writable: args.writable === true, docId: doc.docId, sessionId: ctx.sessionId, access: ctx, expiresAt });
-  return { result: { share_id: id, name: doc.name, kind: doc.kind, units: doc.units, expiresAt, writable: args.writable === true } };
+  if (existing) leases.delete(existing[0]);
+  leases.set(id, { kind: 'doc', editor: doc.kind, peer: args.peer, name: doc.name, folder: folderOf(doc.path), writable, docId: doc.docId,
+    sessionId: ctx.sessionId, access: ctx, expiresAt });
+  try { persistPptGrants(); } catch (error) {
+    leases.delete(id);
+    if (existing) leases.set(...existing);
+    throw error;
+  }
+  return { result: { share_id: id, name: doc.name, kind: doc.kind, units: doc.units, expiresAt, writable,
+    ...(args.peer === SYNC_LOOPBACK ? {} : { note: t('syncOpenPptOnPeer') }) } };
 };
 
 MODEL_TOOLS.office_sync_revoke = async function (_msg, args, ctx) {
@@ -207,7 +267,7 @@ MODEL_TOOLS.office_sync_revoke = async function (_msg, args, ctx) {
   const lease = activeLeases().get(args.share_id);
   if (lease?.sessionId !== ctx.sessionId) return { result: { revoked: false } };
   syncLeases.delete(args.share_id);
-  if (lease.kind === 'ppt') {
+  if (SHARED_KINDS.has(lease.kind)) {
     try { persistPptGrants(); } catch (error) { syncLeases.set(args.share_id, lease); throw error; }
   }
   return { result: { revoked: true } };
@@ -251,12 +311,17 @@ async function remotePptInbox() {
   if (status.online === false) throw syncError('SYNC_OFFLINE', 'syncOffline');
   const peers = (status.peers || []).filter((peer) => SYNC_DEVICE.test(peer.deviceId));
   const results = await Promise.allSettled(peers.map(async (peer) => {
-    const shares = await requestSync(peer.deviceId, { protocol: SYNC_PROTOCOL, action: 'ppt-inbox' }, true);
+    // Computers with an older Office only answer the PowerPoint inbox.
+    const shares = await requestSync(peer.deviceId, { protocol: SYNC_PROTOCOL, action: 'inbox' }, true)
+      .catch(() => requestSync(peer.deviceId, { protocol: SYNC_PROTOCOL, action: 'ppt-inbox' }, true));
     if (!Array.isArray(shares)) return [];
     return shares.filter((share) => SYNC_TICKET.test(share?.ticket || '') && typeof share.name === 'string' &&
-      Number.isFinite(share.expiresAt) && share.expiresAt > Date.now()).map((share) => ({
+      Number.isFinite(share.expiresAt) && share.expiresAt > Date.now() &&
+      [undefined, 'ppt', 'word', 'excel'].includes(share.kind)).map((share) => ({
       docId: share.ticket, name: share.name, path: `${share.name} · ${peer.deviceName || peer.deviceId.slice(0, 8)}`,
-      editable: true, peer: peer.deviceId, expiresAt: share.expiresAt,
+      editable: true, peer: peer.deviceId, expiresAt: share.expiresAt, device: String(peer.deviceName || peer.deviceId.slice(0, 8)),
+      ...(typeof share.folder === 'string' ? { folder: share.folder.slice(0, 200) } : {}),
+      ...(share.kind === 'word' || share.kind === 'excel' ? { kind: share.kind, editor: share.kind } : {}),
     }));
   }));
   if (results.length && results.every((entry) => entry.status === 'rejected')) {
@@ -269,7 +334,8 @@ async function remotePptInbox() {
 async function remotePptOperation(args) {
   const { op, ticket, sourceDeviceId } = args;
   if (op === 'state') return remotePptInbox();
-  if (!SYNC_TICKET.test(ticket || '') || !SYNC_DEVICE.test(sourceDeviceId || '') || !Object.hasOwn(PPT_SYNC_METHODS, op)) {
+  if (!SYNC_TICKET.test(ticket || '') || !SYNC_DEVICE.test(sourceDeviceId || '') ||
+      (!Object.hasOwn(PPT_SYNC_METHODS, op) && !Object.hasOwn(DOC_SYNC_METHODS, op))) {
     throw syncError('INVALID_SYNC_PACKET', 'syncInvalidRemotePptRequest');
   }
   const ask = (action, fields) => {
@@ -277,7 +343,7 @@ async function remotePptOperation(args) {
     validateSyncPacket(packet);
     return requestSync(sourceDeviceId, packet, true);
   };
-  const reply = await ask(op, pick(args, ['slideId', 'baseVersion', 'changes', 'page', 'undoId']));
+  const reply = await ask(op, pick(args, ['slideId', 'baseVersion', 'changes', 'page', 'undoId', 'unitId', 'range', 'edits']));
   if (op === 'page') {
     const { imageId, chunk, next, ...meta } = reply.image;
     let data = '';
@@ -296,6 +362,7 @@ async function remotePptOperation(args) {
 }
 
 MODEL_TOOLS.office_remote_ppt_ui = async function (_msg, args, ctx) {
-  if (ctx?.sessionId) throw syncError('INVALID_SYNC_PACKET', 'syncRemotePptLocalOnly');
+  // The global panel calls without a task; the editor tab calls from a task on this computer.
+  if (ctx?.sessionId && ctx.local !== true) throw syncError('INVALID_SYNC_PACKET', 'syncRemotePptLocalOnly');
   return uiData(await remotePptOperation(args));
 };

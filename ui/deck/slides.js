@@ -30,7 +30,12 @@ async function openDeck(summary, opts) {
     currentId = null; models.clear(); images.clear(); loading.clear();
     selection = null; selectedShape = null; composer = null; fallback = null;
     list.replaceChildren();
+    delete list.dataset.ids; // the same deck opened again must rebuild its slides
     clearStrip();
+    // Name the deck in the header now; the first slide picture can take a while to render.
+    if (!P.embed || P.embed.kind !== 'card-preview') {
+      P.setDoc({ docId: summary.docId, name: summary.name, path: summary.path, kind: summary.kind, pageCount: summary.pageCount || 0, page: 1, labels: null });
+    }
   }
   try {
     await loadState();
@@ -57,6 +62,7 @@ function closeDeck() {
   undoBtn.hidden = true;
   exportBtn.hidden = true;
   list.replaceChildren();
+  delete list.dataset.ids;
   clearStrip();
   if (observer) observer.disconnect();
   clearTimeout(pollTimer);

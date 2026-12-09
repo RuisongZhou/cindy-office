@@ -49,11 +49,12 @@ const cindy = {
   tasks: { capabilities: async () => ({ messageContext: true }) },
 };
 const store = new Map();
-vm.runInContext(fs.readFileSync(path.join(ROOT, 'main.js'), 'utf8'), vm.createContext({
+const logic = vm.createContext({
   cindy, console, setTimeout, clearTimeout, TextEncoder, crypto: globalThis.crypto,
   BroadcastChannel: class { postMessage() {} },
   localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) },
-}), { filename: 'main.js' });
+});
+vm.runInContext(fs.readFileSync(path.join(ROOT, 'main.js'), 'utf8'), logic, { filename: 'main.js' });
 
 const session = { session_id: 'smoke', workdir: work, workdir_is_local: true, workdir_is_read_only: false };
 let callId = 0;
@@ -112,10 +113,99 @@ async function document(input, value) {
   await ui(`${input}: apply proposal`, 'doc-resolve', { docId, requestId, action: 'apply' });
 }
 
+async function filePicker() {
+  // The worker's home folder is sandbox/home; the task folder sandbox/work lies outside it.
+  const home = fs.realpathSync(path.join(sandbox, 'home'));
+  const check = (label, ok, detail) => {
+    if (!ok) failures++;
+    console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}${ok ? '' : ` -> ${JSON.stringify(detail).slice(0, 300)}`}`);
+  };
+  fs.mkdirSync(path.join(work, 'sub', '.hidden'), { recursive: true });
+  fs.copyFileSync(path.join(work, 'budget.xlsx'), path.join(work, 'sub', 'nested.xlsx'));
+  fs.copyFileSync(path.join(work, 'budget.xlsx'), path.join(work, 'sub', '.hidden', 'skip.xlsx'));
+  fs.copyFileSync(path.join(work, 'budget.xlsx'), path.join(work, '~$budget.xlsx'));
+  fs.writeFileSync(path.join(work, 'notes.txt'), 'x');
+  fs.mkdirSync(path.join(home, 'Docs'), { recursive: true });
+  fs.copyFileSync(path.join(work, 'sample-report.docx'), path.join(home, 'Docs', 'mine.docx'));
+
+  const first = await ui('file list: opens in the home folder', 'files', {});
+  check('file list: home folder first, with its folders', first.dir === home && first.folders.some((f) => f.name === 'Docs'), first);
+  const task = await ui('file list: task folder', 'files', { path: work });
+  check('file list: folders and Office files only, no hidden or lock files',
+    task.folders.map((f) => f.name).join() === 'sub' && task.files.map((f) => f.name).sort().join() === 'budget.xlsx,deck.pptx,sample-report.docx', task);
+  const sub = await ui('file list: sub-folder', 'files', { path: path.join(work, 'sub') });
+  check('file list: sub-folder listed with a way up', sub.parent === work && sub.files.map((f) => f.name).join() === 'nested.xlsx', sub);
+  const again = await ui('file list: reopened', 'files', {});
+  check('file list: reopens in the last folder', again.dir === sub.dir, again);
+  fs.rmSync(path.join(work, 'sub'), { recursive: true });
+  const gone = await ui('file list: last folder removed', 'files', {});
+  check('file list: falls back to the home folder', gone.dir === home && gone.fellBack === true, gone);
+  const outside = await ui('file list: folder outside home and task refused', 'files', { path: sandbox });
+  check('file list: shows the home folder instead', outside.dir === home, outside);
+
+  const mine = path.join(home, 'Docs', 'mine.docx');
+  const opened = await ui('file list: open a home-folder file', 'open-file', { path: mine });
+  check('file list: opens in the Word editor', opened.editor === 'word', opened);
+  const state = await ui('file list: home-folder file state', 'doc-state', { docId: opened.docId });
+  const unit = await ui('file list: read a section', 'doc-unit', { docId: opened.docId, unitId: state.lastUnitId });
+  const item = unit.items.find((i) => i.editable);
+  await ui('file list: save', 'doc-save', { docId: opened.docId, unitId: unit.id, baseVersion: unit.version, edits: [{ id: item.id, value: 'Edited at home' }] });
+  check('file list: edited copy written next to the file', fs.existsSync(path.join(home, 'Docs', 'mine.edited.docx')));
+  await tool('file list: AI still limited to the task folder', 'document_open', { input: mine }, true);
+  const fresh = await ui('file list: read again', 'doc-unit', { docId: opened.docId, unitId: unit.id });
+  const asked = await ui('file list: ask AI about a home-folder file', 'doc-ask', { docId: opened.docId, unitId: unit.id, baseVersion: fresh.version, instruction: 'Shorter', targetId: item.id });
+  const requestId = asked.request.requestId;
+  await tool('file list: AI reads the request', 'document_read_section', { request_id: requestId });
+  await tool('file list: AI proposes', 'document_propose_edit', { request_id: requestId, edits: [{ id: item.id, value: 'Short' }] });
+  await ui('file list: apply proposal', 'doc-resolve', { docId: opened.docId, requestId, action: 'apply' });
+  fs.copyFileSync(path.join(work, 'deck.pptx'), path.join(home, 'Docs', 'talk.pptx'));
+  const deckOpened = await ui('file list: open a home-folder deck', 'open-file', { path: path.join(home, 'Docs', 'talk.pptx') });
+  const deckState = await ui('file list: deck state', 'deck-state', { docId: deckOpened.docId });
+  const slide = await ui('file list: read slide', 'deck-slide', { docId: deckOpened.docId, slideId: deckState.slides[0].slideId });
+  const shape = slide.shapes.find((x) => x.editable);
+  await ui('file list: save the deck', 'deck-save', { docId: deckOpened.docId, slideId: slide.slideId, baseVersion: slide.version,
+    changes: [{ shapeId: shape.id, paragraphs: shape.paragraphs.map((x) => `${x.text}!`) }] });
+  check('file list: deck copy written next to it', fs.existsSync(path.join(home, 'Docs', 'talk.edited.pptx')));
+
+  fs.copyFileSync(path.join(work, 'budget.xlsx'), path.join(sandbox, 'outside.xlsx'));
+  await ui('file list: file outside home and task refused', 'open-file', { path: path.join(sandbox, 'outside.xlsx') }, true);
+  await ui('file list: relative path refused', 'open-file', { path: 'budget.xlsx' }, true);
+  await ui('file list: other file types refused', 'open-file', { path: path.join(work, 'notes.txt') }, true);
+  for (const file of ['~$budget.xlsx', 'notes.txt']) fs.rmSync(path.join(work, file));
+
+  // The global panel: no task, the home folder, no AI.
+  const panel = async (label, args, expectError = false) => {
+    let data; let failed = false;
+    try { data = await logic.panelOperation(args); } catch (error) { failed = true; data = error.message; }
+    check(label, failed === expectError, data);
+    return data;
+  };
+  const listed = await panel('panel: file list', { op: 'files' });
+  check('panel: opens in the last folder', listed && listed.dir === gone.dir, listed);
+  const docs = await panel('panel: list Docs', { op: 'files', path: path.join(home, 'Docs') });
+  const reopened = await ui('task tab: reopens where the panel was', 'files', {});
+  check('task tab: same remembered folder as the panel', reopened.dir === docs.dir, reopened);
+  const saved = JSON.parse(fs.readFileSync(path.join(sandbox, 'home', 'Library', 'Caches', 'cindy-office-kit', 'file-list.json'), 'utf8'));
+  check('remembered folder kept in a file', saved.dir === docs.dir, saved);
+  const pick = docs.files.find((f) => f.name === 'talk.pptx');
+  const deckDoc = await panel('panel: open a deck', { op: 'open-file', path: pick.path });
+  const panelDeck = await panel('panel: deck state', { op: 'deck-state', docId: deckDoc.docId });
+  check('panel: writable, without AI requests', panelDeck.readOnly === false && panelDeck.remote === true, panelDeck);
+  const s1 = await panel('panel: read slide', { op: 'deck-slide', docId: deckDoc.docId, slideId: panelDeck.slides[0].slideId });
+  const box = s1.shapes.find((x) => x.editable);
+  await panel('panel: save', { op: 'deck-save', docId: deckDoc.docId, slideId: s1.slideId, baseVersion: s1.version,
+    changes: [{ shapeId: box.id, paragraphs: box.paragraphs.map((x) => `${x.text}?`) }] });
+  await panel('panel: AI requests refused', { op: 'deck-ask', docId: deckDoc.docId, slideId: s1.slideId, instruction: 'x' }, true);
+  await panel('panel: showing a folder outside home refused', { op: 'reveal', path: sandbox }, true);
+  await ui('task tab: showing a missing file refused', 'reveal', { path: path.join(home, 'nope.docx') }, true);
+  await panel('panel: file outside home refused', { op: 'open-file', path: path.join(sandbox, 'outside.xlsx') }, true);
+}
+
 (async () => {
   try {
     await tool('unknown tool refused', 'no_such_tool', {}, true);
     await tool('path outside the task folder refused', 'presentation_open', { input: '../outside.pptx' }, true);
+    await filePicker();
     await presentation();
     await document('sample-report.docx', 'Edited paragraph');
     await document('budget.xlsx', '42');

@@ -1,0 +1,132 @@
+'use strict';
+// The Office 文件's file list: one folder at a time, anywhere in the user's home folder. It
+// shows sub-folders and PowerPoint, Word and Excel files. Only names, sizes and dates leave the
+// worker; a chosen file is opened through the editors, which check the path again.
+
+const fsp = require('node:fs/promises');
+const { spawn } = require('node:child_process');
+const path = require('node:path');
+const { dirs, requireWorkdir, realpath, isInside, homeDir, homeDisplay } = require('../paths.cjs');
+const { OfficeError } = require('../util.cjs');
+const { t } = require('../i18n.cjs');
+
+const EDITABLE = { '.pptx': 'ppt', '.docx': 'word', '.xlsx': 'excel' };
+const MAX_ENTRIES = 1000;
+const MAX_SIZE = 300 * 1024 * 1024;
+// Folders of the home folder that hold app data, not documents.
+const HOME_SKIP = new Set(['Library', 'Applications', 'node_modules']);
+
+/** The place the list may show that holds `dir`: the home folder, or the task's working folder. */
+function baseOf(dir, home, workdir) {
+  if (isInside(dir, home)) return home;
+  if (isInside(dir, workdir)) return workdir;
+  return null;
+}
+
+/** The folder to show: `dir` when it still exists in a place the list may show, otherwise the home folder. */
+function folderToShow(dir, home, workdir) {
+  if (typeof dir === 'string' && path.isAbsolute(dir)) {
+    const real = realpath(dir);
+    if (real && baseOf(real, home, workdir)) return { dir: real, fellBack: false };
+  }
+  return { dir: home, fellBack: typeof dir === 'string' && dir !== '' };
+}
+
+// The folder the list was last in, on this computer. A file, so it outlives restarts of Cindy.
+const lastFile = () => path.join(dirs().cache, 'file-list.json');
+async function lastFolder() {
+  try { return JSON.parse(await fsp.readFile(lastFile(), 'utf8')).dir || ''; } catch { return ''; }
+}
+async function rememberFolder(dir) {
+  try {
+    await fsp.mkdir(path.dirname(lastFile()), { recursive: true });
+    await fsp.writeFile(lastFile(), JSON.stringify({ dir }), { mode: 0o600 });
+  } catch { /* the list still works, it just starts in the home folder next time */ }
+}
+
+async function home() {
+  const dir = homeDir();
+  if (!dir) throw new Error('No home folder');
+  return { result: { dir } };
+}
+
+/** List `params.dir`; without one, the folder the list was last in. */
+async function listDir(params) {
+  const workdir = requireWorkdir(params.ctx);
+  const home = homeDir();
+  if (!home) throw new Error('No home folder');
+  const wanted = typeof params.dir === 'string' && params.dir ? params.dir : await lastFolder();
+  let { dir, fellBack } = folderToShow(wanted, home, workdir);
+  let entries;
+  try {
+    entries = await fsp.readdir(dir, { withFileTypes: true });
+  } catch {
+    // Not a folder any more, or no permission: start again from the home folder.
+    dir = home;
+    fellBack = true;
+    entries = await fsp.readdir(dir, { withFileTypes: true }).catch(() => []);
+  }
+  const folders = [];
+  const files = [];
+  let truncated = false;
+  for (const entry of entries) {
+    const name = entry.name;
+    if (name.startsWith('.') || name.startsWith('~$')) continue; // hidden files and Office lock files
+    const full = path.join(dir, name);
+    if (folders.length + files.length >= MAX_ENTRIES) { truncated = true; break; }
+    if (entry.isDirectory()) {
+      if (dir === home && HOME_SKIP.has(name)) continue;
+      folders.push({ name, path: full });
+      continue;
+    }
+    if (!entry.isFile()) continue;
+    const kind = EDITABLE[path.extname(name).toLowerCase()];
+    if (!kind) continue;
+    let stat;
+    try { stat = await fsp.stat(full); } catch { continue; }
+    if (stat.size > MAX_SIZE) continue;
+    files.push({ name, path: full, display: isInside(full, workdir) ? path.relative(workdir, full) : homeDisplay(full),
+      kind, size: stat.size, modifiedAt: stat.mtimeMs });
+  }
+  await rememberFolder(dir);
+  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+  folders.sort((a, b) => collator.compare(a.name, b.name));
+  files.sort((a, b) => b.modifiedAt - a.modifiedAt);
+  // Steps from the home folder down to this one, for the path bar.
+  const base = baseOf(dir, home, workdir);
+  const crumbs = [{ name: base === home ? '~' : path.basename(base), path: base }];
+  for (const part of path.relative(base, dir).split(path.sep).filter(Boolean)) {
+    crumbs.push({ name: part, path: path.join(crumbs[crumbs.length - 1].path, part) });
+  }
+  return {
+    result: {
+      dir, display: homeDisplay(dir), home, workdir,
+      parent: dir === base ? null : path.dirname(dir), crumbs, folders, files, truncated, fellBack,
+    },
+  };
+}
+
+/**
+ * Show a listed file in the system's file manager (Finder on a Mac), or open a listed folder.
+ * Only places the list may show; the path is checked again here.
+ */
+async function reveal(params) {
+  const workdir = requireWorkdir(params.ctx);
+  const home = homeDir();
+  const real = typeof params.path === 'string' && path.isAbsolute(params.path) ? realpath(params.path) : null;
+  if (!real || !baseOf(real, home, workdir)) throw new OfficeError('NOT_FOUND', t('notFound', String(params.path || '')));
+  const stat = await fsp.stat(real);
+  let command;
+  let args;
+  if (process.platform === 'darwin') { command = 'open'; args = stat.isDirectory() ? [real] : ['-R', real]; }
+  else if (process.platform === 'win32') { command = 'explorer.exe'; args = stat.isDirectory() ? [real] : [`/select,${real}`]; }
+  else { command = 'xdg-open'; args = [stat.isDirectory() ? real : path.dirname(real)]; }
+  await new Promise((resolve, reject) => {
+    const child = spawn(command, args, { stdio: 'ignore', detached: true });
+    child.once('error', () => reject(new OfficeError('REVEAL_FAILED', t('revealFailed'))));
+    child.once('spawn', () => { child.unref(); resolve(); });
+  });
+  return { result: { revealed: true } };
+}
+
+module.exports = { listDir, home, reveal };

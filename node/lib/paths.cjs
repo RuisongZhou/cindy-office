@@ -3,6 +3,7 @@
 // inside the task's working folder handed over by Cindy.
 
 const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 const util = require('./util.cjs');
 const { OfficeError } = util;
@@ -63,6 +64,38 @@ function resolveInput(input, ctx) {
   return { path: real, root, family, size: stat.size, mtimeMs: stat.mtimeMs, display: path.relative(root, real) || path.basename(real) };
 }
 
+/** The user's home folder, the limit of what the editor's file list shows. */
+function homeDir() {
+  return realpath(os.homedir());
+}
+
+/** "~/a/b.pptx" for files in the home folder. */
+function homeDisplay(file) {
+  const home = homeDir();
+  return home && isInside(file, home) ? path.join('~', path.relative(home, file)) : file;
+}
+
+/**
+ * A file the user chose in the Office 文件's file list. Files inside the task's working folder
+ * resolve as usual; others must be in the user's home folder, on this computer. Their record is
+ * bound to the folder holding the file, where the edited copy goes.
+ */
+function resolvePicked(input, ctx) {
+  const root = requireWorkdir(ctx);
+  if (typeof input !== 'string' || !path.isAbsolute(input)) throw new OfficeError('INVALID_ARGS', t('inputRequired'));
+  const real = realpath(input);
+  if (!real) throw new OfficeError('NOT_FOUND', t('notFound', input), t('notFoundHint'));
+  if (isInside(real, root)) return resolveInput(real, ctx);
+  const home = homeDir();
+  if (!home || !isInside(real, home)) throw new OfficeError('PATH_NOT_ALLOWED', t('outsideHome', input));
+  const stat = fs.statSync(real);
+  if (!stat.isFile()) throw new OfficeError('INVALID_ARGS', t('notAFile', input));
+  if (stat.size > MAX_INPUT_BYTES) throw new OfficeError('INPUT_TOO_LARGE', t('tooLarge', input, MAX_INPUT_BYTES / 1024 / 1024));
+  const family = formats.familyOf(real);
+  if (!family) throw new OfficeError('UNSUPPORTED_FORMAT', t('unsupportedType', path.extname(real)), t('supported', formats.supportedInputs().join(', ')));
+  return { path: real, root: path.dirname(real), family, size: stat.size, mtimeMs: stat.mtimeMs, display: homeDisplay(real), picked: true };
+}
+
 /** Where a produced file goes. Read-only tasks get a temporary folder instead of the workdir. */
 function resolveOutput(source, ctx, output, ext, fallbackStem) {
   const stem = fallbackStem || path.basename(source.path, path.extname(source.path));
@@ -119,4 +152,4 @@ function resolveNewFile(file, ctx, allowedExts) {
   return { path: resolved, root, exists: fs.existsSync(resolved), display: path.relative(root, resolved) };
 }
 
-module.exports = { MAX_INPUT_BYTES, dirs, realpath, isInside, requireWorkdir, resolveInput, resolveOutput, resolveNewFile, findExistingAncestor, display };
+module.exports = { MAX_INPUT_BYTES, dirs, realpath, isInside, requireWorkdir, resolveInput, resolvePicked, homeDir, homeDisplay, resolveOutput, resolveNewFile, findExistingAncestor, display };

@@ -12,7 +12,7 @@ const zip = require('../zip.cjs');
 const pptx = require('../pptx.cjs');
 const { housekeeping, documentPdf } = require('../ops/shared.cjs');
 const { withIndex, checkSession, effectivePath, MAX_DOCS_PER_SESSION } = require('../ops/preview.cjs');
-const { dirs, resolveInput } = require('../paths.cjs');
+const { dirs, resolveInput, resolvePicked } = require('../paths.cjs');
 const { t } = require('../i18n.cjs');
 const {
   readState, writeState, undoFile, serial, recordFor, followReadOnly, updateRecord, loadDeck, editingDisplay,
@@ -30,7 +30,8 @@ async function openDeck(params) {
   await housekeeping();
   const sessionId = checkSession(params.sessionId);
   const ctx = params.ctx || {};
-  const source = resolveInput(params.input, ctx);
+  // params.picked: the user chose the file in the editor's file list (never set by AI tools).
+  const source = params.picked === true ? resolvePicked(params.input, ctx) : resolveInput(params.input, ctx);
   if (path.extname(source.path).toLowerCase() !== '.pptx') {
     throw new OfficeError('UNSUPPORTED_FORMAT', t('deckOnlyPptx'), t('deckConvertHint'));
   }
@@ -41,6 +42,7 @@ async function openDeck(params) {
   const docId = found ? found[0] : util.randomId(16);
   const base = found ? found[1] : {
     sessionId, path: source.path, root: source.root, display: source.display, name: path.basename(source.path), family: source.family, createdAt: Date.now(),
+    ...(source.picked ? { picked: true } : {}),
   };
   const record = { ...base, readOnly: ctx.readOnly === true };
   const deck = await loadDeck(record);

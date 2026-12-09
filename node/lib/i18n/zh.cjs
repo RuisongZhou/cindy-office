@@ -35,6 +35,8 @@ module.exports = {
   notFound: (p) => `找不到文件：${p}`,
   notFoundHint: '请检查路径；相对路径从任务的工作目录算起。',
   outsideWorkdir: (p) => `${p} 不在任务的工作目录内。`,
+  outsideHome: (p) => `${p} 不在你的用户目录内。`,
+  revealFailed: '无法打开所在目录。',
   copyIntoWorkdirHint: '先把文件复制到工作目录，再传入副本的路径。',
   notAFile: (p) => `${p} 不是文件。`,
   tooLarge: (p, mb) => `${p} 超过 ${mb} MB。`,

@@ -79,11 +79,12 @@ async function open(record, options) {
   els.zoomIn.hidden = true;
   if (editorPane) editorPane.hidden = true;
   undoBtn.hidden = false;
-  exportBtn.hidden = false;
+  // Downloading needs the whole file, which the sync channel does not carry.
+  exportBtn.hidden = Boolean(record.remote) || isRemote();
   root.hidden = false;
 
   if (switching) {
-    docState = { docId: record.docId, name: record.name, path: record.path, kind: record.editor || record.kind, units: [], requests: [], readOnly: true, undo: null };
+    docState = { docId: record.docId, name: record.name, path: record.path, kind: record.editor || record.kind, units: [], requests: [], readOnly: true, undo: null, remote: Boolean(record.remote) };
     currentUnit = null;
     currentUnitId = null;
     currentRange = DEFAULT_RANGE;

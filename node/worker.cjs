@@ -5,7 +5,7 @@
 // Cindy's interface language (params.locale), which the messages it produces follow.
 
 const readline = require('node:readline');
-const ops = { ...require('./lib/ops/tools.cjs'), ...require('./lib/ops/preview.cjs') };
+const ops = { ...require('./lib/ops/tools.cjs'), ...require('./lib/ops/preview.cjs'), ...require('./lib/ops/files.cjs') };
 const officecli = require('./lib/officecli.cjs');
 const deck = require('./lib/deck/index.cjs');
 const documentEditor = require('./lib/document/editor.cjs');
@@ -47,6 +47,9 @@ const METHODS = {
   'office/preview-page': ops.previewPage,
   'office/preview-check': ops.previewCheck,
   'office/preview-forget': ops.previewForget,
+  'office/list-dir': ops.listDir,
+  'office/home': ops.home,
+  'office/reveal': ops.reveal,
   'office/inspect': officecli.inspect,
   'office/edit': officecli.edit,
   'office/check': officecli.check,

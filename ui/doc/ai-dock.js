@@ -4,7 +4,8 @@
 
 // ------------------------------------------------------------------ AI collaboration dock
 function renderAiDock() {
-  if (!active || !docState) {
+  aiEl.hidden = isRemote();
+  if (!active || !docState || isRemote()) {
     aiEl.replaceChildren();
     return;
   }

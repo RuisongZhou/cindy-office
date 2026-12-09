@@ -60,7 +60,8 @@ function renderWordWorkspace() {
           openComposer(item.id);
         },
       }, iconEl('spark'));
-      tools.append(revertBtn, askBtn);
+      tools.append(revertBtn);
+      if (canAsk()) tools.append(askBtn);
     }
 
     row.append(h('div', { class: 'de-para-head' },

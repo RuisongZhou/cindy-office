@@ -218,6 +218,21 @@ const UI_OPS = {
   'doc-resolve': (m) => documentWorker('resolve', m),
   'doc-export': (m) => documentWorker('export', m),
   'open-sidebar': async (m) => ({ target: navigate(m.session, await openEditorTarget(m)) }),
+  // The editor's file picker: list the task folder's Office files, then open the one chosen.
+  // Without a folder, the list opens where the user last was on this computer (or the home folder).
+  reveal: (m) => worker('office/reveal', { ctx: m.access, path: m.path }, m.reqId),
+  files: (m) => worker('office/list-dir', { ctx: m.access, dir: typeof m.path === 'string' ? m.path : '' }, m.reqId),
+  'open-file': async (m) => {
+    const ext = typeof m.path === 'string' && m.path.length <= 4096 ? m.path.toLowerCase().match(/\.(pptx|docx|xlsx)$/) : null;
+    if (!ext) throw new ToolError('INVALID_ARGS', t('unknownRequest'));
+    // picked: the user chose this file in the list, so it may lie outside the working folder.
+    if (ext[1] === 'pptx') {
+      const d = await worker('deck/open', { input: m.path, ctx: m.access, sessionId: m.session, picked: true }, m.reqId);
+      return { docId: d.docId, slideId: d.slideId };
+    }
+    const d = await worker('doc/open', { input: m.path, ctx: m.access, sessionId: m.session, picked: true }, m.reqId);
+    return { docId: d.docId, slideId: d.unitId, editor: d.kind };
+  },
   // A card without Cindy's file-card entry (for example one sent through a plugin call) cannot
   // open the editor view. It opens the task's Office preview tab at the slide instead. Cindy opens
   // that tab only in the main window of the computer running the task.
@@ -239,13 +254,36 @@ const UI_OPS = {
     return rest;
   },
 };
-const UI_FIELDS = ['docId', 'slideId', 'remember', 'from', 'count', 'page', 'refresh', 'revision', 'baseVersion', 'changes', 'instruction', 'selection', 'replaces', 'requestId', 'action', 'offset', 'unitId', 'range', 'edits', 'targetId'];
-const UI_DOCLESS = new Set(['state', 'nav']);
+const UI_FIELDS = ['docId', 'slideId', 'remember', 'from', 'count', 'page', 'refresh', 'revision', 'baseVersion', 'changes', 'instruction', 'selection', 'replaces', 'requestId', 'action', 'offset', 'unitId', 'range', 'edits', 'targetId', 'path'];
+const UI_DOCLESS = new Set(['state', 'nav', 'files', 'open-file', 'reveal']);
 
 servePage(channel, PAGE_OPS, true);
 
 const remotePanel = new BroadcastChannel('office-kit-remote-ppt');
-servePage(remotePanel, { remote: (message) => remotePptOperation(message.args || {}) }, false);
+// The panel is not part of any task: it edits files of the user's home folder (opened by hand in
+// its file list) without the AI, and the files other computers share.
+const PANEL_SESSION = 'office-panel';
+const PANEL_OPS = new Set(['state', 'page', 'check', 'files', 'open-file', 'reveal', 'deck-state', 'deck-slide', 'deck-save', 'deck-undo',
+  'doc-state', 'doc-unit', 'doc-save', 'doc-undo']);
+async function panelOperation(args) {
+  const op = typeof args.op === 'string' && PANEL_OPS.has(args.op) ? args.op : null;
+  if (!op) throw new ToolError('INVALID_ARGS', t('unknownRequest'));
+  if (args.docId !== undefined && (typeof args.docId !== 'string' || !/^[0-9a-f]{32}$/.test(args.docId))) {
+    throw new ToolError('INVALID_ARGS', t('unknownRequest'));
+  }
+  const home = await worker('office/home', {});
+  const access = { sessionId: PANEL_SESSION, workdir: home.dir, local: true, readOnly: false };
+  const m = { session: PANEL_SESSION, access, reqId: `panel:${token()}` };
+  for (const key of UI_FIELDS) if (args[key] !== undefined) m[key] = args[key];
+  const data = await UI_OPS[op](m);
+  // No task, so no AI requests: the editors treat these files like shared ones.
+  if (op === 'deck-state' || op === 'doc-state') return { ...data, remote: true, requests: [] };
+  return data;
+}
+servePage(remotePanel, {
+  remote: (message) => remotePptOperation(message.args || {}),
+  local: (message) => panelOperation(message.args || {}),
+}, false);
 
 /**
  * App-only tool behind the Office page and the slide card. The task comes from Cindy's
