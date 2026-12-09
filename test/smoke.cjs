@@ -3,7 +3,7 @@
 // worker calls reach the real node/worker.cjs, and runs the core flows on copies of the files in
 // test/fixtures: PowerPoint, Word and Excel open, save, undo, ask the AI, propose and apply.
 //   node scripts/build.cjs && node test/smoke.cjs [--no-render]
-// --no-render skips the rendering check, which needs LibreOffice or Microsoft Office.
+// --no-render skips the rendering check (useful when no headless browser or MS Office is present).
 
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
@@ -226,15 +226,128 @@ async function filePicker() {
   await panel('panel: file outside home refused', { op: 'open-file', path: path.join(sandbox, 'outside.xlsx') }, true);
 }
 
+async function msOfficeStaging() {
+  const msoffice = require(path.join(ROOT, 'node', 'lib', 'msoffice.cjs'));
+  const { OfficeError } = require(path.join(ROOT, 'node', 'lib', 'util.cjs'));
+  const eperm = () => Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' });
+  const cands = msoffice.stagingCandidates('powerpoint', () => true);
+  check('msoffice: staging candidates order (group -> app container -> cache -> temp)',
+    cands.length === 4 && cands[0].sandboxed && cands[1].sandboxed && cands[1].root.includes('com.microsoft.Powerpoint') && !cands[2].sandboxed && !cands[3].sandboxed, cands);
+
+  // Primary EPERM falls back to the app's own sandbox container first.
+  const hitApp = await msoffice.createStagingWork('powerpoint', 'PowerPoint', {
+    candidates: cands,
+    pruneOlderThan: async () => { throw eperm(); },
+    makeTempDir: async (root) => { if (root === cands[0].root) throw eperm(); return path.join(root, 'job-1'); },
+  });
+  check('msoffice: Group Containers EPERM falls back to app container', hitApp.work === path.join(cands[1].root, 'job-1') && hitApp.sandboxed && hitApp.fellBack, hitApp);
+
+  // Both sandboxed roots EPERM -> falls back to writable cache dir with sandboxed:false.
+  const hitCache = await msoffice.createStagingWork('powerpoint', 'PowerPoint', {
+    candidates: cands,
+    pruneOlderThan: async () => {},
+    makeTempDir: async (root) => { if (root === cands[0].root || root === cands[1].root) throw eperm(); return path.join(root, 'job-2'); },
+  });
+  check('msoffice: both containers EPERM fall back to cache', hitCache.work === path.join(cands[2].root, 'job-2') && !hitCache.sandboxed && hitCache.fellBack, hitCache);
+
+  // Every candidate EPERM -> throws actionable OFFICE_DISK_ACCESS OfficeError.
+  let diskErr = null;
+  try {
+    await msoffice.createStagingWork('powerpoint', 'PowerPoint', {
+      candidates: cands,
+      pruneOlderThan: async () => {},
+      makeTempDir: async () => { throw eperm(); },
+    });
+  } catch (err) { diskErr = err; }
+  check('msoffice: all EPERM throws OFFICE_DISK_ACCESS with Full Disk Access hint',
+    diskErr instanceof OfficeError && diskErr.code === 'OFFICE_DISK_ACCESS' && /Full Disk Access|完全磁盘访问权限/.test(diskErr.hint || ''), diskErr);
+
+  // Windows COM static checks (no Windows host required).
+  const detectPs = msoffice.winDetectScript();
+  check('msoffice(win): detect script probes Word/Excel/PowerPoint ProgIDs',
+    detectPs.includes('Word.Application') && detectPs.includes('Excel.Application') && detectPs.includes('PowerPoint.Application'), detectPs);
+  const parsedWin = msoffice.parseWinDetectOutput(JSON.stringify({
+    word: { path: 'C:\\Program Files\\Microsoft Office\\root\\Office16\\WINWORD.EXE', version: '16.0.17928.20114' },
+    excel: { path: null, version: '16.0' },
+  }));
+  check('msoffice(win): parseWinDetectOutput extracts installed apps and falls back to ProgID path',
+    parsedWin && parsedWin.word.version === '16.0.17928.20114' && parsedWin.excel.path === 'Excel.Application' && !parsedWin.powerpoint, parsedWin);
+  check('msoffice(win): parseWinDetectOutput returns null on empty/invalid output',
+    msoffice.parseWinDetectOutput('') === null && msoffice.parseWinDetectOutput('{}') === null && msoffice.parseWinDetectOutput('not-json') === null);
+
+  const wordPdfPs = msoffice.winScriptFor('word', 'pdf', false);
+  check('msoffice(win): word pdf script disables macros, saves wdFormatPDF(17) and releases COM',
+    wordPdfPs.includes("New-Object -ComObject 'Word.Application'") && wordPdfPs.includes('AutomationSecurity = 3')
+      && wordPdfPs.includes('SaveAs2([ref]$outPath, [ref]17)') && wordPdfPs.includes('ReleaseComObject($app)'), wordPdfPs);
+  const excelRecalcPs = msoffice.winScriptFor('excel', 'xlsx', true);
+  check('msoffice(win): excel recalc script runs CalculateFullRebuild and SaveAs(51)',
+    excelRecalcPs.includes('CalculateFullRebuild()') && excelRecalcPs.includes('SaveAs($outPath, 51)'), excelRecalcPs);
+  const excelPdfPs = msoffice.winScriptFor('excel', 'pdf', false);
+  check('msoffice(win): excel pdf script uses ExportAsFixedFormat',
+    excelPdfPs.includes('ExportAsFixedFormat(0, $outPath)'), excelPdfPs);
+  const pptPdfPs = msoffice.winScriptFor('powerpoint', 'pdf', false);
+  check('msoffice(win): powerpoint pdf script opens windowless and saves ppSaveAsPDF(32)',
+    pptPdfPs.includes('Presentations.Open($inPath, -1, 0, 0)') && pptPdfPs.includes('SaveAs($outPath, 32)'), pptPdfPs);
+
+  check('msoffice(win): winFailureOf classifies timeout, class-not-reg, access-denied and rpc-busy',
+    msoffice.winFailureOf('word', { timedOut: true }).skip === true
+      && msoffice.winFailureOf('excel', { code: 1, stderr: '0x80040154 REGDB_E_CLASSNOTREG' }).skip === true
+      && msoffice.winFailureOf('powerpoint', { code: 1, stderr: '0x80070005 E_ACCESSDENIED' }).error.code === 'OFFICE_NOT_ALLOWED'
+      && msoffice.winFailureOf('word', { code: 1, stderr: '0x80010001 RPC_E_CALL_REJECTED' }).skip === true);
+
+  // i18n catalog parity check
+  const en = require(path.join(ROOT, 'node', 'lib', 'i18n', 'en.cjs'));
+  const zh = require(path.join(ROOT, 'node', 'lib', 'i18n', 'zh.cjs'));
+  const missingZh = Object.keys(en).filter((k) => !Object.hasOwn(zh, k));
+  const extraZh = Object.keys(zh).filter((k) => !Object.hasOwn(en, k));
+  check('i18n: en.cjs and zh.cjs keys match exactly', missingZh.length === 0 && extraZh.length === 0, { missingZh, extraZh });
+
+  msoffice.forget();
+}
+
+async function bundledOfficeCli() {
+  const st = await tool('status: reports bundled OfficeCLI and no LibreOffice', 'document_status', {});
+  check('status: officecli bundled and available, no libreoffice field',
+    st && st.officecli && st.officecli.available === true && st.officecli.source === 'bundled' && st.libreoffice === undefined, st);
+
+  const html = await tool('convert: docx -> html via bundled OfficeCLI', 'document_convert', { input: 'sample-report.docx', format: 'html' });
+  check('convert: docx -> html produced file with OfficeCLI',
+    html && html.convertedWith && html.convertedWith.startsWith('OfficeCLI') && fs.existsSync(path.join(work, html.output)), html);
+
+  const svg = await tool('convert: pptx -> svg via bundled OfficeCLI', 'document_convert', { input: 'deck.pptx', format: 'svg' });
+  check('convert: pptx -> svg produced file with OfficeCLI',
+    svg && svg.convertedWith && svg.convertedWith.startsWith('OfficeCLI') && fs.existsSync(path.join(work, svg.output)), svg);
+
+  const recalc = await tool('recalculate: budget.xlsx formulas', 'document_recalculate', { input: 'budget.xlsx' });
+  check('recalculate: reports 13 formulas and 2 error cells',
+    recalc && recalc.formulas === 13 && recalc.errorCount === 2 && fs.existsSync(path.join(work, recalc.output)), recalc);
+
+  const inspected = await tool('inspect: deck.pptx outline via bundled OfficeCLI', 'document_inspect', { input: 'deck.pptx', view: 'stats' });
+  check('inspect: deck.pptx has 4 slides', inspected && inspected.data && inspected.data.slides === 4, inspected);
+}
+
 (async () => {
   try {
     await tool('unknown tool refused', 'no_such_tool', {}, true);
     await tool('path outside the task folder refused', 'presentation_open', { input: '../outside.pptx' }, true);
+    await msOfficeStaging();
     await filePicker();
+    await bundledOfficeCli();
     await presentation();
     await document('sample-report.docx', 'Edited paragraph');
     await document('budget.xlsx', '42');
-    if (RENDER) await tool('render a sheet', 'document_render', { input: 'budget.xlsx', pages: [1] });
+    if (RENDER) {
+      await tool('render a sheet', 'document_render', { input: 'budget.xlsx', pages: [1] });
+      await tool('render a slide', 'document_render', { input: 'deck.pptx', pages: [1] });
+      await tool('preview: open deck.pptx', 'document_preview', { input: 'deck.pptx', page: 1 });
+      const pState = await ui('preview: list task previews', 'state', {});
+      const page1 = await ui('preview: fetch page 1', 'page', { docId: pState.current, page: 1 });
+      check('preview: deck page 1 returned SVG image via OfficeCLI',
+        Boolean(page1 && page1.image && page1.image.data && page1.image.mimeType === 'image/svg+xml' && page1.renderer && page1.renderer.startsWith('OfficeCLI')),
+        page1 && { renderer: page1.renderer, mimeType: page1.image && page1.image.mimeType, bytes: page1.image && page1.image.data.length });
+      const thumbs = await ui('pptx: thumbnails via OfficeCLI SVG', 'deck-thumbs', { docId: pState.current, from: 1, count: 4 });
+      check('pptx: returned all 4 slide thumbnails', Boolean(thumbs && thumbs.pageCount === 4 && thumbs.images && thumbs.images.length === 4), thumbs && { pageCount: thumbs.pageCount, count: thumbs.images && thumbs.images.length });
+    }
   } finally {
     child.stdin.end();
     fs.rmSync(sandbox, { recursive: true, force: true });

@@ -77,10 +77,6 @@
     color: var(--error-fg, #b42318);
     background: color-mix(in srgb, var(--error-fg, #b42318) 12%, transparent);
   }
-  .badge[data-tone="warning"] {
-    color: var(--warning-fg, #b54708);
-    background: color-mix(in srgb, var(--warning-fg, #b54708) 12%, transparent);
-  }
 
   .facts {
     display: grid;
@@ -149,25 +145,6 @@
   }
   .foot a:hover, .hint a:hover { border-color: currentColor; }
 
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin-top: 10px;
-  }
-  .prompt {
-    display: block;
-    width: 100%;
-    min-height: 96px;
-    margin: 8px 0 0;
-    padding: 10px 12px;
-    border: 1px solid var(--border-default, #e4e4e0);
-    border-radius: 9px;
-    background: var(--surface-chip, rgba(128, 128, 128, .06));
-    color: var(--text-primary, #1a1a1a);
-    font: inherit;
-    resize: vertical;
-  }
   .hint {
     margin: 10px 0 0;
     color: var(--text-secondary, #5c5c58);
@@ -211,32 +188,19 @@
     <p class="desc" id="oc-desc"></p>
     <dl class="facts" id="oc-facts" hidden>
       <dt id="oc-label-version"></dt><dd id="oc-version"></dd>
-      <dt id="oc-label-path"></dt><dd id="oc-path" class="mono"></dd>
+      <dt id="oc-label-source"></dt><dd id="oc-source"></dd>
     </dl>
-    <div id="oc-howto" hidden>
-      <p class="hint" id="oc-howto-lead"></p>
-      <div class="actions">
-        <button type="button" id="oc-copy"></button>
-        <button type="button" id="oc-refresh"></button>
-      </div>
-      <p class="status" id="oc-copy-status" role="status"></p>
-      <textarea class="prompt" id="oc-prompt" readonly hidden></textarea>
-    </div>
+    <p class="hint" id="oc-hint" hidden></p>
     <p class="status" id="oc-status" role="status" aria-live="polite"></p>
     <p class="foot" id="oc-foot"></p>
   </section>
 
-  <section class="card" aria-labelledby="lo-title">
+  <section class="card" aria-labelledby="pdf-title">
     <div class="head">
-      <span class="title" id="lo-title">LibreOffice</span>
-      <span class="badge" id="lo-badge" role="status"></span>
+      <span class="title" id="pdf-title">PDF</span>
+      <span class="badge" id="pdf-badge" role="status"></span>
     </div>
-    <p class="desc" id="lo-desc"></p>
-    <dl class="facts" id="lo-facts" hidden>
-      <dt id="lo-label-version"></dt><dd id="lo-version"></dd>
-      <dt id="lo-label-path"></dt><dd id="lo-path" class="mono"></dd>
-    </dl>
-    <p class="hint" id="lo-hint" hidden></p>
+    <p class="desc" id="pdf-desc"></p>
     <dl class="facts">
       <dt>Poppler</dt><dd id="pp-state"></dd>
     </dl>

@@ -1312,9 +1312,9 @@ async function loadImage(slideId) {
     if (!active || deckId() !== docId) return;
     images.set(slideId, { version: meta.version, src: `data:${data.image.mimeType};base64,${data.image.data}` });
     P.setDoc({ docId: data.docId, name: data.name, path: data.path, kind: data.kind, family: data.family, pageCount: data.pageCount, page: data.page, labels: null, modifiedAt: data.modifiedAt, renderer: data.renderer || null });
-  } catch {
+  } catch (error) {
     if (!active || deckId() !== docId) return;
-    images.set(slideId, { version: meta.version, failed: true });
+    images.set(slideId, { version: meta.version, failed: true, message: (error && error.message) || '' });
   } finally {
     if (deckId() === docId) loading.delete(slideId);
   }
@@ -1546,7 +1546,7 @@ function renderSlide(slideId) {
     note.textContent = '';
   } else {
     img.hidden = true;
-    note.textContent = image && image.failed ? T.slideFailed : '';
+    note.textContent = image && image.failed ? (image.message || T.slideFailed) : '';
   }
   if (image && image.version !== meta.version) loadImage(slideId);
   renderBoxes(el, slideId);
@@ -2489,7 +2489,7 @@ const TEXT = {
     wordEnterHint: 'Paragraphs cannot be added or split here; Enter moves to the next one.',
     wholeDoc: 'Whole document',
     image: 'Image',
-    imageUnsupported: (type) => `${type} picture: install LibreOffice to show it here`,
+    imageUnsupported: (type) => `${type} vector picture cannot be displayed here`,
     object: 'Object',
     viewBefore: (label) => `Back to ${label}`,
     viewAfter: (label) => `Continue: ${label}`,
@@ -2603,7 +2603,7 @@ const TEXT = {
     wordEnterHint: '这里不能新增或拆分段落，回车会跳到下一段。',
     wholeDoc: '全文',
     image: '图片',
-    imageUnsupported: (type) => `${type} 格式图片，安装 LibreOffice 后可在这里显示`,
+    imageUnsupported: (type) => `暂不支持在侧栏显示 ${type} 矢量图`,
     object: '对象',
     viewBefore: (label) => `回到${label}`,
     viewAfter: (label) => `继续：${label}`,

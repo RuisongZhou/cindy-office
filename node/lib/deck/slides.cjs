@@ -7,11 +7,12 @@ const path = require('node:path');
 const util = require('../util.cjs');
 const { OfficeError } = util;
 const engines = require('../engines.cjs');
+const officecli = require('../officecli.cjs');
 const pdf = require('../pdf.cjs');
 const zip = require('../zip.cjs');
 const pptx = require('../pptx.cjs');
-const { housekeeping, documentPdf } = require('../ops/shared.cjs');
-const { withIndex, checkSession, effectivePath, MAX_DOCS_PER_SESSION } = require('../ops/preview.cjs');
+const { housekeeping, tryOfficePdf } = require('../ops/shared.cjs');
+const { withIndex, checkSession, effectivePath, previewOfficeCliImage, MAX_DOCS_PER_SESSION } = require('../ops/preview.cjs');
 const { dirs, resolveInput, resolvePicked } = require('../paths.cjs');
 const { t } = require('../i18n.cjs');
 const {
@@ -111,15 +112,32 @@ async function slideDetail(params) {
   return { ...pptx.slideModel(deck.files, deck.info, slide), count: deck.info.slides.length };
 }
 
-/** Small images of the visible slides, from the same PDF the preview uses. */
+/** Small images of the visible slides (Microsoft Office PDF when available, else OfficeCLI SVG). */
 async function thumbnails(params, tick) {
   const record = await recordFor(params.sessionId, params.docId);
   const eng = await engines.detectEngines();
   const file = effectivePath(record);
-  const pdfDoc = await documentPdf(eng, { path: file, family: 'impress', root: record.root, display: record.display }, 'render', tick);
-  const info = await pdf.inspect(pdfDoc.file);
+  const source = { path: file, family: 'impress', root: record.root, display: record.display };
+  const pdfDoc = await tryOfficePdf(eng, source, 'render', tick);
   const from = Math.max(1, Number.isInteger(params.from) ? params.from : 1);
   const count = Number.isInteger(params.count) && params.count > 0 ? Math.min(params.count, MAX_THUMBS_PER_REPLY) : MAX_THUMBS_PER_REPLY;
+
+  if (pdfDoc.fallback) {
+    const info = await officecli.documentInfo(file, 'impress', { cwd: record.root, tick });
+    const to = Math.min(info.pageCount, from + count - 1);
+    const images = [];
+    let budget = 800 * 1024;
+    for (let page = from; page <= to; page++) {
+      tick(t('tickThumbs', page, info.pageCount));
+      const img = await previewOfficeCliImage(eng, source, page, null, info.version, tick);
+      if (img.data.length > budget && images.length > 0) break;
+      budget -= img.data.length;
+      images.push({ page, data: img.data, mimeType: img.mimeType });
+    }
+    return { pageCount: info.pageCount, images, next: images.length && images[images.length - 1].page < info.pageCount ? images[images.length - 1].page + 1 : null };
+  }
+
+  const info = await pdf.inspect(pdfDoc.file);
   const to = Math.min(info.pageCount, from + count - 1);
   const pagesDir = dirs().pages;
   await fsp.mkdir(pagesDir, { recursive: true });

@@ -14,8 +14,8 @@
     "en": "locales/en.json",
     "zh-CN": "locales/zh-CN.json"
   },
-  "version": "0.15.2",
-  "releaseNotes": "Word 侧栏升级为真实纸张页面视图，还原样式、列表、表格与图片（装有 LibreOffice 时支持 EMF/WMF 矢量图），支持页内直接改字并保留原有格式。Excel 侧栏升级为真实工作表视图，还原列宽行高、配色边框、数字与日期格式、合并单元格、冻结窗格、筛选表头与公式缓存结果，新增带名称框的单行公式栏与底部工作表标签，并支持大视口自动适配及跨设备样式同步。",
+  "version": "0.15.3",
+  "releaseNotes": "修复 macOS 未开启完全磁盘访问权限时调用 Microsoft Office 渲染在 Group Containers 建目录报 EPERM 的问题：优先回退到对应 Office 应用沙盒容器及插件缓存目录，仍受限时自动切换 LibreOffice 渲染；若无替代引擎，在侧栏和工具结果中直接提示开启完全磁盘访问权限或安装 LibreOffice。同时包含 Word 真实纸张页面视图与 Excel 真实工作表视图（还原列宽行高、配色边框、数字日期格式、合并单元格、冻结窗格、公式缓存值、名称框公式栏及底部工作表标签）。",
   "entry": "main.js",
   "launch": "on-demand",
   "command": "office",
@@ -33,13 +33,13 @@
   "tools": [
     {
       "name": "document_render",
-      "description": "Render pages, slides or sheets of a Word, Excel, PowerPoint or PDF file in the task's working folder to PNG images, to check layout, text overflow, overlap and fonts. The first two pages are shown to you; every rendered page is saved as a PNG in a temporary folder and its path returned. Uses Microsoft Word, Excel or PowerPoint on this computer when installed, so pages look as they do in Office, otherwise LibreOffice; the result names the program in converter. The file itself is not changed.",
+      "description": "Render pages, slides or sheets of a Word, Excel, PowerPoint or PDF file in the task's working folder to PNG images, to check layout, text overflow, overlap and fonts. The first two pages are shown to you; every rendered page is saved as a PNG in a temporary folder and its path returned. Uses Microsoft Word, Excel or PowerPoint when installed on macOS or Windows, otherwise bundled OfficeCLI for modern .docx/.xlsx/.pptx files; the result names the program in converter. The file itself is not changed.",
       "parameters": {
         "type": "object",
         "properties": {
           "input": {
             "type": "string",
-            "description": "File path, relative to the task's working folder or absolute inside it: doc, docx, docm, odt, rtf, txt, xls, xlsx, xlsm, xlsb, ods, csv, ppt, pptx, pptm, odp or pdf."
+            "description": "File path, relative to the task's working folder or absolute inside it: docx, docm, dotx, xlsx, xlsm, xltx, pptx, pptm, potx, ppsx, pdf (plus legacy doc, xls, ppt, rtf when Microsoft Office is installed)."
           },
           "pages": {
             "type": "array",
@@ -48,7 +48,7 @@
               "minimum": 1
             },
             "maxItems": 20,
-            "description": "One-based pages or slides to render, at most 20. Omit to render the first 20. For a workbook rendered by Excel, pages follow each sheet's print layout; with LibreOffice each visible sheet is one page, in sheet order."
+            "description": "One-based pages or slides to render, at most 20. Omit to render the first 20."
           },
           "sheet": {
             "type": "string",
@@ -64,10 +64,9 @@
             "type": "string",
             "enum": [
               "auto",
-              "poppler",
-              "libreoffice"
+              "poppler"
             ],
-            "description": "How PDF pages become images. Omit for the best available (Poppler, then macOS QuickLook, then LibreOffice)."
+            "description": "How PDF pages become images. Omit for the best available (Poppler, then macOS QuickLook)."
           }
         },
         "required": [
@@ -78,7 +77,7 @@
     },
     {
       "name": "document_convert",
-      "description": "Convert a Word, Excel or PowerPoint file in the task's working folder to another format, e.g. legacy doc/xls/ppt to docx/xlsx/pptx so python-docx, openpyxl or python-pptx can open them, or any of them to PDF. Microsoft Office converts when it is installed and writes the format (pdf, docx, doc, rtf, xlsx, xls, pptx, ppt); LibreOffice does the rest. Writes the new file next to the source (or to output) without changing the source, and never replaces an existing file unless overwrite is true. In a read-only (plan mode) task the file goes to a temporary folder.",
+      "description": "Convert a Word, Excel or PowerPoint file in the task's working folder to another format. Bundled OfficeCLI converts modern .docx/.xlsx/.pptx to HTML (and .pptx to SVG). Microsoft Office (when installed on macOS or Windows) converts between native formats (pdf, docx, doc, rtf, xlsx, xlsm, xls, pptx, ppt). Writes the new file next to the source (or to output) without changing the source, and never replaces an existing file unless overwrite is true. In a read-only (plan mode) task the file goes to a temporary folder.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -92,27 +91,20 @@
               "pdf",
               "docx",
               "doc",
-              "odt",
               "rtf",
-              "txt",
               "html",
               "xlsx",
+              "xlsm",
               "xls",
-              "ods",
-              "csv",
               "pptx",
               "ppt",
-              "odp"
+              "svg"
             ],
-            "description": "Target format. Word: pdf, docx, doc, odt, rtf, txt, html. Excel: pdf, xlsx, xls, ods, csv, html. PowerPoint: pdf, pptx, ppt, odp."
+            "description": "Target format. Word: html (OfficeCLI), or pdf, docx, doc, rtf (Microsoft Office). Excel: html (OfficeCLI), or pdf, xlsx, xlsm, xls (Microsoft Office). PowerPoint: html, svg (OfficeCLI), or pdf, pptx, ppt (Microsoft Office)."
           },
           "output": {
             "type": "string",
             "description": "Destination file or folder inside the working folder. Default: next to the source with the new extension, adding (2), (3)... when the name is taken."
-          },
-          "sheet": {
-            "type": "string",
-            "description": "CSV only: exact worksheet name. Omit to export every sheet of a multi-sheet workbook as its own CSV file."
           },
           "overwrite": {
             "type": "boolean",
@@ -128,20 +120,19 @@
     },
     {
       "name": "document_recalculate",
-      "description": "Recalculate every formula of an Excel or OpenDocument workbook in the task's working folder and save formulas together with their results, so viewers and data-only readers see real values. Uses Microsoft Excel when installed (xlsx, xlsm, xls output), otherwise LibreOffice. Returns the formula count and the error cells found (#REF!, #DIV/0!, #NAME?, #N/A, #VALUE!...). Writes <name>.recalculated.<ext> next to the source by default; the workbook is re-saved, so keep the original unless the user asks to replace it.",
+      "description": "Recalculate every formula of an Excel workbook in the task's working folder and save formulas together with their results, so viewers and data-only readers see real values. Uses Microsoft Excel when installed (xlsx, xlsm, xls), otherwise bundled OfficeCLI for .xlsx workbooks. Returns the formula count and the error cells found (#REF!, #DIV/0!, #NAME?, #N/A, #VALUE!...). Writes <name>.recalculated.<ext> next to the source by default; keep the original unless the user asks to replace it.",
       "parameters": {
         "type": "object",
         "properties": {
           "input": {
             "type": "string",
-            "description": "Workbook path (xlsx, xlsm, xls, xlsb or ods), relative to the task's working folder or absolute inside it."
+            "description": "Workbook path (xlsx, xlsm, xls or xlsb), relative to the task's working folder or absolute inside it."
           },
           "format": {
             "type": "string",
             "enum": [
               "xlsx",
               "xlsm",
-              "ods",
               "xls"
             ],
             "description": "Output format; default keeps the input's format (xlsb becomes xlsx). Error cells are listed for xlsx and xlsm."
@@ -163,7 +154,7 @@
     },
     {
       "name": "document_preview",
-      "description": "Open a Word, Excel, PowerPoint or PDF file from the task's working folder in the Office tab of this task's right sidebar, rendered with Microsoft Office when installed (otherwise LibreOffice). The user can page through it, zoom and switch between files previewed in this task, and the preview reloads by itself when the file changes, so it can stay open while you edit the file. Use when the user wants to look at a document; to check the layout yourself use document_render.",
+      "description": "Open a Word, Excel, PowerPoint or PDF file from the task's working folder in the Office tab of this task's right sidebar, rendered with Microsoft Office when installed (otherwise bundled OfficeCLI for modern .docx/.xlsx/.pptx). The user can page through it, zoom and switch between files previewed in this task, and the preview reloads by itself when the file changes, so it can stay open while you edit the file. Use when the user wants to look at a document; to check the layout yourself use document_render.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -185,7 +176,7 @@
     },
     {
       "name": "document_inspect",
-      "description": "Read the structure and content of a .docx, .xlsx or .pptx in the task's working folder with OfficeCLI, as JSON with stable element paths (e.g. /body/p[3], /Sheet1/B2, /slide[2]/shape[1]) to use in document_edit. Give one of: view (overview), path (one element and its children), or selector (CSS-like search). Formula cells report both the saved and the recomputed value. Read-only; needs OfficeCLI installed by the user.",
+      "description": "Read the structure and content of a .docx, .xlsx or .pptx in the task's working folder with bundled OfficeCLI, as JSON with stable element paths (e.g. /body/p[3], /Sheet1/B2, /slide[2]/shape[1]) to use in document_edit. Give one of: view (overview), path (one element and its children), or selector (CSS-like search). Formula cells report both the saved and the recomputed value. Read-only.",
       "approval": "auto",
       "parameters": {
         "type": "object",
@@ -248,7 +239,7 @@
     },
     {
       "name": "document_edit",
-      "description": "Change a .docx, .xlsx or .pptx in the task's working folder with OfficeCLI, keeping all other formatting: set text or properties, find and replace, add or remove elements (paragraphs, runs, tables, cells, formulas, slides, shapes, pictures, charts), move or swap them. All operations apply together or not at all. Edits the file in place (a copy of the previous version is kept for 24 hours) unless output is given; create:true starts a new blank document. Get paths from document_inspect and property names from document_reference instead of guessing. Picture and media files must be inside the working folder. Not available in plan mode; needs OfficeCLI.",
+      "description": "Change a .docx, .xlsx or .pptx in the task's working folder with bundled OfficeCLI, keeping all other formatting: set text or properties, find and replace, add or remove elements (paragraphs, runs, tables, cells, formulas, slides, shapes, pictures, charts), move or swap them. All operations apply together or not at all. Edits the file in place (a copy of the previous version is kept for 24 hours) unless output is given; create:true starts a new blank document. Get paths from document_inspect and property names from document_reference instead of guessing. Picture and media files must be inside the working folder. Not available in plan mode.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -365,7 +356,7 @@
     },
     {
       "name": "document_check",
-      "description": "Check a .docx, .xlsx or .pptx in the task's working folder for problems with OfficeCLI: OpenXML schema errors that can make Office ask to repair the file, plus content issues such as stale or failing formulas, numbers too wide for their column, broken references, low-contrast text or distorted pictures. Read-only; needs OfficeCLI.",
+      "description": "Check a .docx, .xlsx or .pptx in the task's working folder for problems with bundled OfficeCLI: OpenXML schema errors that can make Office ask to repair the file, plus content issues such as stale or failing formulas, numbers too wide for their column, broken references, low-contrast text or distorted pictures. Read-only.",
       "approval": "auto",
       "parameters": {
         "type": "object",
@@ -387,7 +378,7 @@
     },
     {
       "name": "document_fill",
-      "description": "Fill a .docx, .xlsx or .pptx template from the task's working folder: replace {{key}} placeholders in text, tables, shapes, headers, footers and chart titles with values from data, and save the result as a new file. The template is not changed. Not available in plan mode; needs OfficeCLI.",
+      "description": "Fill a .docx, .xlsx or .pptx template from the task's working folder: replace {{key}} placeholders in text, tables, shapes, headers, footers and chart titles with values from data, and save the result as a new file. The template is not changed. Not available in plan mode.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -418,7 +409,7 @@
     },
     {
       "name": "document_reference",
-      "description": "OfficeCLI's reference for document_edit and document_inspect: the elements of a format, and for a command and element the exact property names, units and accepted values. Use it instead of guessing property names. Read-only; needs OfficeCLI.",
+      "description": "Bundled OfficeCLI's reference for document_edit and document_inspect: the elements of a format, and for a command and element the exact property names, units and accepted values. Use it instead of guessing property names. Read-only.",
       "approval": "auto",
       "parameters": {
         "type": "object",
@@ -448,7 +439,7 @@
     },
     {
       "name": "document_status",
-      "description": "Report which Office engines are installed on this computer (Microsoft Word, Excel and PowerPoint, LibreOffice, Poppler, macOS QuickLook, OfficeCLI) with their versions and paths, and how to get what is missing. Read-only.",
+      "description": "Report which Office engines are available on this computer (Microsoft Word, Excel and PowerPoint on macOS/Windows, bundled OfficeCLI, Poppler, macOS QuickLook) with their versions and paths. Read-only.",
       "approval": "auto",
       "parameters": {
         "type": "object",
@@ -1031,7 +1022,7 @@
       {
         "dir": "skills/office",
         "name": "office",
-        "description": "Create, read, edit and check Word, Excel, PowerPoint and PDF files (docx, xlsx, pptx, pdf and legacy doc, xls, ppt). Load before working on such files; it explains how to render pages to check layout, convert formats, recalculate formulas and avoid silent formatting loss."
+        "description": "Create, read, edit and check Word, Excel, PowerPoint and PDF files (docx, xlsx, pptx, pdf). Load before working on such files; it explains how to render pages to check layout, convert formats, recalculate formulas and avoid silent formatting loss."
       }
     ]
   },

@@ -37,7 +37,7 @@ joins the files below in this order. They share one script scope; only `core.js`
 | `document/` | the Word / Excel editor (`editor.cjs`), reading / writing the package (`content.cjs`), and formatting (`word-look.cjs`, `excel-look.cjs`) |
 | `i18n.cjs`, `i18n/` | the worker's text; `en.cjs` and `zh.cjs` have the same keys |
 | `pptx.cjs`, `ooxml.cjs`, `xml.cjs`, `zip.cjs`, `pdf.cjs` | file formats |
-| `engines.cjs`, `soffice.cjs`, `msoffice.cjs`, `officecli.cjs` | the programs that do the work |
+| `engines.cjs`, `msoffice.cjs`, `officecli.cjs` | the programs that do the work (Microsoft Office on macOS/Windows and bundled OfficeCLI) |
 
 `node/vendor/` holds third-party code (pdf-lib) and is kept exactly as published.
 
@@ -56,7 +56,7 @@ joins the files below in this order. They share one script scope; only `core.js`
 
 ```sh
 node scripts/build.cjs   # regenerate main.js and ui/editor.html
-node test/smoke.cjs      # core flows end to end (add --no-render without LibreOffice / Office)
+node test/smoke.cjs      # core flows end to end (add --no-render to skip rendering checks)
 ```
 
 The smoke test loads the built `main.js` in a stand-in host whose worker calls reach the real

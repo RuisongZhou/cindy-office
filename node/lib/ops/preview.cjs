@@ -1,18 +1,21 @@
 'use strict';
 // Previews are bound to the task (session) that opened them: the sidebar page of that task
 // can only page through files the AI opened there with document_preview.
+// Microsoft Office is preferred when installed; otherwise bundled OfficeCLI renders modern files.
 
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
+const crypto = require('node:crypto');
 const util = require('../util.cjs');
 const { OfficeError } = util;
 const formats = require('../formats.cjs');
 const engines = require('../engines.cjs');
+const officecli = require('../officecli.cjs');
 const pdf = require('../pdf.cjs');
 const { dirs, realpath, resolveInput } = require('../paths.cjs');
 const { t } = require('../i18n.cjs');
-const { housekeeping, documentPdf, pageLabels, PREVIEW_LONG_SIDE, MAX_PREVIEW_BASE64 } = require('./shared.cjs');
+const { housekeeping, tryOfficePdf, pageLabels, PREVIEW_LONG_SIDE, MAX_PREVIEW_BASE64 } = require('./shared.cjs');
 
 const MAX_DOCS_PER_SESSION = 12;
 const SESSION_RE = /^[A-Za-z0-9._:-]{1,128}$/;
@@ -73,7 +76,6 @@ async function previewVector(pdftocairo, pdfDoc, info, page, pagesDir, tick) {
       timeoutMs: 15000, maxCapture: MAX_SVG_BYTES + 1,
     });
     if (reply.timedOut || reply.code !== 0) return null;
-    // Cache an empty result for oversized pages to avoid regenerating them on every open.
     svg = reply.truncated || Buffer.byteLength(reply.stdout) > MAX_SVG_BYTES ? '' : reply.stdout;
     if (svg && !svg.trimEnd().endsWith('</svg>')) return null;
     const staging = `${file}.${util.randomId(4)}.tmp`;
@@ -123,6 +125,76 @@ async function previewImage(eng, pdfDoc, info, page, tick, family) {
   throw new OfficeError('RENDER_FAILED', t('pageTooLarge', page));
 }
 
+/** OfficeCLI preview image for modern .pptx (fast SVG) or .docx/.xlsx (cached PNG screenshot). */
+async function previewOfficeCliImage(eng, source, page, labels, version, tick) {
+  const pagesDir = dirs().pages;
+  await fsp.mkdir(pagesDir, { recursive: true });
+  const contentHash = await util.sha256File(source.path);
+  const key = crypto.createHash('sha256').update(`${contentHash}|oc|${version}|${source.family}`).digest('hex');
+
+  if (source.family === 'impress') {
+    const svgFile = path.join(pagesDir, `${key}-p${page}-oc.svg`);
+    let svg = await fsp.readFile(svgFile, 'utf8').catch(() => null);
+    let width = 1920;
+    let height = 1080;
+    if (!svg) {
+      tick(t('tickRendering', page));
+      const res = await officecli.viewSvg(source.path, page, { cwd: source.root, tick });
+      svg = res.svg;
+      width = res.width;
+      height = res.height;
+      const tmp = `${svgFile}.${util.randomId(4)}.tmp`;
+      try {
+        await fsp.writeFile(tmp, svg, 'utf8');
+        await fsp.rename(tmp, svgFile);
+      } finally { await util.removeQuietly(tmp); }
+    } else {
+      width = Number((svg.match(/\bwidth="(\d+(?:\.\d+)?)"/) || [])[1]) || 1920;
+      height = Number((svg.match(/\bheight="(\d+(?:\.\d+)?)"/) || [])[1]) || 1080;
+    }
+    const data = Buffer.from(svg, 'utf8').toString('base64');
+    if (data.length <= MAX_PREVIEW_BASE64) {
+      return { data, mimeType: 'image/svg+xml', width: Math.round(width), height: Math.round(height) };
+    }
+  }
+
+  const pngFile = path.join(pagesDir, `${key}-p${page}-oc.png`);
+  let size = await officecli.readPngSize(pngFile);
+  if (!size) {
+    tick(t('tickRendering', page));
+    const sheetName = source.family === 'calc' && labels && page > 1 ? labels[page - 1] : null;
+    try {
+      const shot = await officecli.renderScreenshot(source.path, source.family, pngFile, {
+        cwd: source.root, page, ...(sheetName ? { range: `${sheetName}!A1:Z50` } : {}), tick,
+      });
+      size = { width: shot.width, height: shot.height };
+    } catch (error) {
+      if (sheetName) {
+        const shot = await officecli.renderScreenshot(source.path, source.family, pngFile, { cwd: source.root, tick });
+        size = { width: shot.width, height: shot.height };
+      } else {
+        throw error;
+      }
+    }
+  }
+  const pngBuf = await fsp.readFile(pngFile);
+  const pngB64 = pngBuf.toString('base64');
+  if (pngB64.length <= MAX_PREVIEW_BASE64) {
+    return { data: pngB64, mimeType: 'image/png', width: size.width, height: size.height };
+  }
+  if (eng.quicklook) {
+    const jpgFile = path.join(pagesDir, `${key}-p${page}-oc.jpg`);
+    await util.run(eng.quicklook.sips, ['-Z', String(PREVIEW_LONG_SIDE), '-s', 'format', 'jpeg', '-s', 'formatOptions', '80', pngFile, '--out', jpgFile], { timeoutMs: 60000 });
+    if (util.isFile(jpgFile)) {
+      const data = (await fsp.readFile(jpgFile)).toString('base64');
+      if (data.length <= MAX_PREVIEW_BASE64) {
+        return { data, mimeType: 'image/jpeg', width: size.width, height: size.height };
+      }
+    }
+  }
+  throw new OfficeError('RENDER_FAILED', t('pageTooLarge', page));
+}
+
 /** Render `page` of a recorded document; withImage:false only prepares and counts pages. */
 async function renderRecord(record, page, tick, withImage) {
   const eng = await engines.detectEngines();
@@ -132,7 +204,28 @@ async function renderRecord(record, page, tick, withImage) {
   }
   const stat = fs.statSync(real);
   const source = { path: real, family: record.family, root: record.root, display: record.display };
-  const pdfDoc = await documentPdf(eng, source, 'render', tick);
+  const pdfDoc = await tryOfficePdf(eng, source, 'render', tick);
+  if (pdfDoc.fallback) {
+    const info = await officecli.documentInfo(source.path, source.family, { cwd: source.root, tick });
+    if (!info.pageCount) throw new OfficeError('RENDER_FAILED', t('noPages'));
+    const current = Math.min(Math.max(1, Number.isInteger(page) ? page : 1), info.pageCount);
+    const view = {
+      name: record.name,
+      path: record.display,
+      ...(record.editDisplay && real !== record.path ? { editing: record.editDisplay } : {}),
+      kind: formats.FAMILY_LABEL[record.family],
+      family: record.family,
+      pageCount: info.pageCount,
+      page: current,
+      labels: info.labels,
+      modifiedAt: new Date(stat.mtimeMs).toISOString(),
+      revision: fileRevision(stat),
+      renderer: `OfficeCLI ${info.version || ''}`.trim(),
+    };
+    if (withImage) view.image = await previewOfficeCliImage(eng, source, current, info.labels, info.version, tick);
+    return { view, stat: { mtimeMs: stat.mtimeMs, size: stat.size } };
+  }
+
   const info = await pdf.inspect(pdfDoc.file);
   if (!info.pageCount) throw new OfficeError('RENDER_FAILED', t('noPages'));
   const current = Math.min(Math.max(1, Number.isInteger(page) ? page : 1), info.pageCount);
@@ -177,7 +270,6 @@ async function previewOpen(params, tick) {
   const page = Number.isInteger(params.page) ? params.page : (existing ? existing[1].lastPage : 1);
   const { view, stat } = await renderRecord(base, page, tick, true);
   await withIndex((index) => {
-    // Rendering can finish after a sidebar save. Keep the current record's edited copy.
     const current = index[docId] || base;
     const renderedCurrent = current.editPath === base.editPath;
     index[docId] = { ...current, readOnly: (params.ctx || {}).readOnly === true, lastPage: view.page, lastUsed: Date.now(), ...(renderedCurrent ? stat : {}) };
@@ -256,5 +348,5 @@ async function previewForget(params) {
 module.exports = {
   previewOpen, previewState, previewPage, previewCheck, previewForget,
   // shared with the presentation, Word and Excel editors
-  withIndex, checkSession, sessionRecord, previewImage, effectivePath, docSummary, MAX_DOCS_PER_SESSION,
+  withIndex, checkSession, sessionRecord, previewImage, previewOfficeCliImage, effectivePath, docSummary, MAX_DOCS_PER_SESSION,
 };

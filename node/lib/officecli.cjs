@@ -1,9 +1,10 @@
 'use strict';
-// OfficeCLI (https://github.com/iOfficeAI/OfficeCLI, Apache-2.0) integration:
-// - finds an OfficeCLI the user installed themselves (Homebrew, Scoop, npm, the official script…);
-//   the plugin never downloads, installs or updates it;
-// - runs it without side effects: no self-update, no skill installs into other agents,
-//   no background "resident" processes, and its HOME redirected into the plugin's folder.
+// Bundled OfficeCLI (https://github.com/iOfficeAI/OfficeCLI, Apache-2.0) integration:
+// - prefers the platform binary bundled in node/vendor/officecli/ (prepared from officecli.lock.json),
+//   falling back to a system-installed binary only during unbundled local development;
+// - runs isolated with a private HOME, no self-update, no skill installs, and no background resident;
+// - provides both the structured OfficeCLI tools (inspect/edit/check/fill/reference) and the fallback
+//   rendering, HTML/SVG export, and Excel formula recalculation when Microsoft Office is unavailable.
 
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
@@ -12,16 +13,19 @@ const path = require('node:path');
 const util = require('./util.cjs');
 const { OfficeError } = util;
 const paths = require('./paths.cjs');
+const ooxml = require('./ooxml.cjs');
 const { rememberedVersion } = require('./engines.cjs');
 const { t } = require('./i18n.cjs');
+const bundled = require('../vendor/officecli.lock.json');
 
 const OFFICE_EXTS = ['.docx', '.xlsx', '.pptx'];
 const MAX_OUTPUT_CHARS = 80000;
+const PNG_MAGIC = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 const win = process.platform === 'win32';
 
 // ----------------------------------------------------------------------------- places
 
-/** The plugin's own folder: only holds the HOME OfficeCLI runs with, never a program. */
+/** The plugin's data folder holds the private HOME. The executable lives in the package. */
 function dataDir() {
   if (process.env.OFFICE_KIT_TEST_ROOT) return path.join(process.env.OFFICE_KIT_TEST_ROOT, 'officecli');
   const home = os.homedir();
@@ -46,14 +50,24 @@ function runEnv() {
 
 // --------------------------------------------------------------------------- detection
 
-function pathCandidates() {
+function bundledAssetName(plat = process.platform, arch = process.arch) {
+  const osTag = { darwin: 'mac', linux: 'linux', win32: 'win' }[plat];
+  if (!osTag) return null;
+  const name = `officecli-${osTag}-${arch}${plat === 'win32' ? '.exe' : ''}`;
+  return Object.hasOwn(bundled.assets, name) ? name : null;
+}
+
+function bundledExecutable(plat = process.platform, arch = process.arch) {
+  const name = bundledAssetName(plat, arch);
+  return name ? path.join(__dirname, '..', 'vendor', 'officecli', name) : null;
+}
+
+function systemCandidates() {
   const name = win ? 'officecli.exe' : 'officecli';
   const home = os.homedir();
   const dirs = (process.env.PATH || process.env.Path || '').split(path.delimiter)
-    .map((dir) => win ? dir.replace(/^"(.*)"$/, '$1') : dir)
+    .map((dir) => (win ? dir.replace(/^"(.*)"$/, '$1') : dir))
     .filter((dir) => path.isAbsolute(dir));
-  // The running app's PATH may predate the official installer. Also check its
-  // per-user destination directly so a settings refresh works without a restart.
   if (win) {
     const local = process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local');
     dirs.push(path.join(local, 'OfficeCLI'), path.join(local, 'Programs', 'OfficeCLI'));
@@ -76,15 +90,21 @@ function probeVersion(file) {
 
 let detected = null;
 let detectedAt = 0;
-/** The OfficeCLI the user installed. */
+/** Locate the bundled OfficeCLI (or a system fallback in an unprepared dev checkout). */
 async function detect(force) {
   if (!force && detected !== null && Date.now() - detectedAt < 30000) return detected;
   let found = false;
-  const candidates = pathCandidates().map((file) => ({ file, source: 'system' }));
-  for (const c of candidates) {
-    if (!util.isExecutable(c.file)) continue;
-    const version = await probeVersion(c.file);
-    if (version) { found = { path: c.file, version, source: c.source }; break; }
+  const packaged = bundledExecutable();
+  if (packaged && util.isExecutable(packaged)) {
+    const version = await probeVersion(packaged);
+    if (version) found = { path: packaged, version, source: 'bundled' };
+  }
+  if (!found) {
+    for (const file of systemCandidates()) {
+      if (!util.isExecutable(file)) continue;
+      const version = await probeVersion(file);
+      if (version) { found = { path: file, version, source: 'system' }; break; }
+    }
   }
   detected = found;
   detectedAt = Date.now();
@@ -106,7 +126,10 @@ function cleanLog(text) {
 // ----------------------------------------------------------------------------- running
 
 async function runCli(found, args, { cwd, timeoutMs = 120000, tick } = {}) {
-  const r = await util.run(found.path, args, { env: runEnv(), cwd, timeoutMs, maxCapture: 8 * 1024 * 1024, onTick: tick ? () => tick(t('tickOfficeCliWorking')) : undefined });
+  const r = await util.run(found.path, args, {
+    env: runEnv(), cwd, timeoutMs, maxCapture: 8 * 1024 * 1024,
+    onTick: tick ? () => tick(t('tickOfficeCliWorking')) : undefined,
+  });
   if (r.timedOut) throw new OfficeError('ENGINE_TIMEOUT', t('ocTimeout', Math.round(timeoutMs / 1000)));
   return r;
 }
@@ -145,6 +168,24 @@ function officeSource(input, ctx) {
   return source;
 }
 
+/** Read width and height from a PNG IHDR chunk, or null if the file is not a valid PNG. */
+async function readPngSize(file) {
+  try {
+    const fh = await fsp.open(file, 'r');
+    try {
+      const header = Buffer.alloc(24);
+      const { bytesRead } = await fh.read(header, 0, 24, 0);
+      if (bytesRead < 24 || !header.subarray(0, 8).equals(PNG_MAGIC)) return null;
+      const width = header.readUInt32BE(16);
+      const height = header.readUInt32BE(20);
+      if (!width || !height) return null;
+      return { width, height };
+    } finally {
+      await fh.close();
+    }
+  } catch { return null; }
+}
+
 // ---------------------------------------------------------------------------- tools
 
 async function inspect(params, tick) {
@@ -174,8 +215,6 @@ async function inspect(params, tick) {
 
 const EDIT_COMMANDS = ['set', 'add', 'remove', 'move', 'swap', 'raw-set'];
 const OP_FIELDS = new Set(['command', 'path', 'parent', 'type', 'props', 'to', 'index', 'after', 'before', 'path2', 'part', 'xpath', 'action', 'xml']);
-// A prop value that names a local file (picture, media, OLE object, data file…) must stay inside
-// the working folder. Detected by file extension so cell ranges like /Sheet1/A1:B5 pass untouched.
 const FILE_EXT = /\.(png|jpe?g|gif|svg|webp|bmp|tiff?|emf|wmf|ico|heic|mp4|mov|m4v|avi|wmv|webm|mkv|mp3|wav|m4a|aac|ogg|flac|glb|gltf|pdf|docx?|xlsx?|pptx?|csv|tsv|json|txt|bin|zip)$/i;
 
 function checkFileProps(op, root, index) {
@@ -357,7 +396,7 @@ async function fill(params, tick) {
     if (env.success === false || !util.isFile(produced)) throw failure(env, t('ocFillFailed'));
     await util.publishFile(produced, out.path, Boolean(params.overwrite));
     const report = env.data && typeof env.data === 'object' ? { ...env.data } : env.data;
-    if (report && typeof report === 'object') delete report.output; // a scratch path, not useful to the caller
+    if (report && typeof report === 'object') delete report.output;
     return { result: { template: template.display, output: out.display, report: typeof report === 'string' ? report.slice(0, 600) : report } };
   } finally {
     await util.removeQuietly(scratch);
@@ -383,11 +422,152 @@ async function reference(params) {
   return { result: { topic: args.slice(1).join(' '), help: text.length > 40000 ? `${text.slice(0, 40000)}\n${t('refCut')}` : text } };
 }
 
+// ------------------------------------------------ fallback rendering, export & recalc
+
+/** Export standalone HTML via `officecli view <file> html -o <outFile>`. */
+async function viewHtml(file, outFile, { cwd, page, tick } = {}) {
+  const found = requireOfficeCli(await detect());
+  const args = ['view', file, 'html', '-o', outFile, '--json'];
+  if (page !== undefined && page !== null) args.push('--page', String(page));
+  const env = envelope(await runCli(found, args, { cwd, timeoutMs: 120000, tick }));
+  if (env.success === false || !util.isFile(outFile)) throw failure(env, t('ocRenderFailed'));
+  return { file: outFile, version: found.version };
+}
+
+/** Render one .pptx slide to an SVG string (fast, no browser required). */
+async function viewSvg(file, page, { cwd, tick } = {}) {
+  const found = requireOfficeCli(await detect());
+  const args = ['view', file, 'svg', '--page', String(page), '--json'];
+  const env = envelope(await runCli(found, args, { cwd, timeoutMs: 60000, tick }));
+  const svg = typeof env.data === 'string' ? env.data : typeof env.text === 'string' ? env.text : '';
+  if (env.success === false || !svg.trim().startsWith('<svg')) {
+    throw failure(env, t('ocRenderFailed'));
+  }
+  const width = Number((svg.match(/\bwidth="(\d+(?:\.\d+)?)"/) || [])[1]) || 1920;
+  const height = Number((svg.match(/\bheight="(\d+(?:\.\d+)?)"/) || [])[1]) || 1080;
+  return { svg, width: Math.round(width), height: Math.round(height), version: found.version };
+}
+
+/**
+ * Page count and labels for modern Office files when Microsoft Office is unavailable.
+ * Returns { pageCount, labels, version }.
+ */
+async function documentInfo(file, family, { cwd, tick } = {}) {
+  const found = requireOfficeCli(await detect());
+  if (family === 'impress') {
+    const env = envelope(await runCli(found, ['view', file, 'stats', '--json'], { cwd, timeoutMs: 60000, tick }));
+    if (env.success === false || !env.data) throw failure(env, t('ocReadFailed'));
+    const count = Number(env.data.slides) || 0;
+    return { pageCount: count, labels: null, version: found.version };
+  }
+  if (family === 'calc') {
+    const sheets = await ooxml.workbookSheets(file).catch(() => []);
+    const visible = sheets.filter((s) => !s.hidden).map((s) => s.name);
+    return { pageCount: visible.length || 1, labels: visible.length ? visible : null, version: found.version };
+  }
+  // Word (.docx): inspect rendered HTML page wrappers as a fast baseline; screenshot calls refine if paginated.
+  const scratch = await util.makeTempDir(paths.dirs().work, 'oc-pages-');
+  try {
+    const htmlFile = path.join(scratch, 'doc.html');
+    await viewHtml(file, htmlFile, { cwd, tick });
+    const html = await fsp.readFile(htmlFile, 'utf8');
+    let maxPage = 0;
+    for (const m of html.matchAll(/data-page="(\d+)"/g)) {
+      const n = Number(m[1]);
+      if (n > maxPage) maxPage = n;
+    }
+    return { pageCount: maxPage || 1, labels: null, version: found.version };
+  } finally {
+    await util.removeQuietly(scratch);
+  }
+}
+
+/**
+ * Render one page/slide/sheet to a PNG via `officecli view <file> screenshot`.
+ * Tolerates a headless-browser teardown warning when OfficeCLI already wrote a valid PNG.
+ */
+async function renderScreenshot(file, family, outFile, { cwd, page, range, width = 1600, height = 1200, tick } = {}) {
+  const found = requireOfficeCli(await detect());
+  const args = ['view', file, 'screenshot', '-o', outFile, '--render', 'html',
+    '--screenshot-width', String(width), '--screenshot-height', String(height), '--json'];
+  if (family === 'calc') {
+    if (range) args.push('--range', String(range));
+  } else if (page !== undefined && page !== null) {
+    args.push('--page', String(page));
+  }
+  const r = await runCli(found, args, { cwd, timeoutMs: 120000, tick });
+  const env = envelope(r);
+  const size = await readPngSize(outFile);
+  if (size) {
+    return { file: outFile, width: size.width, height: size.height, version: found.version };
+  }
+  const errMsg = String((env.error && env.error.error) || env.message || env.text || '');
+  const totalMatch = errMsg.match(/total (?:pages|slides):\s*(\d+)/i);
+  const err = failure(env, t('ocRenderFailed'));
+  if (totalMatch) err.totalPages = Number(totalMatch[1]);
+  throw err;
+}
+
+/**
+ * Recalculate every formula of an .xlsx workbook with OfficeCLI by rewriting formulas in batches
+ * so OfficeCLI's built-in evaluator refreshes the cached <v> values on disk.
+ */
+async function recalculateWorkbook(sourcePath, { cwd, tick } = {}) {
+  const found = requireOfficeCli(await detect());
+  const ext = path.extname(sourcePath).toLowerCase();
+  if (ext !== '.xlsx') {
+    throw new OfficeError('UNSUPPORTED_FORMAT', t('ocRecalcOnlyXlsx', ext), t('ocRecalcOnlyXlsxHint'));
+  }
+  const work = await util.makeTempDir(paths.dirs().work, 'oc-recalc-');
+  try {
+    const working = path.join(work, 'workbook.xlsx');
+    await fsp.copyFile(sourcePath, working);
+    const formulas = await ooxml.workbookFormulas(working);
+    const CHUNK = 150;
+    for (let i = 0; i < formulas.length; i += CHUNK) {
+      const slice = formulas.slice(i, i + CHUNK);
+      const ops = slice.map((item) => ({
+        command: 'set',
+        path: `/${item.sheet}/${item.cell}`,
+        props: { formula: item.formula.startsWith('=') ? item.formula : `=${item.formula}` },
+      }));
+      const opsFile = path.join(work, `recalc-${i}.json`);
+      await fsp.writeFile(opsFile, JSON.stringify(ops));
+      if (tick) tick(t('tickRecalculating'));
+      const env = envelope(await runCli(found, ['batch', working, '--input', opsFile, '--json'], { cwd, timeoutMs: 300000, tick }));
+      const data = env.data || {};
+      if (env.success === false || (data.summary && data.summary.failed > 0)) {
+        throw failure(env, t('ocRecalcFailed'));
+      }
+    }
+    return { work, files: [working], version: found.version };
+  } catch (error) {
+    await util.removeQuietly(work);
+    throw error;
+  }
+}
+
 async function status() {
   const found = await detect(true);
   return found
     ? { available: true, version: found.version, path: cleanLog(found.path), source: found.source }
-    : { available: false, install: t('ocInstallHint') };
+    : { available: false, bundledVersion: bundled.version, install: t('ocInstallHint') };
 }
 
-module.exports = { inspect, edit, check, fill, reference, status };
+module.exports = {
+  inspect,
+  edit,
+  check,
+  fill,
+  reference,
+  status,
+  detect,
+  viewHtml,
+  viewSvg,
+  documentInfo,
+  renderScreenshot,
+  recalculateWorkbook,
+  bundledAssetName,
+  bundledExecutable,
+  readPngSize,
+};

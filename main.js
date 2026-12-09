@@ -12,7 +12,7 @@
 // Shared by every part of the logic page: the worker channel, tool errors, argument checks and
 // small helpers. Part of main.js, which scripts/build.cjs assembles from the files in logic/.
 
-const NODE_TIMEOUT_MS = 120000; // silence window: the worker reports progress while Office or LibreOffice runs
+const NODE_TIMEOUT_MS = 120000; // silence window: the worker reports progress while Office or OfficeCLI runs
 const NODE_MAX_TOTAL_MS = 900000;
 const progressTokens = new Map(); // token -> { callId } for tool calls, { reqId } for sidebar requests
 
@@ -302,7 +302,7 @@ function t(key, ...args) {
 // ---- logic/office-tools.js
 
 // The plugin tools that read, render, convert and edit files: document_* tools backed by
-// LibreOffice / Microsoft Office and by OfficeCLI. Part of main.js (see core.js).
+// Microsoft Office (when installed) and bundled OfficeCLI. Part of main.js (see core.js).
 
 // ----------------------------------------------------------------------- model tools
 
@@ -328,10 +328,9 @@ const MODEL_TOOLS = {
     requireString(args, 'input');
     requireString(args, 'format');
     optional(args, 'output', 'string');
-    optional(args, 'sheet', 'string');
     optional(args, 'overwrite', 'boolean');
     const out = await callWorker(msg, 'office/convert', {
-      input: args.input, format: args.format, output: args.output, sheet: args.sheet, overwrite: args.overwrite === true, ctx,
+      input: args.input, format: args.format, output: args.output, overwrite: args.overwrite === true, ctx,
     });
     return { result: out.result };
   },

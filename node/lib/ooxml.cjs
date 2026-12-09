@@ -1,6 +1,6 @@
 'use strict';
-// Reads a few parts of OOXML / OpenDocument packages (zip) with Node's own zlib:
-// sheet names, formula error cells after recalculation, and the fonts a document asks for.
+// Reads a few parts of OOXML packages (zip) with Node's own zlib:
+// sheet names, formula cells/errors after recalculation, and the fonts a document asks for.
 
 const fsp = require('node:fs/promises');
 const zlib = require('node:zlib');
@@ -56,32 +56,20 @@ function attr(tag, name) {
 
 /** Sheets in workbook order: [{ name, hidden, part }]. Empty for non-workbooks or legacy .xls. */
 async function workbookSheets(file) {
-  const ext = path.extname(file).toLowerCase();
-  if (ext === '.ods' || ext === '.ots') {
-    const parts = await readZip(file, (n) => n === 'content.xml');
-    const xml = parts && parts.get('content.xml');
-    if (!xml) return [];
-    const sheets = [];
-    for (const m of xml.toString('utf8').matchAll(/<table:table\b[^>]*>/g)) {
-      const name = attr(m[0], 'table:name');
-      if (name !== undefined) sheets.push({ name, hidden: false });
-    }
-    return sheets;
-  }
   const parts = await readZip(file, (n) => n === 'xl/workbook.xml' || n === 'xl/_rels/workbook.xml.rels');
   const workbook = parts && parts.get('xl/workbook.xml');
   if (!workbook) return [];
   const rels = new Map();
   const relXml = parts.get('xl/_rels/workbook.xml.rels');
   if (relXml) {
-    for (const m of relXml.toString('utf8').matchAll(/<Relationship\b[^>]*>/g)) {
+    for (const m of relXml.toString('utf8').matchAll(/<(?:[A-Za-z0-9_-]+:)?Relationship\b[^>]*>/g)) {
       const id = attr(m[0], 'Id');
       const target = attr(m[0], 'Target');
       if (id && target) rels.set(id, target.startsWith('/') ? target.slice(1) : `xl/${target.replace(/^\.\//, '')}`);
     }
   }
   const sheets = [];
-  for (const m of workbook.toString('utf8').matchAll(/<sheet\b[^>]*\/?>/g)) {
+  for (const m of workbook.toString('utf8').matchAll(/<(?:[A-Za-z0-9_-]+:)?sheet\b[^>]*\/?>/g)) {
     const name = attr(m[0], 'name');
     if (name === undefined) continue;
     const state = attr(m[0], 'state');
@@ -89,6 +77,34 @@ async function workbookSheets(file) {
     sheets.push({ name, hidden: state === 'hidden' || state === 'veryHidden', part: rid ? rels.get(rid) : undefined });
   }
   return sheets;
+}
+
+/** Every cell with an ordinary formula in an xlsx / xlsm workbook: [{ sheet, cell, formula }]. */
+async function workbookFormulas(file) {
+  const sheets = await workbookSheets(file);
+  if (!sheets.length || !sheets.some((s) => s.part)) return [];
+  const partNames = new Set(sheets.map((s) => s.part).filter(Boolean));
+  const parts = await readZip(file, (n) => partNames.has(n));
+  if (!parts) return [];
+  const list = [];
+  for (const sheet of sheets) {
+    const xml = sheet.part && parts.get(sheet.part);
+    if (!xml) continue;
+    const text = xml.toString('utf8');
+    for (const m of text.matchAll(/<(?:[A-Za-z0-9_-]+:)?c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:[A-Za-z0-9_-]+:)?c>)/g)) {
+      const body = m[2] || '';
+      const fMatch = body.match(/<(?:[A-Za-z0-9_-]+:)?f\b([^>]*)>([\s\S]*?)<\/(?:[A-Za-z0-9_-]+:)?f>/);
+      if (!fMatch) continue;
+      const fAttrs = fMatch[1] || '';
+      // Skip shared/array formula followers without their own formula text.
+      const formula = decodeXml(fMatch[2]).trim();
+      const cell = attr(m[1], 'r');
+      if (cell && formula && !/\bt="array"/.test(fAttrs)) {
+        list.push({ sheet: sheet.name, cell, formula });
+      }
+    }
+  }
+  return list;
 }
 
 /** After recalculation: formula count and error cells per sheet (xlsx / xlsm only). */
@@ -108,14 +124,14 @@ async function formulaReport(file, maxSamples = 30) {
     const text = xml.toString('utf8');
     let sheetFormulas = 0;
     let sheetErrors = 0;
-    for (const m of text.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+    for (const m of text.matchAll(/<(?:[A-Za-z0-9_-]+:)?c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/(?:[A-Za-z0-9_-]+:)?c>)/g)) {
       const body = m[2] || '';
-      if (/<f[\s>/]/.test(body)) sheetFormulas++;
+      if (/<(?:[A-Za-z0-9_-]+:)?f[\s>/]/.test(body)) sheetFormulas++;
       if (attr(m[1], 't') === 'e') {
         sheetErrors++;
         if (samples.length < maxSamples) {
-          const value = (body.match(/<v>([^<]*)<\/v>/) || [])[1];
-          const formula = (body.match(/<f\b[^>]*>([^<]*)<\/f>/) || [])[1];
+          const value = (body.match(/<(?:[A-Za-z0-9_-]+:)?v>([^<]*)<\/(?:[A-Za-z0-9_-]+:)?v>/) || [])[1];
+          const formula = (body.match(/<(?:[A-Za-z0-9_-]+:)?f\b[^>]*>([^<]*)<\/(?:[A-Za-z0-9_-]+:)?f>/) || [])[1];
           samples.push({ sheet: sheet.name, cell: attr(m[1], 'r'), value: value ? decodeXml(value) : '#ERROR', formula: formula ? decodeXml(formula) : undefined });
         }
       }
@@ -151,4 +167,4 @@ async function requestedFonts(file) {
   return [...fonts];
 }
 
-module.exports = { workbookSheets, formulaReport, requestedFonts };
+module.exports = { workbookSheets, workbookFormulas, formulaReport, requestedFonts };

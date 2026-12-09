@@ -1,47 +1,55 @@
 'use strict';
-// Microsoft Office for Mac as the renderer of record. Word, Excel and PowerPoint export PDFs,
-// save their own formats and recalculate workbooks, so pages look as they do in Office.
+// Microsoft Office as the preferred renderer and converter on macOS (AppleScript) and Windows (COM).
+// Word, Excel and PowerPoint export PDFs, save native formats and recalculate workbooks so pages
+// look as they do in Microsoft Office. When Microsoft Office is absent or unavailable, callers fall
+// back to the bundled OfficeCLI.
 //
-// - Driven with AppleScript (osascript). macOS asks once per app whether Cindy may control it.
-// - Each file is copied, under a unique name, into a private folder inside Office's shared group
-//   container, which the sandboxed Office apps can read and write without asking for file
-//   access. Nothing is written next to the user's file and the copy is removed afterwards.
-// - While a copy is open, alerts are suppressed and macros are force-disabled; the app's previous
-//   settings are restored afterwards.
-// - An app this plugin launched is quit again after two idle minutes, unless a document is open.
-// - An app that is not allowed, does not respond or does not open the file (for example while
-//   it shows a sign-in window) is skipped for ten minutes so callers fall back at once.
+// - macOS: driven with AppleScript (osascript). Files are staged in a private folder inside Office's
+//   group/sandbox container so sandboxed Office apps need no file-access prompt.
+// - Windows: driven with PowerShell COM automation (Word.Application, Excel.Application,
+//   PowerPoint.Application). Each job runs silently with alerts off and macros force-disabled, and
+//   releases its COM instance in a finally block.
+// - An app that is not allowed, does not respond or fails to open is skipped for ten minutes so
+//   callers fall back to OfficeCLI immediately.
 
 const fsp = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const util = require('./util.cjs');
 const { OfficeError } = util;
-const { rememberedVersion } = require('./engines.cjs');
+const { rememberedVersion, pluginDirs } = require('./engines.cjs');
 const { t } = require('./i18n.cjs');
 
 const APPS = {
-  word: { bundle: 'com.microsoft.Word', app: 'Microsoft Word', label: 'Word', documents: 'documents' },
-  excel: { bundle: 'com.microsoft.Excel', app: 'Microsoft Excel', label: 'Excel', documents: 'workbooks' },
-  powerpoint: { bundle: 'com.microsoft.Powerpoint', app: 'Microsoft PowerPoint', label: 'PowerPoint', documents: 'presentations' },
+  word: { bundle: 'com.microsoft.Word', app: 'Microsoft Word', label: 'Word', documents: 'documents', progId: 'Word.Application', exe: 'WINWORD.EXE' },
+  excel: { bundle: 'com.microsoft.Excel', app: 'Microsoft Excel', label: 'Excel', documents: 'workbooks', progId: 'Excel.Application', exe: 'EXCEL.EXE' },
+  powerpoint: { bundle: 'com.microsoft.Powerpoint', app: 'Microsoft PowerPoint', label: 'PowerPoint', documents: 'presentations', progId: 'PowerPoint.Application', exe: 'POWERPNT.EXE' },
 };
 
-// Files each app opens natively; OpenDocument, CSV and plain text stay with LibreOffice.
+// Files each app opens natively.
 const APP_BY_EXT = {
   '.doc': 'word', '.docx': 'word', '.docm': 'word', '.dot': 'word', '.dotx': 'word', '.rtf': 'word',
   '.xls': 'excel', '.xlsx': 'excel', '.xlsm': 'excel', '.xlsb': 'excel', '.xlt': 'excel', '.xltx': 'excel',
-  // Not .pptm: PowerPoint for Mac cannot be told by script to disable macros, and its macro prompt would block.
+  // Not .pptm on macOS: PowerPoint for Mac cannot be told by script to disable macros.
   '.ppt': 'powerpoint', '.pptx': 'powerpoint', '.pps': 'powerpoint', '.ppsx': 'powerpoint', '.pot': 'powerpoint', '.potx': 'powerpoint',
 };
 
-// Formats each app writes, as the AppleScript enumerator of its save command.
+// Formats each app writes, as the macOS AppleScript enumerator of its save command.
 const SAVE_FORMATS = {
   word: { pdf: 'format PDF', docx: 'format document', doc: 'format document97', rtf: 'format rtf' },
   excel: { pdf: 'PDF file format', xlsx: 'Excel XML file format', xlsm: 'macro enabled XML file format', xls: 'Excel98to2004 file format' },
   powerpoint: { pdf: 'save as PDF', pptx: 'save as Open XML presentation', ppt: 'save as presentation' },
 };
 
+// Windows Office COM FileFormat constants (Word WdSaveFormat, Excel XlFileFormat, PowerPoint PpSaveAsFileType).
+const WIN_SAVE_FORMATS = {
+  word: { pdf: 17, docx: 16, doc: 0, rtf: 6 },
+  excel: { pdf: 'export-pdf', xlsx: 51, xlsm: 52, xls: 56 },
+  powerpoint: { pdf: 32, pptx: 24, ppt: 1 },
+};
+
 const OPEN_SECONDS = 45;
+const FALLBACK_OPEN_SECONDS = 15;
 const SAVE_SECONDS = 600;
 const SKIP_MS = 10 * 60 * 1000;
 const IDLE_QUIT_MS = 2 * 60 * 1000;
@@ -68,9 +76,84 @@ function appVersion(dir) {
   });
 }
 
-/** Installed Office apps: { word: { path, version }, ... }, or null when there is none (or not macOS). */
-async function detect() {
-  if (process.platform !== 'darwin' || process.env.OFFICE_KIT_NO_MSOFFICE === '1') return null;
+function powershellExe() {
+  const sysRoot = process.env.SystemRoot || 'C:\\Windows';
+  const full = path.join(sysRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  return util.isExecutable(full) ? full : 'powershell.exe';
+}
+
+function encodePs(script) {
+  return Buffer.from(String(script), 'utf16le').toString('base64');
+}
+
+/** PowerShell probe checking COM ProgIDs and App Paths for Word, Excel and PowerPoint. */
+function winDetectScript() {
+  return [
+    "$ErrorActionPreference = 'SilentlyContinue'",
+    '$specs = @(',
+    "  @{ key='word'; prog='Word.Application'; exe='WINWORD.EXE' },",
+    "  @{ key='excel'; prog='Excel.Application'; exe='EXCEL.EXE' },",
+    "  @{ key='powerpoint'; prog='PowerPoint.Application'; exe='POWERPNT.EXE' }",
+    ')',
+    '$out = @{}',
+    'foreach ($s in $specs) {',
+    '  $progOk = (Test-Path ("Registry::HKEY_CLASSES_ROOT\\" + $s.prog + "\\CLSID")) -or (Test-Path ("Registry::HKEY_CLASSES_ROOT\\" + $s.prog + "\\CurVer"))',
+    '  if (-not $progOk) { continue }',
+    '  $exePath = $null',
+    '  foreach ($reg in @("HKLM:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\" + $s.exe, "HKLM:\\SOFTWARE\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\App Paths\\" + $s.exe, "HKCU:\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\" + $s.exe)) {',
+    '    $val = (Get-ItemProperty -Path $reg -Name "(default)")."(default)"',
+    '    if ($val) { $clean = $val.Trim(\'"\'); if (Test-Path $clean) { $exePath = $clean; break } }',
+    '  }',
+    '  $ver = $null',
+    '  if ($exePath) { $ver = (Get-Item $exePath).VersionInfo.ProductVersion }',
+    '  if (-not $ver) {',
+    '    $cur = (Get-ItemProperty -Path ("Registry::HKEY_CLASSES_ROOT\\" + $s.prog + "\\CurVer") -Name "(default)")."(default)"',
+    '    if ($cur -match "\\.(\\d+)$") { $ver = $Matches[1] + ".0" }',
+    '  }',
+    '  $out[$s.key] = @{ path = $exePath; version = $ver }',
+    '}',
+    '$out | ConvertTo-Json -Compress',
+  ].join('\n');
+}
+
+/** Parse JSON emitted by winDetectScript() into { word: { path, version }, ... } or null. */
+function parseWinDetectOutput(stdout) {
+  const text = String(stdout || '').trim();
+  if (!text) return null;
+  let parsed;
+  try { parsed = JSON.parse(text); } catch { return null; }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+  const apps = {};
+  for (const key of Object.keys(APPS)) {
+    const entry = parsed[key];
+    if (!entry || typeof entry !== 'object') continue;
+    const version = typeof entry.version === 'string' && entry.version.trim() ? entry.version.trim() : null;
+    const exePath = typeof entry.path === 'string' && entry.path.trim() ? entry.path.trim() : APPS[key].progId;
+    apps[key] = { path: exePath, version };
+  }
+  return Object.keys(apps).length ? apps : null;
+}
+
+let winDetectCache = null;
+let winDetectAt = 0;
+
+async function detectWin(force = false) {
+  if (!force && winDetectCache !== null && Date.now() - winDetectAt < 60000) return winDetectCache;
+  try {
+    const r = await util.run(powershellExe(), ['-NoProfile', '-NonInteractive', '-EncodedCommand', encodePs(winDetectScript())], { timeoutMs: 15000 });
+    winDetectCache = r.code === 0 ? parseWinDetectOutput(r.stdout) : null;
+  } catch {
+    winDetectCache = null;
+  }
+  winDetectAt = Date.now();
+  return winDetectCache;
+}
+
+/** Installed Office apps: { word: { path, version }, ... }, or null when unavailable. */
+async function detect(force = false) {
+  if (process.env.OFFICE_KIT_NO_MSOFFICE === '1') return null;
+  if (process.platform === 'win32') return detectWin(force);
+  if (process.platform !== 'darwin') return null;
   const apps = {};
   for (const key of Object.keys(APPS)) {
     const dir = appDir(key);
@@ -94,7 +177,8 @@ function skipReason(key) {
  */
 async function pick(file, format) {
   const key = APP_BY_EXT[path.extname(file).toLowerCase()];
-  if (!key || (format && !SAVE_FORMATS[key][format])) return null;
+  const formatsMap = process.platform === 'win32' ? WIN_SAVE_FORMATS : SAVE_FORMATS;
+  if (!key || (format && formatsMap[key][format] === undefined)) return null;
   const apps = await detect();
   if (!apps || !apps[key]) return null;
   const label = APPS[key].label;
@@ -105,10 +189,12 @@ async function pick(file, format) {
 
 function forget() {
   for (const key of Object.keys(skipped)) delete skipped[key];
+  winDetectCache = null;
+  winDetectAt = 0;
 }
 
-async function status() {
-  const apps = await detect();
+async function status(force = false) {
+  const apps = await detect(force);
   const out = { available: Boolean(apps), apps: {} };
   for (const key of Object.keys(APPS)) {
     const app = apps && apps[key];
@@ -120,18 +206,18 @@ async function status() {
   return out;
 }
 
-// ------------------------------------------------------------------------- AppleScript
+// ------------------------------------------------------------------------- AppleScript (macOS)
 
 const quote = (text) => `"${String(text).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
-/** The script that opens argv[0] (named argv[1]), saves it as argv[2] and closes it. */
-function scriptFor(key, format, recalc) {
+/** The macOS AppleScript that opens argv[0] (named argv[1]), saves it as argv[2] and closes it. */
+function scriptFor(key, format, recalc, openSeconds = OPEN_SECONDS) {
   const id = quote(APPS[key].bundle);
   const fmt = SAVE_FORMATS[key][format];
   const wait = (getter) => [
     '      set theDoc to missing value',
-    `      repeat ${OPEN_SECONDS * 4} times`,
-    `        try`,
+    `      repeat ${openSeconds * 4} times`,
+    '        try',
     `          set theDoc to ${getter} docName`,
     '          exit repeat',
     '        end try',
@@ -148,19 +234,17 @@ function scriptFor(key, format, recalc) {
     '    on error', '      set oldSecurity to missing value', '    end try');
   if (key === 'word') {
     lines.push('    try',
-      `      with timeout of ${OPEN_SECONDS} seconds`, '        open (POSIX file inPath)', '      end timeout',
+      `      with timeout of ${openSeconds} seconds`, '        open (POSIX file inPath)', '      end timeout',
       ...wait('document'),
       `      with timeout of ${SAVE_SECONDS} seconds`,
       `        save as theDoc file name outPath file format ${fmt}`,
       '      end timeout');
   } else if (key === 'excel') {
     lines.push('    try',
-      `      with timeout of ${OPEN_SECONDS} seconds`,
+      `      with timeout of ${openSeconds} seconds`,
       '        set theDoc to open workbook workbook file name inPath update links do not update links',
       '      end timeout');
     if (recalc) {
-      // A full rebuild recalculates every open workbook; with the user's own workbooks open,
-      // calculate this workbook's sheets instead (twice, for chains across sheets).
       lines.push('      if (count of workbooks) is 1 then',
         '        calculate full rebuild',
         '      else',
@@ -176,7 +260,7 @@ function scriptFor(key, format, recalc) {
       '      end timeout');
   } else {
     lines.push('    try',
-      `      with timeout of ${OPEN_SECONDS} seconds`, '        open (POSIX file inPath)', '      end timeout',
+      `      with timeout of ${openSeconds} seconds`, '        open (POSIX file inPath)', '      end timeout',
       ...wait('presentation'),
       `      with timeout of ${SAVE_SECONDS} seconds`,
       `        save theDoc in (POSIX file outPath) as ${fmt}`,
@@ -187,15 +271,14 @@ function scriptFor(key, format, recalc) {
     ...(quiet ? ['    if oldAlerts is not missing value then', '      try', '        set display alerts to oldAlerts', '      end try', '    end if'] : []),
     '    if oldSecurity is not missing value then', '      try', '        set automation security to oldSecurity', '      end try', '    end if',
   ];
-  // Saving under a new name renames the open copy, so close it by either name.
   const closeIt = [
-    `      try`, '        close theDoc saving no', '      on error',
+    '      try', '        close theDoc saving no', '      on error',
     '        try', `          close ${getter} outName saving no`, '        end try',
     '      end try',
   ];
   lines.push(...closeIt,
     '    on error errText number errNumber',
-    `      try`, `        close ${getter} docName saving no`, '      end try',
+    '      try', `        close ${getter} docName saving no`, '      end try',
     ...restore.map((l) => `  ${l}`),
     '      error errText number errNumber',
     '    end try',
@@ -219,7 +302,7 @@ function idleQuitScript(key) {
 
 const osaArgs = (lines, args) => [...lines.flatMap((line) => ['-e', line]), ...args];
 
-/** The OfficeError for a failed run, and whether the app should be skipped for a while. */
+/** The OfficeError for a failed macOS run, and whether the app should be skipped for a while. */
 function failureOf(key, result) {
   const label = APPS[key].label;
   const text = `${result.stderr || ''}\n${result.stdout || ''}`.trim();
@@ -227,7 +310,7 @@ function failureOf(key, result) {
   if (result.timedOut || number === -1712) {
     return { skip: true, error: new OfficeError('OFFICE_NOT_RESPONDING', t('msNoResponse', label), t('msWindowHint', label)) };
   }
-  if (number === OPEN_TIMEOUT || number === -9074) { // -9074: PowerPoint refused to open while a start-up window is up
+  if (number === OPEN_TIMEOUT || number === -9074) {
     return { skip: true, error: new OfficeError('OFFICE_NOT_RESPONDING', t('msNotOpened', label), t('msWindowHint', label)) };
   }
   if (number === -1743 || number === -1744) {
@@ -235,6 +318,95 @@ function failureOf(key, result) {
   }
   const detail = text.replace(/^.*?execution error:\s*/s, '').replace(/\s*\(-?\d+\)\s*$/, '')
     .replace(/^[“"]?Microsoft [A-Za-z]+[”"]?\s*(遇到一个错误：|got an error:)\s*/, '').slice(0, 300);
+  return { skip: false, error: new OfficeError('OFFICE_FAILED', t('msFailed', label, detail || String(result.code))) };
+}
+
+// ------------------------------------------------------------------------- Windows COM (PowerShell)
+
+/**
+ * PowerShell script that opens $env:OFFICE_KIT_IN via COM (alerts off, macros force-disabled),
+ * optionally recalculates Excel formulas, saves to $env:OFFICE_KIT_OUT and releases COM objects.
+ */
+function winScriptFor(key, format, recalc = false) {
+  const fmt = WIN_SAVE_FORMATS[key] && WIN_SAVE_FORMATS[key][format];
+  if (fmt === undefined) throw new OfficeError('UNSUPPORTED_FORMAT', `Microsoft ${APPS[key].label} cannot write ${format}`);
+  const lines = [
+    "$ErrorActionPreference = 'Stop'",
+    '$inPath = $env:OFFICE_KIT_IN',
+    '$outPath = $env:OFFICE_KIT_OUT',
+    '$app = $null',
+    '$doc = $null',
+    'try {',
+    `  $app = New-Object -ComObject '${APPS[key].progId}'`,
+  ];
+  if (key === 'word') {
+    lines.push(
+      '  $app.Visible = $false',
+      '  $app.DisplayAlerts = 0', // wdAlertsNone
+      '  try { $app.AutomationSecurity = 3 } catch {}', // msoAutomationSecurityForceDisable
+      '  $doc = $app.Documents.Open($inPath, $false, $true, $false)',
+      `  $doc.SaveAs2([ref]$outPath, [ref]${fmt})`,
+    );
+  } else if (key === 'excel') {
+    lines.push(
+      '  $app.Visible = $false',
+      '  $app.DisplayAlerts = $false',
+      '  try { $app.AskToUpdateLinks = $false } catch {}',
+      '  try { $app.AutomationSecurity = 3 } catch {}',
+      '  $doc = $app.Workbooks.Open($inPath, 0, $true)',
+    );
+    if (recalc) {
+      lines.push('  $app.CalculateFullRebuild()');
+    }
+    if (fmt === 'export-pdf') {
+      lines.push('  $doc.ExportAsFixedFormat(0, $outPath)');
+    } else {
+      lines.push(`  $doc.SaveAs($outPath, ${fmt})`);
+    }
+  } else {
+    lines.push(
+      '  try { $app.DisplayAlerts = 1 } catch {}', // ppAlertsNone
+      '  try { $app.AutomationSecurity = 3 } catch {}',
+      // ReadOnly = msoTrue (-1), Untitled = msoFalse (0), WithWindow = msoFalse (0)
+      '  $doc = $app.Presentations.Open($inPath, -1, 0, 0)',
+      `  $doc.SaveAs($outPath, ${fmt})`,
+    );
+  }
+  lines.push(
+    '} finally {',
+    '  if ($doc -ne $null) {',
+    key === 'powerpoint' ? '    try { $doc.Close() } catch {}' : '    try { $doc.Close($false) } catch {}',
+    '    try { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($doc) } catch {}',
+    '  }',
+    '  if ($app -ne $null) {',
+    '    try { $app.Quit() } catch {}',
+    '    try { [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($app) } catch {}',
+    '  }',
+    '  [GC]::Collect()',
+    '  [GC]::WaitForPendingFinalizers()',
+    '}',
+    "Write-Output 'ok'",
+  );
+  return lines.join('\n');
+}
+
+/** The OfficeError for a failed Windows COM run, and whether the app should be skipped briefly. */
+function winFailureOf(key, result) {
+  const label = APPS[key].label;
+  const text = `${result.stderr || ''}\n${result.stdout || ''}`.trim();
+  if (result.timedOut) {
+    return { skip: true, error: new OfficeError('OFFICE_NOT_RESPONDING', t('msNoResponse', label), t('msWindowHint', label)) };
+  }
+  if (/80040154|REGDB_E_CLASSNOTREG|Retrieving the COM class factory/i.test(text)) {
+    return { skip: true, error: new OfficeError('OFFICE_NOT_RESPONDING', t('msNotOpened', label), t('msWindowHint', label)) };
+  }
+  if (/80070005|E_ACCESSDENIED|Access is denied/i.test(text)) {
+    return { skip: true, error: new OfficeError('OFFICE_NOT_ALLOWED', t('msNotAllowed', label), t('msNotAllowedHint', label)) };
+  }
+  if (/80010001|RPC_E_CALL_REJECTED|8001010A|RPC_E_SERVERCALL_RETRYLATER/i.test(text)) {
+    return { skip: true, error: new OfficeError('OFFICE_NOT_RESPONDING', t('msNoResponse', label), t('msWindowHint', label)) };
+  }
+  const detail = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 3).join(' ').slice(0, 300);
   return { skip: false, error: new OfficeError('OFFICE_FAILED', t('msFailed', label, detail || String(result.code))) };
 }
 
@@ -271,19 +443,106 @@ function stagingRoot() {
   return path.join(os.homedir(), 'Library', 'Group Containers', 'UBF8T346G9.Office', 'cindy-office-kit');
 }
 
-let pruned = false;
+/**
+ * Candidate macOS staging roots in preference order:
+ * 1. Office's shared group container (no Office sandbox prompt; requires macOS Full Disk Access on newer macOS).
+ * 2. The app's own sandbox container when it already exists.
+ * 3. Plugin cache and temp directories.
+ */
+function stagingCandidates(key, checkDir = util.isDir) {
+  const list = [{ root: stagingRoot(), sandboxed: true }];
+  const appData = path.join(os.homedir(), 'Library', 'Containers', APPS[key].bundle, 'Data');
+  if (checkDir(appData)) {
+    list.push({ root: path.join(appData, 'tmp', 'cindy-office-kit'), sandboxed: true });
+  }
+  const dirs = pluginDirs();
+  list.push({ root: path.join(dirs.cache, 'ms-office'), sandboxed: false });
+  list.push({ root: path.join(dirs.temp, 'ms-office'), sandboxed: false });
+  return list;
+}
+
+const prunedRoots = new Set();
+const isPermissionError = (error) => Boolean(error && (error.code === 'EPERM' || error.code === 'EACCES'));
+
+function diskAccessError(label) {
+  return new OfficeError('OFFICE_DISK_ACCESS', t('msDiskAccess', label), t('msDiskAccessHint'));
+}
+
+async function createStagingWork(key, label, ops = {}) {
+  const makeDir = ops.makeTempDir || util.makeTempDir;
+  const prune = ops.pruneOlderThan || util.pruneOlderThan;
+  const candidates = ops.candidates || stagingCandidates(key);
+  let sawPermissionError = false;
+  for (const candidate of candidates) {
+    if (!prunedRoots.has(candidate.root)) {
+      prunedRoots.add(candidate.root);
+      await Promise.resolve(prune(candidate.root, 3600 * 1000)).catch(() => {});
+    }
+    try {
+      const work = await makeDir(candidate.root, 'job-');
+      return { work, sandboxed: candidate.sandboxed, fellBack: sawPermissionError };
+    } catch (error) {
+      if (isPermissionError(error)) {
+        sawPermissionError = true;
+        continue;
+      }
+      throw error;
+    }
+  }
+  const error = diskAccessError(label);
+  skipped[key] = { at: Date.now(), code: error.code, message: error.message };
+  throw error;
+}
+
+function saveWin(key, input, format, { recalc = false, tick } = {}) {
+  const label = APPS[key].label;
+  return inQueue(key, async () => {
+    const work = await util.makeTempDir(path.join(pluginDirs().temp, 'ms-office'), 'win-');
+    try {
+      const id = util.randomId(6);
+      const inPath = path.join(work, `ck-${id}${path.extname(input).toLowerCase()}`);
+      const outPath = path.join(work, `ck-${id}-out.${format}`);
+      await fsp.copyFile(input, inPath);
+      if (tick) tick(t('tickOffice', label));
+      const script = winScriptFor(key, format, recalc);
+      const result = await util.run(
+        powershellExe(),
+        ['-NoProfile', '-NonInteractive', '-EncodedCommand', encodePs(script)],
+        {
+          env: { ...process.env, OFFICE_KIT_IN: inPath, OFFICE_KIT_OUT: outPath },
+          timeoutMs: (OPEN_SECONDS + SAVE_SECONDS + 30) * 1000,
+          onTick: tick ? () => tick(t('tickOfficeStill', label)) : undefined,
+        },
+      );
+      if (result.code !== 0 || result.timedOut || !util.isFile(outPath)) {
+        const { skip, error } = result.code === 0 && !result.timedOut
+          ? { skip: false, error: new OfficeError('OFFICE_FAILED', t('msNoOutput', label)) }
+          : winFailureOf(key, result);
+        if (skip) skipped[key] = { at: Date.now(), code: error.code, message: error.message };
+        throw error;
+      }
+      delete skipped[key];
+      await util.removeQuietly(inPath);
+      return { work, files: [outPath] };
+    } catch (error) {
+      await util.removeQuietly(work);
+      throw error;
+    }
+  });
+}
 
 /**
  * Save `input` as `format` with the Office app `key`; `recalc` recalculates a workbook first.
- * Returns { work, files: [output] } like soffice.convert; the caller removes `work`.
+ * Returns { work, files: [output] }; the caller removes `work`.
  */
-function save(key, input, format, { recalc = false, tick } = {}) {
+function save(key, input, format, options = {}) {
+  if (process.platform === 'win32') return saveWin(key, input, format, options);
+  const { recalc = false, tick } = options;
   const label = APPS[key].label;
   return inQueue(key, async () => {
-    if (!pruned) { pruned = true; await util.pruneOlderThan(stagingRoot(), 3600 * 1000); }
     clearTimeout(idleTimers[key]);
+    const { work, sandboxed, fellBack } = await createStagingWork(key, label);
     if (!(await isRunning(key))) launchedByUs[key] = true;
-    const work = await util.makeTempDir(stagingRoot(), 'job-');
     try {
       const id = util.randomId(6);
       const docName = `ck-${id}${path.extname(input).toLowerCase()}`;
@@ -291,13 +550,19 @@ function save(key, input, format, { recalc = false, tick } = {}) {
       await fsp.copyFile(input, path.join(work, docName));
       const outPath = path.join(work, outName);
       if (tick) tick(t('tickOffice', label));
+      const openSeconds = sandboxed ? OPEN_SECONDS : FALLBACK_OPEN_SECONDS;
       const result = await util.run('/usr/bin/osascript',
-        osaArgs(scriptFor(key, format, recalc), [path.join(work, docName), docName, outPath, outName]),
-        { timeoutMs: (OPEN_SECONDS + SAVE_SECONDS + 30) * 1000, onTick: tick ? () => tick(t('tickOfficeStill', label)) : undefined });
+        osaArgs(scriptFor(key, format, recalc, openSeconds), [path.join(work, docName), docName, outPath, outName]),
+        { timeoutMs: (openSeconds + SAVE_SECONDS + 30) * 1000, onTick: tick ? () => tick(t('tickOfficeStill', label)) : undefined });
       if (result.code !== 0 || result.timedOut || !util.isFile(outPath)) {
         const { skip, error } = result.code === 0 && !result.timedOut
           ? { skip: false, error: new OfficeError('OFFICE_FAILED', t('msNoOutput', label)) }
           : failureOf(key, result);
+        if (!sandboxed && fellBack && error.code !== 'OFFICE_NOT_ALLOWED') {
+          const diskErr = diskAccessError(label);
+          skipped[key] = { at: Date.now(), code: diskErr.code, message: diskErr.message };
+          throw diskErr;
+        }
         if (skip) skipped[key] = { at: Date.now(), code: error.code, message: error.message };
         throw error;
       }
@@ -313,4 +578,21 @@ function save(key, input, format, { recalc = false, tick } = {}) {
   });
 }
 
-module.exports = { APPS, SAVE_FORMATS, detect, pick, save, status, forget, scriptFor, appLabel: (key) => APPS[key].label };
+module.exports = {
+  APPS,
+  SAVE_FORMATS,
+  WIN_SAVE_FORMATS,
+  detect,
+  pick,
+  save,
+  status,
+  forget,
+  scriptFor,
+  winDetectScript,
+  parseWinDetectOutput,
+  winScriptFor,
+  winFailureOf,
+  stagingCandidates,
+  createStagingWork,
+  appLabel: (key) => APPS[key].label,
+};
