@@ -13,7 +13,6 @@ function openComposer(overrideTargetId) {
   composer = {
     text: (composer && composer.text) || '',
     targetId: targetId || null,
-    infoOpen: false,
   };
   renderAiDock();
   const area = aiEl.querySelector('.de-ask-area');

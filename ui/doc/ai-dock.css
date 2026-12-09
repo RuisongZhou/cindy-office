@@ -171,16 +171,6 @@
   resize: none;
 }
 
-#docEditor .de-info-panel {
-  font-size: 11.5px;
-  line-height: 1.5;
-  color: var(--muted);
-  background: var(--soft);
-  border: 1px solid var(--line-subtle);
-  border-radius: 8px;
-  padding: 7px 9px;
-}
-
 #docEditor .de-card-actions {
   display: flex;
   align-items: center;

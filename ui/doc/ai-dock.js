@@ -99,20 +99,6 @@ function syncAiDraftHint() {
 
 function renderComposer() {
   const scope = scopeText(currentUnitId, currentRange);
-  const infoPanel = h('div', { class: 'de-info-panel', text: T.sendNote, hidden: !composer.infoOpen });
-  const infoBtn = h('button', {
-    type: 'button',
-    class: 'de-btn de-icon',
-    title: T.dataInfo,
-    'aria-label': T.dataInfo,
-    'aria-expanded': String(Boolean(composer.infoOpen)),
-    onclick: () => {
-      composer.infoOpen = !composer.infoOpen;
-      infoPanel.hidden = !composer.infoOpen;
-      infoBtn.setAttribute('aria-expanded', String(composer.infoOpen));
-    },
-  }, iconEl('info'));
-
   const area = h('textarea', {
     class: 'de-ask-area',
     rows: '2',
@@ -169,8 +155,7 @@ function renderComposer() {
   requestAnimationFrame(() => autoGrow(area, 140));
 
   return h('div', { class: 'de-card is-focus' },
-    h('div', { class: 'de-card-head' }, iconEl('spark'), h('b', { text: T.askTitle(scope) }), h('span', { class: 'de-spacer' }), infoBtn),
-    infoPanel,
+    h('div', { class: 'de-card-head' }, iconEl('spark'), h('b', { text: T.askTitle(scope) })),
     chip,
     draftHint,
     area,
@@ -236,7 +221,7 @@ function renderProposalCard(r) {
       h('b', { text: T.proposalFor(scopeText(r.unitId, r.range)) }),
       h('span', { class: 'de-spacer' }),
       h('span', { class: 'de-pill', text: T.changesCount(changes.length) }),
-      r.conflict ? h('span', { class: 'de-pill bad', text: T.badgeConflict }) : h('span', { class: 'de-pill ok', text: T.badgeProposal }),
+      r.conflict ? h('span', { class: 'de-pill bad', text: T.badgeConflict }) : null,
     ),
   );
 

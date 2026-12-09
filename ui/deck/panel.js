@@ -33,7 +33,7 @@ function selectionLabel(sel) {
   const model = models.get(currentId);
   const shape = model && model.shapes.find((s) => s.id === sel.shapeId);
   if (sel.text) return `“${sel.text.length > 40 ? `${sel.text.slice(0, 40)}…` : sel.text}”`;
-  return shape ? T.boxSel(shape.name || shape.id) : '';
+  return shape ? T.boxSel(shapeLabel(shape)) : '';
 }
 
 /** The panel below the slides: current slide bar, AI requests and proposals. */
@@ -63,7 +63,7 @@ function renderPanel() {
     if (!shapeId) { nodes.push(r.proposal ? renderProposal(r) : renderWaiting(r)); continue; }
     const model = models.get(r.slideId);
     const shape = model && model.shapes.find((x) => x.id === shapeId);
-    const label = shape ? shapeText(shape, 28) || shape.name : (r.selection.shapeName || shapeId);
+    const label = shape ? shapeText(shape, 28) || shapeLabel(shape) : (r.selection.shapeName || shapeId);
     const state = r.conflict ? h('span', { class: 'pill bad', text: T.badgeConflict }) : r.proposal ? h('span', { class: 'pill ok', text: T.badgeProposal }) : statusPill(r);
     nodes.push(h('div', { class: 'elrow' }, iconEl('spark'), h('span', { class: 'elname', text: label }), state,
       h('button', { type: 'button', class: 'small ghost', text: T.view, onclick: () => openPop(r.slideId, shapeId, 'chat') })));
@@ -89,19 +89,10 @@ function renderComposer() {
   const chip = composer.selection ? h('span', { class: 'chip' },
     h('span', { text: `${T.selected}: ${selectionLabel(composer.selection)}` }),
     h('button', { type: 'button', title: T.clearSel, 'aria-label': T.clearSel, text: '×', onclick: () => { composer.selection = null; renderPanel(); } })) : null;
-  const unsupported = (models.get(composer.slideId) || { unsupported: [] }).unsupported;
-  let scope = null;
-  if (unsupported.length) {
-    const counts = {};
-    for (const u of unsupported) counts[u.kind] = (counts[u.kind] || 0) + 1;
-    scope = h('div', { class: 'scope', text: T.unsupportedHere(Object.entries(counts).map(([k, n]) => `${T.kinds[k] || k}${n > 1 ? ` × ${n}` : ''}`).join(P.lang === 'zh' ? '、' : ', ')) });
-  }
-  const info = infoToggle();
   requestAnimationFrame(() => autoGrow(area, 160));
   return h('div', { class: 'card focus' },
-    h('div', { class: 'head' }, iconEl('spark'), h('b', { text: T.askTitle(composer.slideNumber) }), h('span', { class: 'spacer' }), info.btn),
-    info.panel,
-    chip, area, scope,
+    h('div', { class: 'head' }, iconEl('spark'), h('b', { text: T.askTitle(composer.slideNumber) })),
+    chip, area,
     h('div', { class: 'actions' }, h('button', { type: 'button', class: 'small ghost', text: T.cancel, onclick: () => { composer = null; renderPanel(); } }), send));
 }
 
@@ -140,7 +131,7 @@ function renderProposal(r, compact) {
   const diff = h('div', { class: 'diff' });
   for (const c of p.changes) {
     const shape = model && model.shapes.find((s) => s.id === c.shapeId);
-    const name = shape ? `${T.roles[shape.role] || T.roles.text}${shape.name ? ` · ${shape.name}` : ''}` : c.name || c.shapeId;
+    const name = shape ? shapeLabel(shape) : c.name || c.shapeId;
     diff.append(h('div', { class: 'dshape' }, h('div', { class: 'dn', text: name, onclick: () => { selectedShape = c.shapeId; renderSlide(r.slideId); } }),
       ...pairParagraphs(c.before, c.after).map(diffLine)));
   }
@@ -168,7 +159,6 @@ function renderProposal(r, compact) {
 }
 
 P.embedDeck = () => (active ? deck : null);
-P.currentSlide = () => (active ? currentId : null);
 undoBtn.addEventListener('click', undo);
 exportBtn.addEventListener('click', exportDeck);
 
@@ -181,6 +171,14 @@ Object.assign(hooks, {
   step,
   select: (value) => goTo(value),
   reload: () => reload(),
+  async refreshCard() {
+    if (!active) return;
+    await loadState();
+    thumbnailGeneration++;
+    smalls.clear();
+    if (!slideMeta(currentId)) currentId = deck.lastSlideId || deck.slides[0]?.slideId;
+    renderList();
+  },
   // The card's theme or size changed.
   relayout() {
     if (active) renderList();

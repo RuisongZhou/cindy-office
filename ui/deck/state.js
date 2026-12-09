@@ -35,7 +35,6 @@ const ICONS = {
   spark: '<svg class="spark-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16z"/></svg>',
   edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
   close: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>',
-  info: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg>',
   up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
   btnSpark: '<svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>',
 };
@@ -48,19 +47,12 @@ const autoGrow = (area, maxH) => {
   area.style.height = 'auto';
   area.style.height = `${Math.min(area.scrollHeight, maxH || 120)}px`;
 };
-function infoToggle(container) {
-  let open = false;
-  const panel = h('div', { class: 'info-panel', text: T.sendNote, hidden: true });
-  const btn = h('button', {
-    type: 'button', class: 'icon ghost', title: T.sendNote, 'aria-label': T.dataInfo, 'aria-expanded': 'false',
-    onclick: () => {
-      open = !open;
-      panel.hidden = !open;
-      btn.setAttribute('aria-expanded', String(open));
-    },
-  }, iconEl('info'));
-  if (container) container.append(panel);
-  return { btn, panel };
+const GENERIC_SHAPE_RE = /^(?:title|subtitle|content placeholder|text ?box|rectangle|rounded rectangle|oval|shape|object|placeholder|footer|slide number|date|freeform|标题|副标题|文本框|内容占位符|矩形|形状|对象|占位符|页脚|幻灯片编号|日期)\s*[\d_-]*$/i;
+function shapeLabel(shape) {
+  const role = T.roles[shape.role] || T.roles.text;
+  const raw = (shape.name || '').trim();
+  if (!raw || GENERIC_SHAPE_RE.test(raw) || raw.toLowerCase() === role.toLowerCase()) return role;
+  return raw;
 }
 
 function status(text, error, action, ttlMs) {

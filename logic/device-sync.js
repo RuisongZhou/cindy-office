@@ -266,10 +266,9 @@ async function remotePptInbox() {
   return { docs, current: docs[0]?.docId ?? null };
 }
 
-MODEL_TOOLS.office_remote_ppt_ui = async function (_msg, args, ctx) {
+async function remotePptOperation(args) {
   const { op, ticket, sourceDeviceId } = args;
-  if (ctx?.sessionId) throw syncError('INVALID_SYNC_PACKET', 'syncRemotePptLocalOnly');
-  if (op === 'state') return uiData(await remotePptInbox());
+  if (op === 'state') return remotePptInbox();
   if (!SYNC_TICKET.test(ticket || '') || !SYNC_DEVICE.test(sourceDeviceId || '') || !Object.hasOwn(PPT_SYNC_METHODS, op)) {
     throw syncError('INVALID_SYNC_PACKET', 'syncInvalidRemotePptRequest');
   }
@@ -293,5 +292,10 @@ MODEL_TOOLS.office_remote_ppt_ui = async function (_msg, args, ctx) {
     }
     reply.image = { ...meta, data };
   }
-  return uiData(reply);
+  return reply;
+}
+
+MODEL_TOOLS.office_remote_ppt_ui = async function (_msg, args, ctx) {
+  if (ctx?.sessionId) throw syncError('INVALID_SYNC_PACKET', 'syncRemotePptLocalOnly');
+  return uiData(await remotePptOperation(args));
 };

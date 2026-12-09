@@ -88,6 +88,17 @@ MODEL_TOOLS.document_inspect = async function (msg, args, ctx) {
   return { result: out.result };
 };
 
+/** The first slide number an edit names (/slide[3]/shape[1] → 3), so the button opens there. */
+function editedSlide(operations) {
+  for (const op of operations || []) {
+    for (const key of ['path', 'parent', 'to']) {
+      const match = /^\/slide\[(\d{1,4})\]/.exec(String((op && op[key]) || ''));
+      if (match) return Number(match[1]);
+    }
+  }
+  return undefined;
+}
+
 MODEL_TOOLS.document_edit = async function (msg, args, ctx) {
   requireString(args, 'input');
   optional(args, 'operations', 'array');
@@ -96,6 +107,7 @@ MODEL_TOOLS.document_edit = async function (msg, args, ctx) {
   optional(args, 'overwrite', 'boolean');
   if (!Array.isArray(args.operations) || !args.operations.length) throw new ToolError('INVALID_ARGS', t('operationsNonEmpty'));
   const out = await callWorker(msg, 'office/edit', Object.assign(pick(args, ['input', 'operations', 'create', 'output', 'overwrite']), { ctx }));
+  void offerEditedFile(ctx, out.result && out.result.file, editedSlide(args.operations));
   return { result: out.result };
 };
 
@@ -112,6 +124,7 @@ MODEL_TOOLS.document_fill = async function (msg, args, ctx) {
   optional(args, 'overwrite', 'boolean');
   if (!args.data || typeof args.data !== 'object' || Array.isArray(args.data)) throw new ToolError('INVALID_ARGS', t('dataObject'));
   const out = await callWorker(msg, 'office/fill', Object.assign(pick(args, ['template', 'output', 'data', 'overwrite']), { ctx }));
+  void offerEditedFile(ctx, out.result && out.result.output);
   return { result: out.result };
 };
 

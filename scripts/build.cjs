@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// Builds the two files Cindy loads as single scripts, from the sources next to them:
+// Builds the plugin logic and the two self-contained editor pages from their sources:
 //   main.js          the plugin's logic page, from logic/*.js (the host loads it with one <script>)
 //   ui/editor.html   the editor card and sidebar view (MCP App), from ui/task.html, ui/task.js,
 //                    ui/embed.css, ui/embed-shell.js, ui/shared/, the presentation editor in ui/deck/
@@ -52,7 +52,7 @@ const joined = (dir, names) => `'use strict';
 (() => {
 ${names.map((name) => `// ---- ui/${dir}/${name}.js\n\n${safe(read(`${dir}/${name}.js`).trim(), `${dir}/${name}.js`)}\n`).join('\n')}})();`;
 
-const out = `<!doctype html>
+const editorPage = (panel) => `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -63,17 +63,18 @@ const out = `<!doctype html>
 ${read('embed.css')}
 ${DOC_CSS.map((name) => read(`doc/${name}.css`)).join('\n')}</style>
 </head>
-<body class="inline">
-<div class="embedbar" id="embedBar"></div>
+<body${panel ? '' : ' class="inline"'}>
+${panel ? '' : '<div class="embedbar" id="embedBar"></div>'}
 ${body.trim()}
 <script>
-window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { resolve = r; }); return { kind: 'card', ready, resolve: () => resolve(), transport: null }; })();
+window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { resolve = r; }); return { kind: '${panel ? 'remote-ppt' : 'card'}', panel: ${panel}, ready, resolve: () => resolve(), transport: null }; })();
 </script>
 <script>
 ${safe(read('task.js'), 'task.js')}
 </script>
 <script>
 ${safe(read('shared/editor-kit.js'), 'shared/editor-kit.js')}
+${safe(read('shared/remote-ppt.js'), 'shared/remote-ppt.js')}
 </script>
 <script>
 ${joined('deck', DECK)}
@@ -81,11 +82,23 @@ ${joined('deck', DECK)}
 <script>
 ${joined('doc', DOC)}
 </script>
-<script type="module">
-${safe(read('embed-shell.js'), 'embed-shell.js')}
+<script${panel ? '' : ' type="module"'}>
+${panel ? safe(read('remote-panel.js'), 'remote-panel.js') : safe(read('embed-shell.js'), 'embed-shell.js')}
 </script>
 </body>
 </html>
 `;
-fs.writeFileSync(path.join(ui, 'editor.html'), out);
-console.log(`ui/editor.html ${(Buffer.byteLength(out) / 1024).toFixed(1)} KB`);
+for (const [file, panel] of [['editor.html', false], ['remote-panel.html', true]]) {
+  let page = editorPage(panel);
+  if (panel) {
+    const scripts = [...page.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((match) => match[1]);
+    fs.writeFileSync(path.join(ui, 'remote-panel.bundle.js'), scripts.join('\n'));
+    fs.writeFileSync(path.join(ui, 'remote-panel.css'), page.match(/<style>([\s\S]*?)<\/style>/)[1]);
+    // Cindy's plugin WebView blocks inline scripts. MCP App pages supply their own sandbox.
+    page = page.replace(/<style>[\s\S]*?<\/style>/, '<link rel="stylesheet" href="remote-panel.css">')
+      .replace(/<script>[\s\S]*?<\/script>\n?/g, '')
+      .replace('</body>', '<script src="remote-panel.bundle.js"></script>\n</body>');
+  }
+  fs.writeFileSync(path.join(ui, file), page);
+  console.log(`ui/${file} ${(Buffer.byteLength(page) / 1024).toFixed(1)} KB`);
+}

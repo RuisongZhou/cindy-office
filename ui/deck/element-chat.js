@@ -57,7 +57,7 @@ function renderPicker(layer, model) {
   const menu = h('div', { class: 'elmenu box-picker', role: 'group', 'aria-label': T.chooseBox },
     h('b', { class: 'pick-title', text: T.chooseBox }),
     shapes.map((shape) => {
-      const name = shape.name || T.roles[shape.role] || T.roles.text;
+      const name = shapeLabel(shape);
       const text = shapeText(shape, 60);
       return h('button', { type: 'button', class: 'mi', title: `${name} · ${text}`, 'data-shape-id': shape.id,
         onclick: () => openTextBox(slideId, shape),
@@ -114,6 +114,13 @@ function clampPop(el, slideEl) {
     if (er.right > sr.right - 4) dx -= er.right - (sr.right - 4);
     if (er.left + dx < sr.left + 4) dx += (sr.left + 4) - (er.left + dx);
     if (dx) el.style.left = dx < 0 ? `calc(${el.style.left} - ${Math.round(-dx)}px)` : `calc(${el.style.left} + ${Math.round(dx)}px)`;
+    if (!document.body.classList.contains('inline')) {
+      const vr = els.viewer.getBoundingClientRect();
+      if (er.bottom > vr.bottom - 4 && er.top - er.height > vr.top + 4 && el.style.top) {
+        const overflow = Math.round(er.bottom - (vr.bottom - 4));
+        el.style.top = `calc(${el.style.top} - ${overflow}px)`;
+      }
+    }
   });
 }
 
@@ -167,15 +174,13 @@ function renderPop() {
     if (e.key === 'Escape') { e.preventDefault(); closePop(); }
   });
   send.addEventListener('click', () => sendElement(area, send));
-  const name = `${T.roles[shape.role] || T.roles.text}${shape.name ? ` · ${shape.name}` : ''}`;
-  const info = infoToggle();
+  const name = shapeLabel(shape);
   const chat = h('div', { class: 'elchat', 'data-shape': pop.shapeId, role: 'dialog', 'aria-label': name },
     h('div', { class: 'elhead' }, iconEl('spark'), h('b', { text: name }), h('span', { class: 'spacer' }),
-      info.btn,
       h('button', { type: 'button', class: 'icon ghost', title: T.close, 'aria-label': T.close, onclick: closePop }, iconEl('close'))),
     h('div', { class: 'elquote', text: shapeText(shape, 140) }),
     thread,
-    h('div', { class: 'elinput-wrap' }, info.panel, h('div', { class: 'elinput' }, area, send)));
+    h('div', { class: 'elinput-wrap' }, h('div', { class: 'elinput' }, area, send)));
   place(chat);
   layer.replaceChildren(chat);
   requestAnimationFrame(() => {

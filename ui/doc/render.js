@@ -87,11 +87,11 @@ function renderToolbar() {
   const dirtyCount = drafts.size;
 
   const info = h('div', { class: 'de-toolbar-info' },
-    h('span', { class: 'de-kind-badge', text: isExcel() ? T.excel : T.word }),
-    h('span', { class: 'de-unit-title', text: label, title: label }),
-    docState && docState.editing
-      ? h('span', { class: 'de-copy-pill', text: T.editedCopy, title: T.editedCopyTip(docState.editing) })
-      : null,
+    h('span', {
+      class: 'de-unit-title',
+      text: label,
+      title: docState && docState.editing ? `${label} · ${T.editedCopyTip(docState.editing)}` : label,
+    }),
   );
 
   const actions = h('div', { class: 'de-toolbar-actions' });

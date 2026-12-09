@@ -210,7 +210,7 @@ module.exports = {
   deckReadOnly: 'The task is read-only (plan mode), so changes cannot be saved.',
   deckReadOnlyHint: 'Leave plan mode, then save again.',
   deckPlanUnknown: 'Cindy did not confirm that this task can write files (it may be in plan mode), so nothing was saved.',
-  deckPlanUnknownHint: 'Save, apply and undo from the Office page in the task\'s title bar.',
+  deckPlanUnknownHint: 'Save, apply and undo in the Office tab in the right sidebar.',
   deckNotLocal: 'This task\'s folder is on another computer, so the presentation cannot be saved here.',
   slideNotFound: 'That slide is no longer in the presentation.',
   slideNotFoundHint: 'Reload the presentation and pick the slide again.',

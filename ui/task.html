@@ -88,12 +88,12 @@ button.icon:hover:enabled{background:var(--hover);color:var(--fg)}
 #pageSelect{max-width:168px;font-variant-numeric:tabular-nums;font-size:12.5px}
 button:focus-visible,select:focus-visible,#viewer:focus-visible,textarea:focus-visible,.sbody:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 
-/* ---- subtle alert / read-only banner ---- */
+/* ---- subtle read-only bar ---- */
 .meta{
-  margin:0 10px 8px;padding:7px 11px;
-  border-radius:9px;
-  background:var(--warn-bg);border:1px solid var(--warn-line);
-  color:var(--fg);font-size:12.5px;line-height:1.45;
+  padding:4px 12px;
+  border-top:1px solid var(--line-subtle);
+  background:var(--soft);
+  color:var(--muted);font-size:12px;line-height:1.4;
   overflow-wrap:anywhere;
 }
 .meta:empty{display:none}
@@ -243,12 +243,6 @@ body.deck #slides{display:flex;flex-direction:column;gap:12px;padding:12px;width
 .send-btn{width:28px;height:28px;padding:0;border-radius:999px;flex-shrink:0}
 .send-btn svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
-.info-panel{
-  font-size:12px;line-height:1.5;color:var(--muted);
-  background:var(--soft);border:1px solid var(--line-subtle);border-radius:9px;
-  padding:8px 10px;
-}
-
 .elrow{
   display:flex;align-items:center;gap:8px;
   padding:8px 10px;border:1px solid var(--line);border-radius:11px;
@@ -387,6 +381,7 @@ del{background:var(--del);color:var(--del-fg);border-radius:3px;padding:0 2px}
 .empty svg{width:36px;height:36px;stroke:currentColor;fill:none;stroke-width:1.4;opacity:.55;margin-bottom:2px}
 .empty .title{color:var(--fg);font-weight:600;font-size:14px;margin:0}
 .empty .hint{margin:0;max-width:260px;font-size:13px;line-height:1.5;color:var(--muted)}
+.empty .hint:empty{display:none}
 
 /* ---- transient status bar (collapsed when empty) ---- */
 .status{
@@ -423,6 +418,7 @@ del{background:var(--del);color:var(--del-fg);border-radius:3px;padding:0 2px}
 .dialog .sbody{max-height:50vh;overflow:auto}
 .dialog .scope{margin:0}
 .dialog .actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.dialog .actions .push-left{margin-right:auto}
 
 [hidden]{display:none!important}
 

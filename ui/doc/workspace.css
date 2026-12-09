@@ -193,20 +193,19 @@
 #docEditor .de-word-list {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 10px;
+  gap: 4px;
+  padding: 8px 10px;
 }
 
 #docEditor .de-para {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 8px 10px;
-  border-radius: 10px;
+  gap: 3px;
+  padding: 6px 8px;
+  border-radius: 8px;
   border: 1px solid var(--line-subtle);
   background: var(--bg);
-  box-shadow: var(--shadow-sm);
-  transition: border-color 0.14s var(--ease), box-shadow 0.14s var(--ease), background-color 0.14s var(--ease);
+  transition: border-color 0.14s var(--ease), background-color 0.14s var(--ease);
 }
 
 #docEditor .de-para:hover {
@@ -214,8 +213,7 @@
 }
 
 #docEditor .de-para.is-selected {
-  border-color: color-mix(in srgb, var(--accent) 68%, var(--line));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent), var(--shadow-sm);
+  border-color: color-mix(in srgb, var(--accent) 65%, var(--line));
 }
 
 #docEditor .de-para.is-dirty {
@@ -229,29 +227,27 @@
 
 #docEditor .de-para.is-locked {
   background: var(--soft);
-  box-shadow: none;
 }
 
 #docEditor .de-para-head {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: 20px;
+  gap: 5px;
+  min-height: 18px;
 }
 
 #docEditor .de-para-id {
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 500;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  color: var(--muted);
-  padding: 1px 6px;
-  border-radius: 5px;
-  background: var(--soft);
+  color: var(--faint);
+  padding: 0 4px;
+  border-radius: 4px;
 }
 
 #docEditor .de-para.is-selected .de-para-id {
   color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
 }
 
 #docEditor .de-para-flags {
@@ -291,7 +287,7 @@
   align-items: center;
   gap: 2px;
   margin-left: auto;
-  opacity: 0.72;
+  opacity: 0;
   transition: opacity 0.14s var(--ease);
 }
 

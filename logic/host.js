@@ -17,8 +17,10 @@ cindy.onHostMessage(async (msg) => {
     }
     return;
   }
+  if (msg.type === 'ui-consumers') { onUiConsumers(msg.consumers); return; }
   if (msg.type === 'host-context-changed') {
     if (msg.context) lang = langOf(msg.context);
+    republishEditorButtons();
     toPage({ type: 'locale' });
     settingsChannel.postMessage({ to: 'page', type: 'locale' });
     return;
@@ -51,3 +53,13 @@ cindy.onHostMessage(async (msg) => {
     });
   }
 });
+
+// Recover the input boxes and reply footers already waiting for the "Edit" buttons (Cindy only
+// tells a freshly started plugin about them through this handshake), then show known files.
+if (typeof cindy.ping === 'function') {
+  Promise.resolve(cindy.ping()).then((reply) => {
+    // Replies already on screen are not new: none of them gets a button.
+    rememberFooters(reply && reply.nativeUiConsumers, false);
+    republishEditorButtons();
+  }).catch(() => {});
+}

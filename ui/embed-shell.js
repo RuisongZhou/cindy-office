@@ -3,33 +3,42 @@
 // card's tool result, and gives task.js a transport that turns every request into a
 // presentation_ui call.
 //
-// The card only finds slides: it shows the deck as a sideways strip of small slides, and clicking
-// one opens the deck in the task's right sidebar at that slide (an open sidebar scrolls there).
-// Editing, requests to the AI and downloading all happen in the sidebar.
+// Clicking the file heading opens it in the task's right sidebar. The slide thumbnails and
+// document sections open it at a specific location. Editing happens in the sidebar.
 import { App } from '@modelcontextprotocol/ext-apps';
 
 const E = window.OfficeEmbed;
 const P = window.OfficePreview;
 const TEXT = {
   en: {
-    sidebar: 'Open in sidebar', opening: 'Opening Office…',
-    slides: (n) => `${n} slide${n === 1 ? '' : 's'}`, edited: 'edited',
-    waiting: 'Loading Office file…', missing: 'No Office file linked. Ask the AI to open it again.',
-    sidebarFailed: 'Could not open Office. Try the Office button in the task title bar.',
-    sidebarUnavailable: 'Open Office from the task title bar on the computer running the task.',
-    sidebarTimeout: 'Cindy did not finish opening Office in time. Try again.',
-    remoteEntry: 'Use the task’s Office button for local editing, or Remote PowerPoint for shared decks.',
-    syncExpired: 'The Office connection expired. Share the PowerPoint again from the source task.',
+    open: 'Open', opening: 'Opening…',
+    slides: (n) => `${n} slide${n === 1 ? '' : 's'}`,
+    sheets: (n) => `${n} sheet${n === 1 ? '' : 's'}`,
+    sections: (n) => `${n} section${n === 1 ? '' : 's'}`,
+    edited: 'edited',
+    waiting: 'Loading…', missing: 'File unavailable.',
+    openFailed: 'Could not open.',
+    openTimeout: 'Opening timed out. Try again.',
+    previewUnavailable: 'Preview unavailable.',
+    syncExpired: 'Connection expired. Share the file again from the source task.',
+    stripHidden: 'Hidden', stripFailed: 'Unavailable', stripBack: 'Previous slides', stripMore: 'Next slides',
+    stripShow: (n) => `Show slide ${n}`,
+    sidebarOpened: 'Opened in the Office sidebar of the computer running this task.',
   },
   zh: {
-    sidebar: '在侧栏打开', opening: '正在打开 Office…',
-    slides: (n) => `${n} 页`, edited: '已编辑',
-    waiting: '正在载入…', missing: '未关联 Office 文件，请让 AI 重新打开。',
-    sidebarFailed: '无法打开 Office，请尝试任务标题栏的 Office 按钮。',
-    sidebarUnavailable: '请在运行任务的电脑上从任务标题栏打开 Office。',
-    sidebarTimeout: 'Cindy 未能及时打开 Office，请重试。',
-    remoteEntry: '本机编辑请用任务标题栏的 Office。跨机编辑请用「Office · PPT」。',
-    syncExpired: 'Office 连接已过期，请在源任务重新共享 PPT。',
+    open: '打开', opening: '打开中…',
+    slides: (n) => `${n} 页`,
+    sheets: (n) => `${n} 个工作表`,
+    sections: (n) => `${n} 组段落`,
+    edited: '已编辑',
+    waiting: '载入中…', missing: '未找到文件。',
+    openFailed: '无法打开。',
+    openTimeout: '打开超时，请重试。',
+    previewUnavailable: '预览不可用。',
+    syncExpired: '连接已过期，请在源任务重新共享。',
+    stripHidden: '隐藏页', stripFailed: '不可用', stripBack: '上一批', stripMore: '下一批',
+    stripShow: (n) => `查看第 ${n} 页`,
+    sidebarOpened: '已在执行任务的电脑上打开 Office 侧栏。',
   },
 };
 const app = new App({ name: 'Office', version: '1.0.0' }, {}, { autoResize: document.body.classList.contains('inline') });
@@ -40,8 +49,6 @@ let ctx = {};
 let sidebar = false;
 let remotePpt = false;
 let cardCanOpen = false;
-const remoteShares = new Map();
-let previewQueue = Promise.resolve();
 let opening = false;
 let resolveDeck;
 const deckReady = new Promise((resolve) => { resolveDeck = resolve; });
@@ -67,26 +74,13 @@ async function tool(name, args, onProgress, timeout) {
   return r.structuredContent;
 }
 
+const callRemote = window.createRemotePptTransport(
+  (args, onProgress, timeout) => tool('office_remote_ppt_ui', args, onProgress, timeout),
+  () => new Error(T().syncExpired),
+);
+
 async function call(op, fields, onProgress, timeout) {
-  if (remotePpt) {
-    const { docId, remember, refresh, ...args } = fields;
-    if (op === 'state') {
-      const data = await tool('office_remote_ppt_ui', { op }, onProgress, timeout);
-      remoteShares.clear();
-      for (const doc of data.docs) remoteShares.set(doc.docId, doc.peer);
-      return data;
-    }
-    const sourceDeviceId = remoteShares.get(docId);
-    if (!sourceDeviceId) throw new Error(T().syncExpired);
-    const request = () => tool('office_remote_ppt_ui', { ...args, op, sourceDeviceId, ticket: docId }, onProgress, timeout);
-    if (op !== 'page') return request();
-    const preview = previewQueue.then(() => {
-      if (!remoteShares.has(docId)) throw new Error(T().syncExpired);
-      return request();
-    });
-    previewQueue = preview.catch(() => {});
-    return preview;
-  }
+  if (remotePpt) return callRemote(op, fields, onProgress, timeout);
   const card = documentCard || deck;
   const args = { ...(!sidebar && card ? { docId: card.docId } : {}), ...fields, op };
   return tool('presentation_ui', args, onProgress, timeout);
@@ -98,18 +92,34 @@ E.transport = {
   embedded: true,
   ask(op, fields, onProgress) {
     if (op === 'forget') return Promise.resolve({ docs: [], current: null });
+    if (E.kind === 'card-preview') {
+      if (!['state', 'page', 'check'].includes(op)) return Promise.reject(new Error(T().previewUnavailable));
+      return call(op, { ...fields, remember: false }, onProgress, 30000).catch((error) => {
+        if (lifetime.signal.aborted) throw error;
+        throw new Error(T().previewUnavailable);
+      });
+    }
     return call(op, fields, onProgress);
   },
 };
 
+function syncOpeningState() {
+  const btn = bar.querySelector('button.eb-heading');
+  if (!btn) return;
+  if (opening) btn.setAttribute('aria-disabled', 'true');
+  else btn.removeAttribute('aria-disabled');
+  btn.classList.toggle('is-opening', opening);
+  const label = btn.querySelector('.eb-open-label');
+  if (label) label.textContent = opening ? T().opening : T().open;
+}
+
 /** Open the Office editor on the viewing computer when the host can do so. */
-async function openAt(slideId) {
+async function openAt(locationId) {
   if (opening || !cardCanOpen) return;
   opening = true;
-  barKey = '';
-  renderBar();
-  P.setStatus(T().opening);
-  const fields = slideId ? (documentCard ? { unitId: slideId } : { slideId }) : {};
+  syncOpeningState();
+  P.setStatus('');
+  const fields = locationId ? (documentCard ? { unitId: locationId } : { slideId: locationId }) : {};
   try {
     const result = await call('open-sidebar', fields, undefined, 8000);
     const opened = await app.callServerTool({
@@ -120,17 +130,12 @@ async function openAt(slideId) {
     if (opened.isError) throw new Error(message || 'MCP_APP_ACTION_UNAVAILABLE');
     const receipt = opened.structuredContent || JSON.parse(message || '{}');
     if (receipt.opened !== true) throw new Error('MCP_APP_ACTION_UNAVAILABLE');
-    P.setStatus('');
   } catch (error) {
     const detail = String(error?.message || '');
-    const unavailable = !ctx.cindy?.source ||
-      /MCP_APP_(?:OWNER_ONLY|FRAME_REQUIRED|SOURCE_UNAVAILABLE|ACTION_UNAVAILABLE)|unknown tool|tool not found/i.test(detail);
-    P.setStatus(/timeout|timed out/i.test(detail) ? T().sidebarTimeout :
-      unavailable ? T().sidebarUnavailable : T().sidebarFailed, true);
+    P.setStatus(/timeout|timed out/i.test(detail) ? T().openTimeout : T().openFailed, true);
   } finally {
     opening = false;
-    barKey = '';
-    renderBar();
+    syncOpeningState();
   }
 }
 E.openAt = openAt;
@@ -154,10 +159,29 @@ function barMessage(text) { barKey = ''; bar.replaceChildren(h('span', { class: 
 const DECK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 9h6M7 12.5h4"/></svg>';
 const WORD_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6"/></svg>';
 const EXCEL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 4v16M15 4v16"/></svg>';
+const CHEVRON_ICON = '<svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 const strip = h('div', { class: 'doc-strip', hidden: true });
 bar.after(strip);
 
-const SIDEBAR_ICON = '<svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M15 4v16"/></svg>';
+function renderFileHeading(file, icon, description, detail) {
+  const glyph = h('span', { class: `eb-glyph ${file.kind || ''}`, 'aria-hidden': 'true' });
+  glyph.innerHTML = icon;
+  const body = h('span', { class: 'eb-body' },
+    h('span', { class: 'eb-name', title: file.path, text: file.name }),
+    description && h('span', { class: 'eb-meta', title: detail, text: description }));
+  if (!cardCanOpen) {
+    bar.replaceChildren(h('div', { class: 'eb-heading' }, glyph, body));
+    return;
+  }
+  const cue = h('span', { class: 'eb-open' }, h('span', { class: 'eb-open-label', text: opening ? T().opening : T().open }));
+  cue.insertAdjacentHTML('beforeend', CHEVRON_ICON);
+  bar.replaceChildren(h('button', {
+    type: 'button',
+    class: `eb-heading${opening ? ' is-opening' : ''}`,
+    'aria-disabled': opening ? 'true' : undefined,
+    onclick: () => openAt(),
+  }, glyph, body, cue));
+}
 
 function renderBar() {
   if (sidebar) return;
@@ -171,51 +195,46 @@ function renderBar() {
   const facts = [t.slides((editing && editing.slides.length) || deck.slideCount)];
   const copy = (editing && editing.editing) || deck.editing;
   if (copy) facts.push(t.edited);
-  // The deck is re-read every few seconds; the bar is rebuilt only when what it shows changes,
-  // so a click or keyboard focus on its button is never lost.
-  const key = JSON.stringify([lang(), deck.name, deck.path, copy || '', facts, cardCanOpen, opening]);
+  // Keep keyboard focus on the file heading during preview updates and while it opens.
+  const key = JSON.stringify([lang(), deck.name, deck.path, copy || '', facts, cardCanOpen]);
   if (key === barKey) return;
   barKey = key;
-  const glyph = h('div', { class: 'eb-glyph', 'aria-hidden': 'true' });
-  glyph.innerHTML = DECK_ICON;
-  const openBtn = h('button', { type: 'button', class: 'primary small', disabled: opening, onclick: () => openAt(P.currentSlide && P.currentSlide()) });
-  openBtn.innerHTML = SIDEBAR_ICON;
-  openBtn.append(document.createTextNode(t.sidebar));
-  bar.replaceChildren(
-    glyph,
-    h('div', { class: 'eb-body' },
-      h('div', { class: 'eb-name', title: deck.path, text: deck.name }),
-      h('div', { class: 'eb-meta', title: copy || '', text: facts.join(' · ') }),
-      !cardCanOpen && h('div', { class: 'eb-meta', text: t.remoteEntry })),
-    cardCanOpen && h('div', { class: 'eb-actions' }, openBtn),
-  );
+  renderFileHeading(deck, DECK_ICON, facts.join(' · '), copy);
+}
+
+function documentMeta(file, t) {
+  const units = file.units || [];
+  const facts = [];
+  if (units.length === 1) facts.push(units[0].label);
+  else if (units.length > 1) facts.push(file.kind === 'excel' ? t.sheets(units.length) : t.sections(units.length));
+  else facts.push(file.kind === 'excel' ? 'Excel' : 'Word');
+  if (file.editing) facts.push(t.edited);
+  return facts.join(' · ');
 }
 
 function renderDocumentCard(t) {
   const file = documentCard;
-  const key = JSON.stringify([lang(), file.docId, file.unitId, cardCanOpen, opening]);
+  const units = file.units || [];
+  const key = JSON.stringify([lang(), file.docId, file.name, file.path, file.kind, file.editing || '', units, cardCanOpen]);
   if (barKey === key) return;
   barKey = key;
-  const glyph = h('div', { class: `eb-glyph ${file.kind}`, 'aria-hidden': 'true' });
-  glyph.innerHTML = file.kind === 'excel' ? EXCEL_ICON : WORD_ICON;
-  const button = h('button', { type: 'button', class: 'primary small', disabled: opening, onclick: () => openAt(file.unitId) });
-  button.innerHTML = SIDEBAR_ICON;
-  button.append(document.createTextNode(t.sidebar));
-  bar.replaceChildren(glyph, h('div', { class: 'eb-body' },
-    h('div', { class: 'eb-name', title: file.path, text: file.name }),
-    h('div', { class: 'eb-meta', text: file.kind === 'word' ? 'Word' : 'Excel' }),
-    !cardCanOpen && h('div', { class: 'eb-meta', text: t.sidebarUnavailable })),
-  cardCanOpen && h('div', { class: 'eb-actions' }, button));
-  strip.replaceChildren(...(cardCanOpen ? file.units || [] : []).map((unit) => h('button', {
-    type: 'button', class: 'small', text: unit.label, title: unit.label, onclick: () => openAt(unit.id),
-  })));
-  strip.hidden = !cardCanOpen || !file.units?.length;
+  const excel = file.kind === 'excel';
+  renderFileHeading(file, excel ? EXCEL_ICON : WORD_ICON, documentMeta(file, t), file.editing || undefined);
+  const showStrip = units.length > 1;
+  strip.replaceChildren(...(showStrip ? units : []).map((unit) => (
+    cardCanOpen
+      ? h('button', { type: 'button', class: 'small', text: unit.label, title: unit.label, onclick: () => openAt(unit.id) })
+      : h('span', { class: 'doc-tag', text: unit.label, title: unit.label })
+  )));
+  strip.hidden = !showStrip;
   document.body.classList.add('document-card');
 }
 
 function applyContext() {
   const previousLanguage = lang();
   ctx = app.getHostContext() || {};
+  document.body.classList.toggle('is-fullscreen', ctx.displayMode === 'fullscreen');
+  if (E.kind === 'card-preview') setPreviewSize();
   if (ctx.theme) document.documentElement.style.colorScheme = ctx.theme;
   const vars = (ctx.styles && ctx.styles.variables) || {};
   for (const [key, value] of Object.entries(vars)) if (key.startsWith('--') && typeof value === 'string') document.documentElement.style.setProperty(key, value);
@@ -223,6 +242,12 @@ function applyContext() {
   if (P && P.renderChrome) P.renderChrome();
   if (P && P.hooks && P.hooks.relayout) P.hooks.relayout();
   if (previousLanguage !== lang() && P.hooks.locale) P.loadLocale().then(() => { P.renderChrome(); P.hooks.locale(); });
+}
+
+function setPreviewSize() {
+  const wasInline = document.body.classList.contains('inline');
+  document.body.classList.toggle('inline', ctx.displayMode !== 'fullscreen');
+  if (!wasInline && ctx.displayMode !== 'fullscreen' && previewStrip) requestAnimationFrame(() => previewStrip.returned());
 }
 
 function acceptDeck(result) {
@@ -238,6 +263,7 @@ function acceptDeck(result) {
 }
 
 app.ontoolresult = acceptDeck;
+let previewStrip = null;
 let nativeEditor = false;
 let acceptedInput;
 let navigation = Promise.resolve();
@@ -256,6 +282,76 @@ app.onhostcontextchanged = () => {
 };
 app.onteardown = async () => { lifetime.abort(); return {}; };
 
+/**
+ * The open editor follows the file and slide the AI worked on last (an opened file, a proposed
+ * edit or a change made with OfficeCLI), checking every few seconds while it is visible. Unsaved
+ * text is kept: hooks.leave() asks before moving away.
+ */
+function followNavigation(seen = 0) {
+  let last = Number(seen) || 0;
+  const tick = async () => {
+    if (lifetime.signal.aborted) return;
+    if (document.visibilityState === 'visible') {
+      try {
+        const target = await call('nav', {}, undefined, 8000);
+        if (target.docId && Number(target.seq) > Math.max(last, Number(acceptedInput) || 0)) {
+          last = Number(target.seq);
+          navigation = navigation.then(async () => {
+            await P.start();
+            if (lifetime.signal.aborted || !await P.hooks.leave()) return;
+            await P.openDoc(target.docId, undefined, true, target.slideId);
+            if (target.requestId) await P.hooks.proposal(target);
+          }).catch((error) => P.setStatus(error.message, true));
+        }
+      } catch { /* the next check retries */ }
+    }
+    if (!lifetime.signal.aborted) setTimeout(tick, 2500);
+  };
+  setTimeout(tick, 2500);
+}
+
+function startCardPolling() {
+  let visible = false;
+  let timer;
+  let running = false;
+  let revision = '';
+  const canPoll = () => visible && document.visibilityState === 'visible' && !lifetime.signal.aborted;
+  function schedule() {
+    clearTimeout(timer);
+    if (canPoll() && !running) timer = setTimeout(poll, 4000);
+  }
+  async function poll() {
+    if (!canPoll()) return;
+    running = true;
+    try {
+      const preview = E.kind === 'card-preview';
+      const file = documentCard || deck;
+      const page = P.doc;
+      if (!file || opening || P.busy || (preview && !page?.revision)) return;
+      const result = await call('check', { docId: file.docId, revision: preview ? page.revision : revision }, undefined, 8000);
+      if (!canPoll() || !result.exists || !result.changed) return;
+      if (preview) {
+        if (P.doc === page && !P.busy) await P.loadPage(page.docId, page.page, { refresh: true, keepStatus: true });
+        if (previewStrip) await previewStrip.reload();
+        return;
+      }
+      if (documentCard) {
+        const state = await call('doc-state', { docId: file.docId }, undefined, 10000);
+        Object.assign(file, { units: state.units, editing: state.editing });
+        renderBar();
+      } else {
+        await P.hooks.refreshCard();
+      }
+      revision = result.revision;
+    } catch { /* Keep the last preview while a transient connection error clears. */ }
+    finally { running = false; schedule(); }
+  }
+  const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; schedule(); });
+  observer.observe(document.body);
+  document.addEventListener('visibilitychange', schedule, { signal: lifetime.signal });
+  lifetime.signal.addEventListener('abort', () => { clearTimeout(timer); observer.disconnect(); }, { once: true });
+}
+
 try {
   await app.connect();
   applyContext();
@@ -270,6 +366,7 @@ try {
     const target = remotePpt ? {} : input?.docId ? input : await call('nav', {}, undefined, 8000).catch(() => ({}));
     acceptedInput = target.seq;
     nativeEditor = !remotePpt;
+    if (nativeEditor) followNavigation(target.seq);
     E.kind = remotePpt ? 'remote-ppt' : 'sidebar';
     E.transport.initial = target;
     E.resolve();
@@ -294,15 +391,181 @@ try {
     const found = await Promise.race([deckReady, new Promise((resolve) => setTimeout(() => resolve(null), 15000))]);
     if (!found) barMessage(T().missing);
     else {
-      if (!cardCanOpen || documentCard) {
+      if (!cardCanOpen && deck) {
+        E.kind = 'card-preview';
+        document.body.classList.add('card-preview');
+        setPreviewSize();
+        enablePreviewSwipe();
+        previewStrip = await startPreviewStrip().catch(() => null);
+      } else if (documentCard) {
         E.kind = 'summary-card';
         document.body.classList.add('document-card');
       }
       renderBar();
       E.resolve();
+      startCardPolling();
     }
   }
 } catch {
   barMessage(T().missing);
 }
 window.addEventListener('office-deck-changed', renderBar);
+
+function enablePreviewSwipe() {
+  let start = null;
+  P.els.viewer.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) return;
+    start = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }, { passive: true });
+  P.els.viewer.addEventListener('touchend', (e) => {
+    if (!start || !e.changedTouches.length) return;
+    const dx = e.changedTouches[0].clientX - start.x;
+    const dy = e.changedTouches[0].clientY - start.y;
+    start = null;
+    if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+    if (dx < 0) P.els.next.click();
+    else P.els.prev.click();
+  }, { passive: true });
+}
+
+// ------------------------------------------------------------------ the preview card's slide strip
+// A card that cannot open the sidebar still shows the deck as a sideways row of slides, as the
+// openable card does. Clicking a slide expands the card and shows that slide large; the page
+// controls there move through the deck.
+async function startPreviewStrip() {
+  const data = await call('deck-state', { docId: deck.docId }, undefined, 15000);
+  let slides = data.slides || [];
+  if (!slides.length) return null;
+  const smalls = new Map(); // slideId -> { version, src } | { version, failed }
+  const wanted = new Set();
+  let loading = false;
+  let raf = 0;
+  let sidebarPage = 0; // the slide last opened in the sidebar, marked in the row
+  const row = h('div', { class: 'srow' });
+  const navButton = (dir) => {
+    const b = h('button', { type: 'button', class: `snav ${dir < 0 ? 'prev' : 'next'}`, tabindex: '-1',
+      onclick: () => row.scrollBy({ left: dir * Math.max(row.clientWidth * 0.75, 120), behavior: 'smooth' }) });
+    b.innerHTML = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${dir < 0 ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6'}"/></svg>`;
+    return b;
+  };
+  const navPrev = navButton(-1);
+  const navNext = navButton(1);
+  const stripEl = h('div', { class: 'slide-strip preview' }, row, navPrev, navNext);
+  bar.after(stripEl);
+  document.body.classList.add('has-strip');
+  const shape = () => window.OfficeEditorKit.shapeStrip(stripEl, row);
+  row.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; shape(); }); }, { passive: true });
+  new ResizeObserver(shape).observe(row);
+  let observer = null;
+
+  async function show(slide) {
+    if (!slide.page || opening) return;
+    // First the task's Office sidebar at this slide; if it cannot open, the expanded card.
+    opening = true;
+    P.setStatus('');
+    try {
+      const out = await call('open-preview-sidebar', { docId: deck.docId, page: slide.page }, undefined, 20000);
+      if (out && out.opened) {
+        sidebarPage = out.page || slide.page;
+        render();
+        P.setStatus(T().sidebarOpened, false, 4000);
+        return;
+      }
+    } catch { /* falls back to the expanded card below */ } finally {
+      opening = false;
+    }
+    if ((ctx.availableDisplayModes || []).includes('fullscreen')) {
+      try { await app.requestDisplayMode({ mode: 'fullscreen' }); } catch { /* stays inline */ }
+    }
+    sidebarPage = 0;
+    if (!P.busy) await P.loadPage(deck.docId, slide.page, {});
+    render();
+  }
+
+  function render() {
+    const t = T();
+    navPrev.setAttribute('aria-label', t.stripBack);
+    navNext.setAttribute('aria-label', t.stripMore);
+    const ids = slides.map((s) => s.slideId).join(',');
+    if (row.dataset.ids !== ids) {
+      row.dataset.ids = ids;
+      row.replaceChildren(...slides.map((s) => h('button', { type: 'button', class: 'sslot', 'data-id': s.slideId },
+        h('span', { class: 'st' },
+          h('img', { alt: '', hidden: true, draggable: 'false' }),
+          h('span', { class: 'stnote' }),
+          h('span', { class: 'stnum' })))));
+      if (observer) observer.disconnect();
+      observer = new IntersectionObserver((entries) => {
+        let added = false;
+        for (const e of entries) if (e.isIntersecting && !wanted.has(e.target.dataset.id)) { wanted.add(e.target.dataset.id); added = true; }
+        if (added) loadSmalls();
+      }, { root: row, rootMargin: '0px 60%' });
+      for (const el of row.children) observer.observe(el);
+    }
+    stripEl.style.setProperty('--slide-ratio', data.size && data.size.width && data.size.height ? `${data.size.width} / ${data.size.height}` : '16 / 9');
+    const currentPage = sidebarPage || (P.doc && P.doc.docId === deck.docId ? P.doc.page : 0);
+    for (const slot of row.children) {
+      const meta = slides.find((s) => s.slideId === slot.dataset.id);
+      if (!meta) continue;
+      const small = smalls.get(meta.slideId);
+      const st = slot.firstChild;
+      const img = st.querySelector('img');
+      const note = st.querySelector('.stnote');
+      slot.onclick = () => show(meta);
+      slot.classList.toggle('current', Boolean(currentPage && meta.page === currentPage));
+      slot.title = meta.title ? `${meta.number}. ${meta.title}` : String(meta.number);
+      slot.setAttribute('aria-label', t.stripShow(meta.number));
+      st.classList.toggle('off', !meta.page);
+      st.classList.toggle('loading', Boolean(meta.page && !(small && (small.src || small.failed))));
+      if (!meta.page) { img.hidden = true; note.textContent = t.stripHidden; }
+      else if (small && small.src) { if (img.getAttribute('src') !== small.src) img.src = small.src; img.hidden = false; note.textContent = ''; }
+      else { img.hidden = true; note.textContent = small && small.failed ? t.stripFailed : ''; }
+      st.querySelector('.stnum').textContent = String(meta.number);
+    }
+    shape();
+    loadSmalls();
+  }
+
+  /** Small pictures for the slides near the visible part of the row, a few at a time. */
+  async function loadSmalls() {
+    if (loading || lifetime.signal.aborted) return;
+    const fresh = (s) => { const x = smalls.get(s.slideId); return x && x.version === s.version; };
+    const need = slides.filter((s) => s.page && wanted.has(s.slideId) && !fresh(s));
+    if (!need.length) return;
+    const run = [need[0]];
+    for (const s of need.slice(1)) { if (s.page !== run[run.length - 1].page + 1 || run.length >= 8) break; run.push(s); }
+    const byPage = new Map(run.map((s) => [s.page, { slideId: s.slideId, version: s.version }]));
+    let got = 0;
+    loading = true;
+    try {
+      const out = await call('deck-thumbs', { docId: deck.docId, from: run[0].page, count: run.length }, undefined, 60000);
+      for (const image of out.images || []) {
+        const at = byPage.get(image.page);
+        if (at) { smalls.set(at.slideId, { version: at.version, src: `data:${image.mimeType};base64,${image.data}` }); got++; }
+      }
+    } catch { /* marked below */ } finally {
+      loading = false;
+    }
+    if (lifetime.signal.aborted) return;
+    if (!got) for (const s of run) smalls.set(s.slideId, { version: s.version, failed: true });
+    render();
+  }
+
+  render();
+  return {
+    /** Back in the chat after the expanded view: mark and centre the slide shown last. */
+    returned() {
+      render();
+      const slot = row.querySelector('.sslot.current');
+      if (slot && row.clientWidth) row.scrollLeft = slot.offsetLeft + slot.offsetWidth / 2 - row.clientWidth / 2;
+      shape();
+    },
+    /** The file changed: re-read the slide list; slides whose version changed get new pictures. */
+    async reload() {
+      const next = await call('deck-state', { docId: deck.docId }, undefined, 15000);
+      slides = next.slides || slides;
+      data.size = next.size || data.size;
+      render();
+    },
+  };
+}

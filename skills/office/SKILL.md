@@ -26,13 +26,13 @@ Read and edit `.docx/.xlsx/.pptx` (OfficeCLI):
 
 Edit Word and Excel together with the user (`.docx`, `.xlsx`, no OfficeCLI needed):
 
-- `document_open` opens an Office file card. The user can open its sidebar editor at a paragraph group or worksheet.
+- `document_open` shows an Office file card. The user can click the file name to open the sidebar editor or click a paragraph group or worksheet to go straight to it.
 - `document_read_section` reads an editable section and its version. For a request from the sidebar, pass its `request_id` to read the exact saved snapshot and instruction.
 - `document_propose_edit` returns edits for the user to review. For a sidebar request, use the same `request_id`. For an edit requested in chat, first read the section, then pass `input`, `unit_id`, the Excel `range` if any, and the exact `base_version`. Include only changed items as `{id, value}`; Word takes complete plain paragraph text and Excel takes a cell value or an ordinary formula beginning with `=`. Let the user apply the proposal in the sidebar. Applied changes go to the edited copy alongside the original.
 
 Edit slides together with the user (`.pptx`, no OfficeCLI needed):
 
-- `presentation_open` — show a deck as a card with slide thumbnails. Clicking a thumbnail opens the **Office** sidebar editor at that slide. The **Office** button in the task title bar also opens the editor.
+- `presentation_open` — show a deck as a card with slide thumbnails. Clicking the file name opens the **Office** sidebar editor, and clicking a thumbnail goes to that slide. Right-click the task and choose **Office** to reopen the editor when the card is out of view.
 - `presentation_read_slide` — the text boxes of one slide (shape_id, role, paragraphs, version).
 - `presentation_propose_slide_edit` — propose new text for one slide. Nothing is written until the user applies it in the editor.
 

@@ -89,12 +89,12 @@ button.icon:hover:enabled{background:var(--hover);color:var(--fg)}
 #pageSelect{max-width:168px;font-variant-numeric:tabular-nums;font-size:12.5px}
 button:focus-visible,select:focus-visible,#viewer:focus-visible,textarea:focus-visible,.sbody:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 
-/* ---- subtle alert / read-only banner ---- */
+/* ---- subtle read-only bar ---- */
 .meta{
-  margin:0 10px 8px;padding:7px 11px;
-  border-radius:9px;
-  background:var(--warn-bg);border:1px solid var(--warn-line);
-  color:var(--fg);font-size:12.5px;line-height:1.45;
+  padding:4px 12px;
+  border-top:1px solid var(--line-subtle);
+  background:var(--soft);
+  color:var(--muted);font-size:12px;line-height:1.4;
   overflow-wrap:anywhere;
 }
 .meta:empty{display:none}
@@ -244,12 +244,6 @@ body.deck #slides{display:flex;flex-direction:column;gap:12px;padding:12px;width
 .send-btn{width:28px;height:28px;padding:0;border-radius:999px;flex-shrink:0}
 .send-btn svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 
-.info-panel{
-  font-size:12px;line-height:1.5;color:var(--muted);
-  background:var(--soft);border:1px solid var(--line-subtle);border-radius:9px;
-  padding:8px 10px;
-}
-
 .elrow{
   display:flex;align-items:center;gap:8px;
   padding:8px 10px;border:1px solid var(--line);border-radius:11px;
@@ -388,6 +382,7 @@ del{background:var(--del);color:var(--del-fg);border-radius:3px;padding:0 2px}
 .empty svg{width:36px;height:36px;stroke:currentColor;fill:none;stroke-width:1.4;opacity:.55;margin-bottom:2px}
 .empty .title{color:var(--fg);font-weight:600;font-size:14px;margin:0}
 .empty .hint{margin:0;max-width:260px;font-size:13px;line-height:1.5;color:var(--muted)}
+.empty .hint:empty{display:none}
 
 /* ---- transient status bar (collapsed when empty) ---- */
 .status{
@@ -424,6 +419,7 @@ del{background:var(--del);color:var(--del-fg);border-radius:3px;padding:0 2px}
 .dialog .sbody{max-height:50vh;overflow:auto}
 .dialog .scope{margin:0}
 .dialog .actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.dialog .actions .push-left{margin-right:auto}
 
 [hidden]{display:none!important}
 
@@ -462,31 +458,84 @@ del{background:var(--del);color:var(--del-fg);border-radius:3px;padding:0 2px}
 }
 body{font-family:var(--font-sans,var(--font-ui,Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif))}
 
-/* ---- inline presentation card header ---- */
+/* ---- inline file card header ---- */
 .embedbar{
-  display:flex;align-items:center;gap:10px;
-  padding:10px 12px;min-width:0;
-  border-bottom:1px solid var(--line-subtle);
   background:var(--bg);
 }
+.embedbar>.eb-meta{display:block;padding:12px}
+.eb-heading{
+  display:flex;align-items:center;gap:10px;width:100%;height:auto;min-width:0;
+  padding:10px 12px;border:0;border-radius:0;text-align:left;
+  transition:background-color .15s var(--ease);
+}
+button.eb-heading:hover:enabled{background:var(--hover)}
+button.eb-heading:active:enabled{transform:none;background:var(--active)}
+button.eb-heading:focus-visible{outline-offset:-2px}
+button.eb-heading[aria-disabled=true]{cursor:wait}
 .eb-glyph{
-  flex:none;width:34px;height:34px;border-radius:9px;
-  background:color-mix(in srgb,#d24726 14%,var(--bg));
+  flex:none;width:32px;height:32px;border-radius:8px;
+  background:color-mix(in srgb,#d24726 13%,var(--bg));
   color:#d24726;
   display:grid;place-items:center;
 }
-.eb-glyph svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.eb-glyph svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 .eb-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
 .eb-name{font-weight:600;font-size:13.5px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .eb-meta{color:var(--muted);font-size:12px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
-.eb-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end;flex-shrink:0}
-.eb-glyph.word{color:var(--accent);background:color-mix(in srgb,var(--accent) 14%,var(--bg))}
-.eb-glyph.excel{color:var(--ok-color);background:color-mix(in srgb,var(--ok-color) 14%,var(--bg))}
-.doc-strip{display:flex;gap:6px;overflow:auto;padding:9px 12px;scrollbar-width:thin}
-.doc-strip button{flex:none;max-width:215px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-body.document-card #viewer{display:none}
+.eb-open{
+  display:inline-flex;align-items:center;gap:2px;flex:none;
+  font-size:12px;font-weight:500;color:var(--muted);
+  padding:3px 6px 3px 8px;border-radius:999px;
+  transition:color .15s var(--ease),background-color .15s var(--ease);
+}
+.eb-open .btn-ico{transition:transform .15s var(--ease)}
+button.eb-heading:hover:enabled .eb-open{color:var(--fg)}
+button.eb-heading:hover:enabled .eb-open .btn-ico{transform:translateX(1.5px)}
+button.eb-heading.is-opening .eb-open{opacity:.6}
+.eb-glyph.word{color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,var(--bg))}
+.eb-glyph.excel{color:var(--ok-color);background:color-mix(in srgb,var(--ok-color) 13%,var(--bg))}
+.doc-strip{
+  display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;
+  padding:8px 12px;border-top:1px solid var(--line-subtle);
+  scrollbar-width:none;overscroll-behavior-x:contain;
+}
+.doc-strip::-webkit-scrollbar{display:none}
+.doc-strip button,.doc-tag{
+  flex:none;max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.doc-strip button{
+  height:26px;padding:0 10px;font-size:12px;
+  background:var(--soft);border-color:var(--line-subtle);
+}
+.doc-strip button:hover:enabled{background:var(--hover);border-color:var(--line)}
+.doc-tag{
+  display:inline-flex;align-items:center;height:24px;padding:0 9px;
+  border-radius:999px;font-size:11.5px;color:var(--muted);
+  background:var(--soft);border:1px solid var(--line-subtle);
+}
+body.document-card #viewer,body.document-card .bar,body.card-preview .bar.top,body.card-preview .meta,body.card-preview #empty{display:none}
 body.document-card #status{padding-inline:12px}
-@media(max-width:420px){.eb-actions button .btn-ico{display:none}}
+body.card-preview #viewer{border-top:1px solid var(--line-subtle)}
+body.inline.card-preview #stage{padding:0}
+body.inline.card-preview #page{width:100%;height:56px;object-fit:contain;margin-inline:auto;border-radius:4px}
+body.inline.card-preview #viewer.loading #frame:has(#page[hidden]){
+  min-height:56px;border-radius:4px;
+  background:linear-gradient(100deg,color-mix(in srgb,var(--fg) 4%,var(--bg)) 30%,color-mix(in srgb,var(--fg) 9%,var(--bg)) 50%,color-mix(in srgb,var(--fg) 4%,var(--bg)) 70%) 100% 0/300% 100%;
+  animation:stshine 1.35s ease-in-out infinite;
+}
+body.inline.card-preview .bar{justify-content:center;padding:0;gap:2px}
+body.inline.card-preview .bar .icon{width:24px;height:28px}
+body.inline.card-preview #pageSelect{max-width:72px;padding:0 3px}
+body.inline.card-preview .bar .spacer{display:none}
+body.inline.card-preview.single-page .bar{display:none}
+@media(max-width:420px){.eb-open-label{display:none}.eb-open{padding:3px}}
+
+/* The card in the chat draws its own frame at 60% of the conversation width (at least 360px, never
+   wider than the space): Cindy's outer frame has no border (prefersBorder:false) and spans the row. */
+body.inline:not(.is-fullscreen){
+  width:60%;min-width:min(100%,360px);max-width:100%;box-sizing:border-box;
+  border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg);
+}
 
 /* inline card grows with content and shows only the horizontal slide strip */
 html:has(body.inline),body.inline{height:auto}
@@ -496,9 +545,30 @@ body.inline #viewer{max-height:none;min-height:112px;overflow:visible;border-top
 body.inline #stage{padding:10px}
 body.inline #editor,body.inline.deck #editor,body.inline.deck #slides{display:none}
 
+/* Fit the file, thumbnail and page controls on one line without shrinking the fullscreen view.
+   The openable slide card keeps its heading above a full-width strip of slides instead. */
+body.inline.card-preview,body.inline.document-card{
+  display:grid;align-items:center;column-gap:8px;padding:6px 8px;min-height:60px;
+}
+body.inline.card-preview{grid-template-columns:minmax(0,1fr) minmax(42px,100px) auto;min-height:88px}
+body.inline.document-card{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+body.inline.document-card:has(.doc-strip[hidden]){grid-template-columns:minmax(0,1fr)}
+body.inline:not(.deck):not(.has-strip) .eb-heading{padding:2px 4px;gap:6px}
+body.inline:not(.deck):not(.has-strip) .eb-glyph{width:26px;height:26px}
+body.inline:not(.deck):not(.has-strip) .eb-glyph svg{width:14px;height:14px}
+body.inline:not(.deck):not(.has-strip) .eb-open-label{display:none}
+body.inline.card-preview #viewer,body.inline.deck #viewer{min-height:0;border:0}
+body.inline.card-preview .overlay{font-size:0}
+body.inline:not(.deck):not(.has-strip) #status{grid-column:1/-1}
+body.inline.has-strip #status{padding-inline:12px}
+body.inline.document-card .doc-strip{border:0;padding:0}
+
 /* sideways strip of slide thumbnails */
-#strip{display:none}
-body.inline.deck #strip{display:block;position:relative}
+.slide-strip{display:none;border-top:1px solid var(--line-subtle)}
+body.inline.deck .slide-strip:not(.preview),body.inline.card-preview.has-strip .slide-strip.preview{display:block;position:relative}
+/* A preview card with its strip looks like the openable card; the large page shows when expanded. */
+body.inline.card-preview.has-strip{display:block;padding:0;min-height:0}
+body.inline.card-preview.has-strip #viewer,body.inline.card-preview.has-strip .bar{display:none}
 body.inline.deck #viewer{min-height:0}
 .srow{
   position:relative;isolation:isolate;
@@ -532,7 +602,7 @@ body.inline.deck #viewer{min-height:0}
   box-shadow:0 0 0 1.5px color-mix(in srgb,var(--accent) 75%,transparent),0 6px 16px rgb(0 0 0 / .14);
 }
 .sslot.current .st{
-  box-shadow:0 0 0 2px var(--accent),0 3px 10px rgb(0 0 0 / .12);
+  box-shadow:0 0 0 2px var(--accent),0 3px 10px rgb(0 0 0 / .10);
 }
 .st.loading{
   background:linear-gradient(100deg,color-mix(in srgb,var(--fg) 5%,var(--bg)) 30%,color-mix(in srgb,var(--fg) 10%,var(--bg)) 50%,color-mix(in srgb,var(--fg) 5%,var(--bg)) 70%) 100% 0/300% 100%;
@@ -542,21 +612,29 @@ body.inline.deck #viewer{min-height:0}
 .st.off{background:var(--soft);box-shadow:inset 0 0 0 1px var(--line)}
 .stnote{
   position:absolute;inset:0;display:grid;place-items:center;
-  padding:6px;text-align:center;font-size:12px;color:var(--muted);pointer-events:none;
+  padding:6px;text-align:center;font-size:11.5px;color:var(--muted);pointer-events:none;
 }
 .stnote:empty{display:none}
+.stnum{
+  position:absolute;right:4px;bottom:4px;
+  min-width:16px;padding:1px 4.5px;border-radius:4px;
+  font-size:10px;font-weight:600;line-height:1.3;text-align:center;
+  font-variant-numeric:tabular-nums;
+  background:rgb(0 0 0 / .46);color:#fff;
+  pointer-events:none;
+}
 .stdot{
   position:absolute;top:5px;right:5px;
-  width:8px;height:8px;border-radius:50%;
+  width:7px;height:7px;border-radius:50%;
   box-shadow:0 0 0 2px var(--bg);display:none;
 }
 .stdot.ok{display:block;background:var(--ok-color)}
 .stdot.wait{display:block;background:var(--warn-color)}
 .stdot.bad{display:block;background:var(--danger)}
 
-#strip.more-right .srow{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 38px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 38px),transparent)}
-#strip.more-left .srow{-webkit-mask-image:linear-gradient(to right,transparent,#000 38px);mask-image:linear-gradient(to right,transparent,#000 38px)}
-#strip.more-left.more-right .srow{-webkit-mask-image:linear-gradient(to right,transparent,#000 38px,#000 calc(100% - 38px),transparent);mask-image:linear-gradient(to right,transparent,#000 38px,#000 calc(100% - 38px),transparent)}
+.slide-strip.more-right .srow{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 38px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 38px),transparent)}
+.slide-strip.more-left .srow{-webkit-mask-image:linear-gradient(to right,transparent,#000 38px);mask-image:linear-gradient(to right,transparent,#000 38px)}
+.slide-strip.more-left.more-right .srow{-webkit-mask-image:linear-gradient(to right,transparent,#000 38px,#000 calc(100% - 38px),transparent);mask-image:linear-gradient(to right,transparent,#000 38px,#000 calc(100% - 38px),transparent)}
 
 .snav{
   position:absolute;top:50%;transform:translateY(-50%);z-index:10;
@@ -571,8 +649,8 @@ body.inline.deck #viewer{min-height:0}
 .snav:hover:enabled{background:var(--bg);transform:translateY(-50%) scale(1.06)}
 .snav:active:enabled{transform:translateY(-50%) scale(.96)}
 .snav.prev{left:8px}.snav.next{right:8px}
-#strip.more-left .snav.prev,#strip.more-right .snav.next{display:grid}
-@media (hover:hover){#strip:not(:hover) .snav{opacity:0}}
+.slide-strip.more-left .snav.prev,.slide-strip.more-right .snav.next{display:grid}
+@media (hover:hover){.slide-strip:not(:hover) .snav{opacity:0}}
 
 
 
@@ -624,29 +702,6 @@ body.inline.deck #viewer{min-height:0}
   flex: 1 1 120px;
 }
 
-#docEditor .de-kind-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 22px;
-  padding: 0 7px;
-  border-radius: 6px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  flex-shrink: 0;
-}
-
-#docEditor.de-word .de-kind-badge {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 13%, var(--bg));
-}
-
-#docEditor.de-excel .de-kind-badge {
-  color: var(--ok-color);
-  background: color-mix(in srgb, var(--ok-color) 14%, var(--bg));
-}
-
 #docEditor .de-unit-title {
   font-size: 12.5px;
   font-weight: 600;
@@ -655,20 +710,6 @@ body.inline.deck #viewer{min-height:0}
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
-}
-
-#docEditor .de-copy-pill {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 7px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--muted);
-  background: var(--hover);
-  white-space: nowrap;
-  flex-shrink: 0;
 }
 
 #docEditor .de-toolbar-actions {
@@ -995,20 +1036,19 @@ body.inline.deck #viewer{min-height:0}
 #docEditor .de-word-list {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 10px;
+  gap: 4px;
+  padding: 8px 10px;
 }
 
 #docEditor .de-para {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 8px 10px;
-  border-radius: 10px;
+  gap: 3px;
+  padding: 6px 8px;
+  border-radius: 8px;
   border: 1px solid var(--line-subtle);
   background: var(--bg);
-  box-shadow: var(--shadow-sm);
-  transition: border-color 0.14s var(--ease), box-shadow 0.14s var(--ease), background-color 0.14s var(--ease);
+  transition: border-color 0.14s var(--ease), background-color 0.14s var(--ease);
 }
 
 #docEditor .de-para:hover {
@@ -1016,8 +1056,7 @@ body.inline.deck #viewer{min-height:0}
 }
 
 #docEditor .de-para.is-selected {
-  border-color: color-mix(in srgb, var(--accent) 68%, var(--line));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent), var(--shadow-sm);
+  border-color: color-mix(in srgb, var(--accent) 65%, var(--line));
 }
 
 #docEditor .de-para.is-dirty {
@@ -1031,29 +1070,27 @@ body.inline.deck #viewer{min-height:0}
 
 #docEditor .de-para.is-locked {
   background: var(--soft);
-  box-shadow: none;
 }
 
 #docEditor .de-para-head {
   display: flex;
   align-items: center;
-  gap: 6px;
-  min-height: 20px;
+  gap: 5px;
+  min-height: 18px;
 }
 
 #docEditor .de-para-id {
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 500;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  color: var(--muted);
-  padding: 1px 6px;
-  border-radius: 5px;
-  background: var(--soft);
+  color: var(--faint);
+  padding: 0 4px;
+  border-radius: 4px;
 }
 
 #docEditor .de-para.is-selected .de-para-id {
   color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
 }
 
 #docEditor .de-para-flags {
@@ -1093,7 +1130,7 @@ body.inline.deck #viewer{min-height:0}
   align-items: center;
   gap: 2px;
   margin-left: auto;
-  opacity: 0.72;
+  opacity: 0;
   transition: opacity 0.14s var(--ease);
 }
 
@@ -1495,16 +1532,6 @@ body.inline.deck #viewer{min-height:0}
   resize: none;
 }
 
-#docEditor .de-info-panel {
-  font-size: 11.5px;
-  line-height: 1.5;
-  color: var(--muted);
-  background: var(--soft);
-  border: 1px solid var(--line-subtle);
-  border-radius: 8px;
-  padding: 7px 9px;
-}
-
 #docEditor .de-card-actions {
   display: flex;
   align-items: center;
@@ -1734,7 +1761,7 @@ body.inline.deck #viewer{min-height:0}
 <div class="status" id="status" role="status" aria-live="polite"></div>
 <div class="modal" id="modal" hidden><div class="dialog" role="dialog" aria-modal="true" id="dialog"></div></div>
 <script>
-window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { resolve = r; }); return { kind: 'card', ready, resolve: () => resolve(), transport: null }; })();
+window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { resolve = r; }); return { kind: 'card', panel: false, ready, resolve: () => resolve(), transport: null }; })();
 </script>
 <script>
 'use strict';
@@ -1744,31 +1771,31 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
 (() => {
   const TEXT = {
     en: {
-      emptyTitle: 'No document open',
-      emptyHint: 'Ask the AI to open or preview an Office file.',
-      remoteHint: 'Share a PPTX to this computer from its source task, then refresh here.',
+      emptyTitle: 'No file open',
+      remoteTitle: 'No shared presentations',
+      emptyHint: '',
       rendering: (n) => `Rendering page ${n}…`, loading: 'Loading…', checking: 'Reloading…',
       page: 'page', slide: 'slide', sheet: 'sheet',
       count: (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'}`, of: (i, n) => `${i} / ${n}`, by: (name) => `rendered by ${name}`,
       modified: (d) => `modified ${d}`, fit: 'Fit',
       prev: 'Previous', next: 'Next', refresh: 'Reload', zoomIn: 'Zoom in', zoomOut: 'Zoom out', zoomFit: 'Fit to width',
       docs: 'Documents', pages: 'Go to page',
-      updated: 'Updated to latest version.', missing: 'File was moved or deleted.',
-      notRunning: 'Office plugin is not responding.', failed: 'Could not load this page.',
+      updated: 'Updated', missing: 'File not found.',
+      notRunning: 'Office plugin unavailable.', failed: 'Could not load this page.',
       alt: (name, unit, i) => `${name}, ${unit} ${i}`,
     },
     zh: {
-      emptyTitle: '暂无打开的文档',
-      emptyHint: '让 AI 打开或预览 Office 文件即可在此查看。',
-      remoteHint: '请在文件所在的任务中将 PPT 共享到这台电脑，然后在这里刷新。',
-      rendering: (n) => `正在渲染第 ${n} 页…`, loading: '正在加载…', checking: '正在刷新…',
+      emptyTitle: '未打开文件',
+      remoteTitle: '暂无共享的 PPT',
+      emptyHint: '',
+      rendering: (n) => `渲染第 ${n} 页…`, loading: '加载中…', checking: '刷新中…',
       page: '页', slide: '页', sheet: '个工作表',
       count: (n, unit) => `${n} ${unit}`, of: (i, n) => `${i} / ${n}`, by: (name) => `${name} 渲染`,
       modified: (d) => `修改于 ${d}`, fit: '适合',
       prev: '上一页', next: '下一页', refresh: '刷新', zoomIn: '放大', zoomOut: '缩小', zoomFit: '适合宽度',
       docs: '文档列表', pages: '跳转页面',
-      updated: '已刷新为最新版本。', missing: '文件已被移动或删除。',
-      notRunning: 'Office 插件无响应，请确认已启用。', failed: '页面加载失败。',
+      updated: '已更新', missing: '文件不存在。',
+      notRunning: 'Office 插件无响应。', failed: '加载失败。',
       alt: (name, unit, i) => `${name} 第 ${i} ${unit}`,
     },
   };
@@ -1777,8 +1804,9 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
   // Inside the editor card (MCP App) the page has no channel to the logic page: OfficeEmbed
   // (set up by ui/embed-shell.js) carries every request as a presentation_ui tool call instead.
   const embed = window.OfficeEmbed || null;
+  const panel = embed?.panel === true;
   let session = embed ? '' : new URLSearchParams(location.search).get('session') || '';
-  const channel = embed ? null : new BroadcastChannel('office-kit-preview');
+  const channel = panel ? new BroadcastChannel('office-kit-remote-ppt') : embed ? null : new BroadcastChannel('office-kit-preview');
   const $ = (id) => document.getElementById(id);
   const els = {
     docs: $('docs'), refresh: $('refresh'), meta: $('meta'), viewer: $('viewer'), stage: $('stage'), img: $('page'),
@@ -1832,6 +1860,10 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
   /** Ask main.js; resend (waking it) until it acknowledges, then wait for the result. */
   function ask(op, fields, onProgress) {
     if (embed) return embed.transport.ask(op, fields || {}, onProgress);
+    return channelRequest(op, fields, onProgress);
+  }
+
+  function channelRequest(op, fields, onProgress) {
     const reqId = (crypto.randomUUID && crypto.randomUUID()) || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const message = Object.assign({ to: 'brain', reqId, session, op }, fields || {});
     return new Promise((resolve, reject) => {
@@ -1882,8 +1914,8 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
   }
 
   function renderChrome() {
-    els.emptyTitle.textContent = t.emptyTitle;
-    els.emptyHint.textContent = embed?.kind === 'remote-ppt' ? t.remoteHint : t.emptyHint;
+    els.emptyTitle.textContent = embed?.kind === 'remote-ppt' ? t.remoteTitle : t.emptyTitle;
+    els.emptyHint.textContent = t.emptyHint;
     for (const [el, label] of [[els.prev, t.prev], [els.next, t.next], [els.refresh, t.refresh], [els.zoomIn, t.zoomIn], [els.zoomOut, t.zoomOut], [els.zoomFit, t.zoomFit], [els.docs, t.docs], [els.pageSelect, t.pages]]) {
       el.title = label;
       el.setAttribute('aria-label', label);
@@ -1929,6 +1961,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
       els.meta.textContent = '';
       els.pageSelect.replaceChildren();
     }
+    document.body.classList.toggle('single-page', Boolean(doc && doc.pageCount <= 1));
     const ready = Boolean(doc) && !busy;
     els.docs.disabled = busy || docs.length <= 1;
     els.refresh.disabled = embed?.kind === 'remote-ppt' ? busy : !ready;
@@ -1963,7 +1996,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
       });
       if (mine !== seq) return;
       const previous = doc;
-      doc = { docId: data.docId, name: data.name, path: data.path, kind: data.kind, family: data.family, pageCount: data.pageCount, page: data.page, labels: data.labels || null, modifiedAt: data.modifiedAt, renderer: data.renderer || null };
+      doc = { docId: data.docId, name: data.name, path: data.path, kind: data.kind, family: data.family, pageCount: data.pageCount, page: data.page, labels: data.labels || null, modifiedAt: data.modifiedAt, revision: data.revision, renderer: data.renderer || null };
       if (!previous || previous.docId !== doc.docId) els.viewer.scrollTo(0, 0);
       els.img.src = `data:${data.image.mimeType};base64,${data.image.data}`;
       els.img.width = data.image.width;
@@ -2007,7 +2040,10 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
       return;
     }
     const listed = docs.find((d) => d.docId === docId);
-    if (hooks.open && listed && listed.editable) { await hooks.open(listed, { fromAi, slideId }); return; }
+    if (embed?.kind !== 'card-preview' && hooks.open && listed?.editable) {
+      await hooks.open(listed, { fromAi, slideId });
+      return;
+    }
     if (hooks.close) hooks.close();
     await loadPage(docId, page, { refresh: fromAi, announce: false });
   }
@@ -2050,7 +2086,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
   }
 
   async function startView() {
-    if (embed) installEditors();
+    if (embed && embed.kind !== 'card-preview') installEditors();
     await loadLocale();
     renderChrome();
     if (!session) return;
@@ -2064,11 +2100,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
         if (target.requestId && hooks.proposal) await hooks.proposal(target);
         return;
       }
-      if (state.current) {
-        const current = docs.find((d) => d.docId === state.current);
-        if (hooks.open && current && current.editable) await hooks.open(current, {});
-        else await loadPage(state.current, current ? current.lastPage : 1);
-      }
+      if (state.current) await openDoc(state.current, docs.find((d) => d.docId === state.current)?.lastPage);
     } catch (error) {
       setStatus(error.message || t.failed, true);
       started = true;
@@ -2168,7 +2200,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
   }, { passive: true });
 
   window.OfficePreview = {
-    hooks, session, els, ask, loadPage, openDoc, setStatus, setBusy, renderChrome, refreshList,
+    hooks, session, els, ask, channelRequest, loadPage, openDoc, setStatus, setBusy, renderChrome, refreshList,
     get t() { return t; }, get lang() { return lang; }, get doc() { return doc; }, get docs() { return docs; },
     get busy() { return busy; }, clearDoc() { doc = null; els.img.hidden = true; renderChrome(); },
     embed, loadLocale, start,
@@ -2240,8 +2272,73 @@ window.OfficeEditorKit = (() => {
     return out;
   }
 
-  return Object.freeze({ h, tokenize, diffTokens });
+  /**
+   * The card's sideways row of slides: slides near an edge with more beyond it shrink, fade and
+   * slip under their neighbours, so the deck trails off instead of being cut. The effect fades
+   * out as the row reaches its end, so the first and last slides show whole.
+   */
+  function shapeStrip(strip, row) {
+    if (!strip || !row.children.length || !document.body.classList.contains('inline')) return;
+    const W = row.clientWidth;
+    const tw = row.firstChild.offsetWidth;
+    if (!W || !tw) return;
+    const left = row.scrollLeft;
+    const max = row.scrollWidth - W;
+    const zone = Math.min(tw, W * 0.25);
+    const onRight = Math.min(Math.max((max - left) / (tw * 0.75), 0), 1);
+    const onLeft = Math.min(Math.max(left / (tw * 0.75), 0), 1);
+    const n = row.children.length;
+    let i = 0;
+    for (const slot of row.children) {
+      const c = slot.offsetLeft - left + tw / 2;
+      let p = 0;
+      let dir = 0;
+      if (c > W - zone) { p = Math.min((c - (W - zone)) / zone, 2.2) * onRight; dir = -1; }
+      else if (c < zone) { p = Math.min((zone - c) / zone, 2.2) * onLeft; dir = 1; }
+      const st = slot.firstChild;
+      if (p < 0.01) {
+        st.style.transform = ''; st.style.opacity = ''; st.style.visibility = ''; slot.style.zIndex = String(n + 1);
+      } else {
+        st.style.transformOrigin = dir < 0 ? 'left center' : 'right center';
+        st.style.transform = `translateX(${(dir * tw * 0.55 * p).toFixed(1)}px) scale(${(1 - 0.22 * p).toFixed(3)})`;
+        const opacity = Math.max(1 - 0.45 * p, 0);
+        st.style.opacity = opacity.toFixed(2);
+        st.style.visibility = opacity < 0.15 ? 'hidden' : ''; // about two per edge, then gone (and not clickable)
+        slot.style.zIndex = String(dir < 0 ? n - i : i + 1);
+      }
+      i++;
+    }
+    strip.classList.toggle('more-left', left > 2);
+    strip.classList.toggle('more-right', max - left > 2);
+  }
+
+  return Object.freeze({ h, tokenize, diffTokens, shapeStrip });
 })();
+
+'use strict';
+window.createRemotePptTransport = (request, expired) => {
+  const peers = new Map();
+  let previews = Promise.resolve();
+  return async (op, fields, onProgress, timeout) => {
+    if (op === 'state') {
+      const data = await request({ op }, onProgress, timeout);
+      peers.clear();
+      for (const doc of data.docs) peers.set(doc.docId, doc.peer);
+      return data;
+    }
+    const { docId, remember, refresh, ...args } = fields;
+    const sourceDeviceId = peers.get(docId);
+    if (!sourceDeviceId) throw expired();
+    const invoke = () => request({ ...args, op, ticket: docId, sourceDeviceId }, onProgress, timeout);
+    if (op !== 'page') return invoke();
+    const next = previews.then(() => {
+      if (peers.get(docId) !== sourceDeviceId) throw expired();
+      return invoke();
+    });
+    previews = next.catch(() => {});
+    return next;
+  };
+};
 
 </script>
 <script>
@@ -2272,141 +2369,133 @@ const TEXT = {
   en: {
     slideLabel: (n, title) => `${n}${title ? ` · ${title}` : ''}`,
     slideOf: (n, total) => `Slide ${n} / ${total}`,
-    readOnly: 'Read-only (plan mode)',
-    hidden: 'Hidden slide — click a text box below to edit.',
+    readOnly: 'Read-only',
+    hidden: 'Hidden slide',
     roles: { title: 'Title', subtitle: 'Subtitle', body: 'Body', text: 'Text box', footer: 'Footer' },
-    locked: { footer: 'Footers, dates and slide numbers stay as they are.', special: 'Special content stays as it is.' },
-    fixedParas: 'Animated by paragraph: keep the same number of paragraphs.',
+    locked: { footer: 'Footer locked', special: 'Not editable' },
+    fixedParas: 'Keep paragraph count (animated).',
     editTitle: (n, name) => `Slide ${n} · ${name}`,
     save: 'Save', saving: 'Saving…', saved: (p) => `Saved to ${p}`,
-    askAi: 'Ask AI', askTitle: (n) => `Ask AI · Slide ${n}`,
-    askPlaceholder: 'Describe what to change on this slide…',
+    askAi: 'Ask AI', askTitle: (n) => `Slide ${n}`,
+    askPlaceholder: 'Describe changes for this slide…',
     send: 'Send', cancel: 'Cancel', sending: 'Sending…',
     selected: 'Selected', clearSel: 'Clear selection',
     boxSel: (name) => name,
     chooseBox: 'Choose a text box',
-    waiting: (n) => `Slide ${n} · waiting for AI`, requestFor: (n) => `Slide ${n}`,
-    waitingNote: 'Waiting for AI proposal…',
-    waitingStale: 'Slide edited since sending; proposal will show as a conflict.',
-    manualNote: 'Could not send automatically. Copied — paste in chat to send.',
+    waiting: (n) => `Slide ${n}`, requestFor: (n) => `Slide ${n}`,
+    waitingNote: 'Waiting…',
+    waitingStale: 'Slide edited; proposal may conflict.',
+    manualNote: 'Copied — paste in chat to send.',
     copyAgain: 'Copy', copied: 'Copied.', copyFailed: 'Copy from the box below.',
     stopWaiting: 'Cancel',
     proposalFor: (n) => `Proposal · Slide ${n}`,
-    otherProposal: (n) => `Proposal ready on slide ${n}`,
-    otherWaiting: (n) => `AI working on slide ${n}`,
+    otherProposal: (n) => `Proposal on slide ${n}`,
+    otherWaiting: (n) => `Working on slide ${n}`,
     goSlide: 'View',
     badgeProposal: 'Proposal', badgeWaiting: 'Waiting', badgeConflict: 'Conflict',
     prog: {
       sending: () => 'Sending…',
-      sent: (t) => `Waiting for AI · ${t}`,
+      sent: (t) => `Waiting · ${t}`,
       queued: (t) => `Queued · ${t}`,
-      working: (t) => `AI working · ${t}`,
-      read: (t) => `Slide read, working · ${t}`,
-      approval: () => 'Waiting for your approval in chat',
-      question: () => 'Waiting for your reply in chat',
-      ended: () => 'Turn ended without a proposal',
-      failed: () => 'Turn failed without a proposal',
-      interrupted: () => 'Turn interrupted',
-      withdrawn: () => 'Withdrawn from queue',
+      working: (t) => `Working · ${t}`,
+      read: (t) => `Working · ${t}`,
+      approval: () => 'Needs approval in chat',
+      question: () => 'Needs reply in chat',
+      ended: () => 'No proposal returned',
+      failed: () => 'Failed without proposal',
+      interrupted: () => 'Interrupted',
+      withdrawn: () => 'Withdrawn',
       manual: () => 'Paste in chat to send',
     },
     progLong: '· check chat',
     short: { sending: 'Sending', sent: 'Waiting', queued: 'Queued', working: 'Working', approval: 'Needs you', question: 'Needs you', ended: 'No proposal', withdrawn: 'Withdrawn', manual: 'Paste' },
-    askAgain: 'Ask again',
+    askAgain: 'Retry',
     elapsed: (s) => (s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`),
     apply: 'Apply', discard: 'Discard', applying: 'Applying…',
     applied: (n) => `Applied to slide ${n}`, discarded: 'Discarded',
-    conflict: 'Slide changed since AI started. Applying may overwrite newer edits.',
+    conflict: 'Slide changed; regenerate on the latest version.',
     regenerate: 'Regenerate',
     afterLoading: 'Rendering preview…', afterFailed: 'Preview unavailable.',
     afterLabel: 'Preview',
-    undo: 'Undo', undone: (n) => `Undid change on slide ${n}`,
+    undo: 'Undo', undone: (n) => `Undid slide ${n}`,
     export: 'Download', exporting: (p) => `Preparing ${p}…`,
     exported: (name) => `Downloaded ${name}`,
-    exportNoDownload: (p) => `Saved in folder: ${p}`,
+    exportNoDownload: (p) => `Saved: ${p}`,
     conflictTitle: 'Slide changed',
-    conflictBody: 'This slide was updated elsewhere. Your edit was not saved; showing the latest version.',
+    conflictBody: 'This slide changed elsewhere. Loaded the latest version.',
     ok: 'OK',
-    changedOutside: 'Updated to latest version.',
-    unsupportedHere: (list) => `Kept unchanged: ${list}`,
-    kinds: { chart: 'chart', table: 'table', smartart: 'SmartArt', picture: 'picture', media: 'media', ink: 'ink', object: 'embedded object' },
-    slideFailed: 'Could not render this slide.',
+    changedOutside: 'Updated',
+    slideFailed: 'Preview unavailable.',
     stripHidden: 'Hidden', stripBack: 'Previous slides', stripMore: 'Next slides', stripFailed: 'Unavailable', stripOpen: (n) => `Open slide ${n}`,
-    menuAsk: 'Ask AI', menuEdit: 'Edit text', close: 'Close', view: 'Open',
-    chatPlaceholder: 'Describe how to change this text…',
+    menuAsk: 'Ask AI', menuEdit: 'Edit', close: 'Close', view: 'Open',
+    chatPlaceholder: 'Describe changes…',
     followPlaceholder: 'Follow up…',
-    dataInfo: 'Data sent to AI',
-    sendNote: 'Sending shares text from this slide (including outside the selection), the file path, and related requests with this task’s AI. With a cloud model, this may leave your device.',
     states: { applied: 'Applied', discarded: 'Discarded', superseded: 'Followed up', undone: 'Undone', cancelled: 'Cancelled' },
   },
   zh: {
     slideLabel: (n, title) => `${n}${title ? ` · ${title}` : ''}`,
     slideOf: (n, total) => `第 ${n} / ${total} 页`,
-    readOnly: '只读（计划模式）',
-    hidden: '隐藏页，点击下方文本框编辑文字。',
+    readOnly: '只读模式',
+    hidden: '隐藏页',
     roles: { title: '标题', subtitle: '副标题', body: '正文', text: '文本框', footer: '页脚' },
-    locked: { footer: '页脚、日期和页码保持原样。', special: '特殊对象保持原样。' },
-    fixedParas: '按段落设置了动画，请保持段落数不变。',
+    locked: { footer: '页脚不可编辑', special: '暂不支持编辑' },
+    fixedParas: '含段落动画，请保持段落数不变。',
     editTitle: (n, name) => `第 ${n} 页 · ${name}`,
-    save: '保存', saving: '正在保存…', saved: (p) => `已保存到 ${p}`,
-    askAi: '让 AI 修改', askTitle: (n) => `让 AI 修改 · 第 ${n} 页`,
-    askPlaceholder: '输入对本页的修改要求…',
-    send: '发送', cancel: '取消', sending: '正在发送…',
+    save: '保存', saving: '保存中…', saved: (p) => `已保存到 ${p}`,
+    askAi: 'AI 修改', askTitle: (n) => `第 ${n} 页`,
+    askPlaceholder: '说明如何修改本页…',
+    send: '发送', cancel: '取消', sending: '发送中…',
     selected: '已选', clearSel: '清除选择',
     boxSel: (name) => name,
     chooseBox: '选择文本框',
-    waiting: (n) => `第 ${n} 页 · 等待 AI`, requestFor: (n) => `第 ${n} 页`,
-    waitingNote: '等待 AI 返回建议…',
-    waitingStale: '发送后本页有新改动，建议回来时会提示冲突。',
-    manualNote: '无法自动发送，已复制指令，请粘贴到对话中发送。',
+    waiting: (n) => `第 ${n} 页`, requestFor: (n) => `第 ${n} 页`,
+    waitingNote: '等待 AI…',
+    waitingStale: '本页已改动，返回后可能冲突。',
+    manualNote: '已复制指令，请粘贴到对话发送。',
     copyAgain: '复制', copied: '已复制', copyFailed: '请从下方复制。',
-    stopWaiting: '取消等待',
+    stopWaiting: '取消',
     proposalFor: (n) => `修改建议 · 第 ${n} 页`,
     otherProposal: (n) => `第 ${n} 页有修改建议`,
-    otherWaiting: (n) => `第 ${n} 页等待 AI 处理`,
+    otherWaiting: (n) => `第 ${n} 页处理中`,
     goSlide: '查看',
     badgeProposal: '有建议', badgeWaiting: '处理中', badgeConflict: '有冲突',
     prog: {
-      sending: () => '正在发送…',
+      sending: () => '发送中…',
       sent: (t) => `等待 AI · ${t}`,
       queued: (t) => `排队中 · ${t}`,
-      working: (t) => `AI 处理中 · ${t}`,
-      read: (t) => `已读此页，处理中 · ${t}`,
-      approval: () => '请在对话中确认操作',
-      question: () => '请在对话中回答 AI 问题',
-      ended: () => '本轮未返回修改建议',
-      failed: () => '本轮出错，未返回建议',
-      interrupted: () => '本轮已中断',
-      withdrawn: () => '已从队列撤回',
+      working: (t) => `处理中 · ${t}`,
+      read: (t) => `处理中 · ${t}`,
+      approval: () => '请在对话中确认',
+      question: () => '请在对话中回复',
+      ended: () => '未返回建议',
+      failed: () => '出错，未返回建议',
+      interrupted: () => '已中断',
+      withdrawn: () => '已撤回',
       manual: () => '请粘贴到对话发送',
     },
-    progLong: '· 可前往对话查看',
-    short: { sending: '发送中', sent: '等待中', queued: '排队中', working: '处理中', approval: '待确认', question: '待回答', ended: '无建议', withdrawn: '已撤回', manual: '待粘贴' },
-    askAgain: '再问一次',
+    progLong: '· 去对话查看',
+    short: { sending: '发送中', sent: '等待中', queued: '排队中', working: '处理中', approval: '待确认', question: '待回复', ended: '无建议', withdrawn: '已撤回', manual: '待粘贴' },
+    askAgain: '重试',
     elapsed: (s) => (s < 60 ? `${s} 秒` : s < 3600 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${Math.floor(s / 3600)} 小时 ${Math.floor((s % 3600) / 60)} 分`),
-    apply: '应用', discard: '放弃', applying: '正在应用…',
+    apply: '应用', discard: '放弃', applying: '应用中…',
     applied: (n) => `已应用到第 ${n} 页`, discarded: '已放弃',
-    conflict: 'AI 处理期间本页有新改动，直接应用可能覆盖。',
-    regenerate: '基于最新版重生成',
-    afterLoading: '正在渲染效果…', afterFailed: '效果图不可用。',
+    conflict: '本页已更新，请重新生成。',
+    regenerate: '重新生成',
+    afterLoading: '渲染预览…', afterFailed: '预览不可用。',
     afterLabel: '效果预览',
-    undo: '撤销', undone: (n) => `已撤销第 ${n} 页修改`,
-    export: '下载', exporting: (p) => `正在准备 ${p}…`,
+    undo: '撤销', undone: (n) => `已撤销第 ${n} 页`,
+    export: '下载', exporting: (p) => `准备 ${p}…`,
     exported: (name) => `已下载 ${name}`,
-    exportNoDownload: (p) => `已保存到文件夹：${p}`,
+    exportNoDownload: (p) => `已保存：${p}`,
     conflictTitle: '本页已更新',
-    conflictBody: '本页已被其他操作修改，本次编辑未保存，已加载最新版本。',
+    conflictBody: '本页已被其他操作修改，已载入最新版本。',
     ok: '知道了',
-    changedOutside: '已刷新为最新版本',
-    unsupportedHere: (list) => `保持原样：${list}`,
-    kinds: { chart: '图表', table: '表格', smartart: 'SmartArt', picture: '图片', media: '音视频', ink: '墨迹', object: '嵌入对象' },
-    slideFailed: '此页无法渲染。',
+    changedOutside: '已更新',
+    slideFailed: '预览不可用。',
     stripHidden: '隐藏页', stripBack: '上一批', stripMore: '下一批', stripFailed: '不可用', stripOpen: (n) => `打开第 ${n} 页`,
-    menuAsk: '让 AI 修改', menuEdit: '编辑文字', close: '关闭', view: '查看',
-    chatPlaceholder: '输入对这段文字的修改要求…',
+    menuAsk: 'AI 修改', menuEdit: '编辑', close: '关闭', view: '查看',
+    chatPlaceholder: '说明如何修改…',
     followPlaceholder: '继续追问…',
-    dataInfo: '发送数据说明',
-    sendNote: '发送后，该页文字（含选区外）、文件路径及相关历史请求会交给当前任务的 AI。使用云端模型时，内容可能离开设备。',
     states: { applied: '已应用', discarded: '已放弃', superseded: '已追问', undone: '已撤销', cancelled: '已取消' },
   },
 };
@@ -2452,7 +2541,6 @@ const ICONS = {
   spark: '<svg class="spark-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/><path d="M19 16l.9 2.1L22 19l-2.1.9L19 22l-.9-2.1L16 19l2.1-.9L19 16z"/></svg>',
   edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>',
   close: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>',
-  info: '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg>',
   up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>',
   btnSpark: '<svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>',
 };
@@ -2465,19 +2553,12 @@ const autoGrow = (area, maxH) => {
   area.style.height = 'auto';
   area.style.height = `${Math.min(area.scrollHeight, maxH || 120)}px`;
 };
-function infoToggle(container) {
-  let open = false;
-  const panel = h('div', { class: 'info-panel', text: T.sendNote, hidden: true });
-  const btn = h('button', {
-    type: 'button', class: 'icon ghost', title: T.sendNote, 'aria-label': T.dataInfo, 'aria-expanded': 'false',
-    onclick: () => {
-      open = !open;
-      panel.hidden = !open;
-      btn.setAttribute('aria-expanded', String(open));
-    },
-  }, iconEl('info'));
-  if (container) container.append(panel);
-  return { btn, panel };
+const GENERIC_SHAPE_RE = /^(?:title|subtitle|content placeholder|text ?box|rectangle|rounded rectangle|oval|shape|object|placeholder|footer|slide number|date|freeform|标题|副标题|文本框|内容占位符|矩形|形状|对象|占位符|页脚|幻灯片编号|日期)\s*[\d_-]*$/i;
+function shapeLabel(shape) {
+  const role = T.roles[shape.role] || T.roles.text;
+  const raw = (shape.name || '').trim();
+  if (!raw || GENERIC_SHAPE_RE.test(raw) || raw.toLowerCase() === role.toLowerCase()) return role;
+  return raw;
 }
 
 function status(text, error, action, ttlMs) {
@@ -2728,6 +2809,7 @@ function renderList() {
 const smalls = new Map(); // slideId -> { version, src } | { version, failed }
 const wanted = new Set(); // slides that came near the visible part of the row
 let smallsLoading = false;
+let thumbnailGeneration = 0;
 let stripObserver = null;
 let stripRaf = 0;
 const row = h('div', { class: 'srow' });
@@ -2739,7 +2821,7 @@ const navButton = (dir) => {
 };
 const navPrev = navButton(-1);
 const navNext = navButton(1);
-const strip = P.embed && P.embed.kind === 'card' ? h('div', { id: 'strip' }, row, navPrev, navNext) : null;
+const strip = P.embed && P.embed.kind === 'card' ? h('div', { id: 'strip', class: 'slide-strip' }, row, navPrev, navNext) : null;
 if (strip) {
   els.viewer.prepend(strip);
   row.addEventListener('scroll', () => { if (!stripRaf) stripRaf = requestAnimationFrame(() => { stripRaf = 0; shapeStrip(); }); }, { passive: true });
@@ -2755,7 +2837,11 @@ function renderStrip() {
   if (row.dataset.ids !== ids) {
     row.dataset.ids = ids;
     row.replaceChildren(...deck.slides.map((s) => h('button', { type: 'button', class: 'sslot', 'data-id': s.slideId, onclick: () => openFromStrip(s.slideId) },
-      h('span', { class: 'st' }, h('img', { alt: '', hidden: true, draggable: 'false' }), h('span', { class: 'stnote' }), h('span', { class: 'stdot' })))));
+      h('span', { class: 'st' },
+        h('img', { alt: '', hidden: true, draggable: 'false' }),
+        h('span', { class: 'stnote' }),
+        h('span', { class: 'stnum', text: String(s.number) }),
+        h('span', { class: 'stdot' })))));
     if (stripObserver) stripObserver.disconnect();
     stripObserver = new IntersectionObserver((entries) => {
       let added = false;
@@ -2780,6 +2866,7 @@ function renderStrip() {
     if (!meta.page) { img.hidden = true; note.textContent = T.stripHidden; }
     else if (small && small.src) { if (img.getAttribute('src') !== small.src) img.src = small.src; img.hidden = false; note.textContent = ''; }
     else { img.hidden = true; note.textContent = small && small.failed ? T.stripFailed : ''; }
+    st.querySelector('.stnum').textContent = String(meta.number);
     const reqs = deck.requests.filter((r) => r.slideId === meta.slideId);
     const state = !reqs.length ? '' : reqs.some((r) => r.conflict || (!r.proposal && stuck(phaseOf(r)))) ? 'bad' : reqs.some((r) => r.proposal) ? 'ok' : 'wait';
     st.querySelector('.stdot').className = `stdot ${state}`.trim();
@@ -2798,12 +2885,12 @@ async function loadSmalls() {
   for (const s of need.slice(1)) { if (s.page !== run[run.length - 1].page + 1 || run.length >= 8) break; run.push(s); }
   const byPage = new Map(run.map((s) => [s.page, { slideId: s.slideId, version: s.version }]));
   const docId = deckId();
+  const generation = thumbnailGeneration;
   let got = 0;
   smallsLoading = true;
   try {
     const out = await P.ask('deck-thumbs', { docId, from: run[0].page, count: run.length });
-    if (!active || deckId() !== docId) return;
-    for (const image of out.images || []) {
+    for (const image of generation === thumbnailGeneration && deckId() === docId ? out.images || [] : []) {
       const at = byPage.get(image.page);
       if (at) { smalls.set(at.slideId, { version: at.version, src: `data:${image.mimeType};base64,${image.data}` }); got++; }
     }
@@ -2811,45 +2898,13 @@ async function loadSmalls() {
     smallsLoading = false;
   }
   if (!active || deckId() !== docId) return;
-  if (!got) for (const s of run) smalls.set(s.slideId, { version: s.version, failed: true });
+  if (!got && generation === thumbnailGeneration) for (const s of run) smalls.set(s.slideId, { version: s.version, failed: true });
   renderStrip();
 }
 
 /** Slides near an edge with more beyond it shrink, fade and slip under their neighbours. */
 function shapeStrip() {
-  if (!strip || !row.children.length || !document.body.classList.contains('inline')) return;
-  const W = row.clientWidth;
-  const tw = row.firstChild.offsetWidth;
-  if (!W || !tw) return;
-  const left = row.scrollLeft;
-  const max = row.scrollWidth - W;
-  const zone = Math.min(tw, W * 0.25);
-  // The effect fades out as the row reaches its end, so the first and last slides show whole.
-  const onRight = Math.min(Math.max((max - left) / (tw * 0.75), 0), 1);
-  const onLeft = Math.min(Math.max(left / (tw * 0.75), 0), 1);
-  const n = row.children.length;
-  let i = 0;
-  for (const slot of row.children) {
-    const c = slot.offsetLeft - left + tw / 2;
-    let p = 0;
-    let dir = 0;
-    if (c > W - zone) { p = Math.min((c - (W - zone)) / zone, 2.2) * onRight; dir = -1; }
-    else if (c < zone) { p = Math.min((zone - c) / zone, 2.2) * onLeft; dir = 1; }
-    const st = slot.firstChild;
-    if (p < 0.01) {
-      st.style.transform = ''; st.style.opacity = ''; st.style.visibility = ''; slot.style.zIndex = String(n + 1);
-    } else {
-      st.style.transformOrigin = dir < 0 ? 'left center' : 'right center';
-      st.style.transform = `translateX(${(dir * tw * 0.55 * p).toFixed(1)}px) scale(${(1 - 0.22 * p).toFixed(3)})`;
-      const opacity = Math.max(1 - 0.45 * p, 0);
-      st.style.opacity = opacity.toFixed(2);
-      st.style.visibility = opacity < 0.15 ? 'hidden' : ''; // about two per edge, then gone (and not clickable)
-      slot.style.zIndex = String(dir < 0 ? n - i : i + 1);
-    }
-    i++;
-  }
-  strip.classList.toggle('more-left', left > 2);
-  strip.classList.toggle('more-right', max - left > 2);
+  if (strip) window.OfficeEditorKit.shapeStrip(strip, row);
 }
 
 /** Scroll the row so a slide sits in its middle. */
@@ -2968,7 +3023,7 @@ function renderBoxes(el, slideId) {
   const shapes = model.shapes.filter((x) => x.box && hasText(x));
   for (const shape of shapes) {
     const b = shape.box;
-    const label = `${T.roles[shape.role] || T.roles.text}${shape.name ? ` · ${shape.name}` : ''}`;
+    const label = shapeLabel(shape);
     const box = h('button', {
       type: 'button', class: `box${shape.editable ? '' : ' locked'}${selectedShape === shape.id ? ' selected' : ''}${proposed.has(shape.id) ? ' changed' : ''}`,
       title: shapeText(shape, 80) || label, 'aria-label': label, 'data-shape-id': shape.id,
@@ -3079,7 +3134,7 @@ function renderPicker(layer, model) {
   const menu = h('div', { class: 'elmenu box-picker', role: 'group', 'aria-label': T.chooseBox },
     h('b', { class: 'pick-title', text: T.chooseBox }),
     shapes.map((shape) => {
-      const name = shape.name || T.roles[shape.role] || T.roles.text;
+      const name = shapeLabel(shape);
       const text = shapeText(shape, 60);
       return h('button', { type: 'button', class: 'mi', title: `${name} · ${text}`, 'data-shape-id': shape.id,
         onclick: () => openTextBox(slideId, shape),
@@ -3136,6 +3191,13 @@ function clampPop(el, slideEl) {
     if (er.right > sr.right - 4) dx -= er.right - (sr.right - 4);
     if (er.left + dx < sr.left + 4) dx += (sr.left + 4) - (er.left + dx);
     if (dx) el.style.left = dx < 0 ? `calc(${el.style.left} - ${Math.round(-dx)}px)` : `calc(${el.style.left} + ${Math.round(dx)}px)`;
+    if (!document.body.classList.contains('inline')) {
+      const vr = els.viewer.getBoundingClientRect();
+      if (er.bottom > vr.bottom - 4 && er.top - er.height > vr.top + 4 && el.style.top) {
+        const overflow = Math.round(er.bottom - (vr.bottom - 4));
+        el.style.top = `calc(${el.style.top} - ${overflow}px)`;
+      }
+    }
   });
 }
 
@@ -3189,15 +3251,13 @@ function renderPop() {
     if (e.key === 'Escape') { e.preventDefault(); closePop(); }
   });
   send.addEventListener('click', () => sendElement(area, send));
-  const name = `${T.roles[shape.role] || T.roles.text}${shape.name ? ` · ${shape.name}` : ''}`;
-  const info = infoToggle();
+  const name = shapeLabel(shape);
   const chat = h('div', { class: 'elchat', 'data-shape': pop.shapeId, role: 'dialog', 'aria-label': name },
     h('div', { class: 'elhead' }, iconEl('spark'), h('b', { text: name }), h('span', { class: 'spacer' }),
-      info.btn,
       h('button', { type: 'button', class: 'icon ghost', title: T.close, 'aria-label': T.close, onclick: closePop }, iconEl('close'))),
     h('div', { class: 'elquote', text: shapeText(shape, 140) }),
     thread,
-    h('div', { class: 'elinput-wrap' }, info.panel, h('div', { class: 'elinput' }, area, send)));
+    h('div', { class: 'elinput-wrap' }, h('div', { class: 'elinput' }, area, send)));
   place(chat);
   layer.replaceChildren(chat);
   requestAnimationFrame(() => {
@@ -3359,7 +3419,7 @@ async function editShape(shapeId) {
   selectedShape = shapeId;
   selection = null;
   renderSlide(meta.slideId);
-  const name = `${T.roles[shape.role] || T.roles.text}${shape.name ? ` · ${shape.name}` : ''}`;
+  const name = shapeLabel(shape);
   if (!shape.editable || deck.readOnly) {
     status(deck.readOnly ? T.readOnly : T.locked[shape.reason] || T.locked.special);
     return;
@@ -3371,13 +3431,17 @@ async function editShape(shapeId) {
     e.preventDefault();
     document.execCommand('insertText', false, (e.clipboardData && e.clipboardData.getData('text/plain')) || '');
   });
-  const saveBtn = h('button', { type: 'button', class: 'primary', text: T.save });
+  const saveBtn = h('button', { type: 'button', class: 'primary', text: T.save, disabled: true });
   const cancelBtn = h('button', { type: 'button', text: T.cancel, 'data-cancel': '', onclick: closeDialog });
   const askBtn = !deck.remote ? h('button', {
-    type: 'button', class: 'ghost', text: T.menuAsk,
+    type: 'button', class: 'ghost push-left',
     onclick: () => { closeDialog(); openPop(meta.slideId, shapeId, 'chat'); },
-  }) : null;
-  if (askBtn) body.addEventListener('input', () => { askBtn.disabled = !same(readBody(body), original(shape)); });
+  }, iconEl('btnSpark'), T.menuAsk) : null;
+  body.addEventListener('input', () => {
+    const unchanged = same(readBody(body), original(shape));
+    saveBtn.disabled = unchanged;
+    if (askBtn) askBtn.disabled = !unchanged;
+  });
   body.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && (e.key === 'Enter' || e.key.toLowerCase() === 's')) { e.preventDefault(); saveBtn.click(); }
   });
@@ -3638,7 +3702,7 @@ function selectionLabel(sel) {
   const model = models.get(currentId);
   const shape = model && model.shapes.find((s) => s.id === sel.shapeId);
   if (sel.text) return `“${sel.text.length > 40 ? `${sel.text.slice(0, 40)}…` : sel.text}”`;
-  return shape ? T.boxSel(shape.name || shape.id) : '';
+  return shape ? T.boxSel(shapeLabel(shape)) : '';
 }
 
 /** The panel below the slides: current slide bar, AI requests and proposals. */
@@ -3668,7 +3732,7 @@ function renderPanel() {
     if (!shapeId) { nodes.push(r.proposal ? renderProposal(r) : renderWaiting(r)); continue; }
     const model = models.get(r.slideId);
     const shape = model && model.shapes.find((x) => x.id === shapeId);
-    const label = shape ? shapeText(shape, 28) || shape.name : (r.selection.shapeName || shapeId);
+    const label = shape ? shapeText(shape, 28) || shapeLabel(shape) : (r.selection.shapeName || shapeId);
     const state = r.conflict ? h('span', { class: 'pill bad', text: T.badgeConflict }) : r.proposal ? h('span', { class: 'pill ok', text: T.badgeProposal }) : statusPill(r);
     nodes.push(h('div', { class: 'elrow' }, iconEl('spark'), h('span', { class: 'elname', text: label }), state,
       h('button', { type: 'button', class: 'small ghost', text: T.view, onclick: () => openPop(r.slideId, shapeId, 'chat') })));
@@ -3694,19 +3758,10 @@ function renderComposer() {
   const chip = composer.selection ? h('span', { class: 'chip' },
     h('span', { text: `${T.selected}: ${selectionLabel(composer.selection)}` }),
     h('button', { type: 'button', title: T.clearSel, 'aria-label': T.clearSel, text: '×', onclick: () => { composer.selection = null; renderPanel(); } })) : null;
-  const unsupported = (models.get(composer.slideId) || { unsupported: [] }).unsupported;
-  let scope = null;
-  if (unsupported.length) {
-    const counts = {};
-    for (const u of unsupported) counts[u.kind] = (counts[u.kind] || 0) + 1;
-    scope = h('div', { class: 'scope', text: T.unsupportedHere(Object.entries(counts).map(([k, n]) => `${T.kinds[k] || k}${n > 1 ? ` × ${n}` : ''}`).join(P.lang === 'zh' ? '、' : ', ')) });
-  }
-  const info = infoToggle();
   requestAnimationFrame(() => autoGrow(area, 160));
   return h('div', { class: 'card focus' },
-    h('div', { class: 'head' }, iconEl('spark'), h('b', { text: T.askTitle(composer.slideNumber) }), h('span', { class: 'spacer' }), info.btn),
-    info.panel,
-    chip, area, scope,
+    h('div', { class: 'head' }, iconEl('spark'), h('b', { text: T.askTitle(composer.slideNumber) })),
+    chip, area,
     h('div', { class: 'actions' }, h('button', { type: 'button', class: 'small ghost', text: T.cancel, onclick: () => { composer = null; renderPanel(); } }), send));
 }
 
@@ -3745,7 +3800,7 @@ function renderProposal(r, compact) {
   const diff = h('div', { class: 'diff' });
   for (const c of p.changes) {
     const shape = model && model.shapes.find((s) => s.id === c.shapeId);
-    const name = shape ? `${T.roles[shape.role] || T.roles.text}${shape.name ? ` · ${shape.name}` : ''}` : c.name || c.shapeId;
+    const name = shape ? shapeLabel(shape) : c.name || c.shapeId;
     diff.append(h('div', { class: 'dshape' }, h('div', { class: 'dn', text: name, onclick: () => { selectedShape = c.shapeId; renderSlide(r.slideId); } }),
       ...pairParagraphs(c.before, c.after).map(diffLine)));
   }
@@ -3773,7 +3828,6 @@ function renderProposal(r, compact) {
 }
 
 P.embedDeck = () => (active ? deck : null);
-P.currentSlide = () => (active ? currentId : null);
 undoBtn.addEventListener('click', undo);
 exportBtn.addEventListener('click', exportDeck);
 
@@ -3786,6 +3840,14 @@ Object.assign(hooks, {
   step,
   select: (value) => goTo(value),
   reload: () => reload(),
+  async refreshCard() {
+    if (!active) return;
+    await loadState();
+    thumbnailGeneration++;
+    smalls.clear();
+    if (!slideMeta(currentId)) currentId = deck.lastSlideId || deck.slides[0]?.slideId;
+    renderList();
+  },
   // The card's theme or size changed.
   relayout() {
     if (active) renderList();
@@ -3840,221 +3902,211 @@ const MAX_VALUE_LEN = 32767;
 
 const TEXT = {
   en: {
-    word: 'Word',
-    excel: 'Excel',
-    editedCopy: 'Edited copy',
-    editedCopyTip: (p) => `Saved copy: ${p} (original unchanged)`,
-    readOnly: 'Read-only (plan mode)',
+    editedCopyTip: (p) => `Saved copy: ${p}`,
+    readOnly: 'Read-only',
     unsaved: (n) => `${n} unsaved`,
     save: 'Save',
     saving: 'Saving…',
-    saved: (p) => (p ? `Saved to ${p}` : 'Saved.'),
+    saved: (p) => (p ? `Saved to ${p}` : 'Saved'),
     revert: 'Revert',
-    reverted: 'Reverted unsaved changes.',
+    reverted: 'Reverted',
     undo: 'Undo',
-    undone: (label) => (label ? `Undid last change in ${label}` : 'Undid last change'),
+    undone: (label) => (label ? `Undid in ${label}` : 'Undid'),
     export: 'Download',
     exporting: (p) => `Preparing ${p}…`,
     exported: (name) => `Downloaded ${name}`,
-    exportNoDownload: (p) => `Saved in folder: ${p}`,
+    exportNoDownload: (p) => `Saved: ${p}`,
     rangePlaceholder: 'A1:J20',
     rangeGo: 'Go',
     rangeNavLeft: 'Previous columns',
     rangeNavRight: 'Next columns',
     rangeNavUp: 'Previous rows',
     rangeNavDown: 'Next rows',
-    rangeInvalid: 'Invalid range. Use A1:J20 (at most 12 columns × 30 rows).',
-    formulaPlaceholder: 'Cell value or =FORMULA…',
+    rangeInvalid: 'Invalid range (max 12 columns × 30 rows).',
+    formulaPlaceholder: 'Value or =FORMULA',
     locked: 'Locked',
-    lockedCell: 'This cell is protected, merged, or uses special formatting and stays unchanged.',
-    lockedPara: 'This paragraph contains special formatting or objects and stays unchanged.',
-    emptyPara: '(empty paragraph)',
+    lockedCell: 'Cell cannot be edited.',
+    lockedPara: 'Paragraph cannot be edited.',
+    emptyPara: '(empty)',
     emptyWord: 'No paragraphs in this section.',
     emptySheet: 'No cells in this range.',
-    wordPlainHint: 'Word paragraphs are single-line plain text; line breaks were replaced with spaces.',
-    emptyFormula: 'Formula cannot be empty ("=" alone).',
-    tooLong: 'Value exceeds the maximum length (32,767 characters).',
-    noSelection: (scope) => `Scope: ${scope}`,
-    targetLabel: (id) => `Target: ${id}`,
-    clearTarget: 'Clear target',
+    wordPlainHint: 'Line breaks replaced with spaces.',
+    emptyFormula: 'Formula cannot be empty.',
+    tooLong: 'Exceeds 32,767 characters.',
+    noSelection: (scope) => scope,
+    targetLabel: (id) => id,
+    clearTarget: 'Clear selection',
     askAi: 'Ask AI',
     askPara: 'Ask AI about this paragraph',
-    revertPara: 'Revert this paragraph',
-    askTitle: (scope) => `Ask AI · ${scope}`,
-    askPlaceholder: 'Describe what to change here…',
+    revertPara: 'Revert paragraph',
+    askTitle: (scope) => scope,
+    askPlaceholder: 'Describe changes…',
     send: 'Send',
     sending: 'Sending…',
     cancel: 'Cancel',
     close: 'Close',
-    dataInfo: 'Data sent to AI',
-    sendNote: 'Sending shares the current section or cell range, file path, and instruction with this task’s AI. With a cloud model, this may leave your device.',
-    draftHint: (n) => `You have ${n} unsaved edit${n === 1 ? '' : 's'}. Save first so AI reads your latest text.`,
-    saveFirst: 'Save first',
-    waitingNote: 'Waiting for AI proposal…',
-    waitingStale: 'File changed since sending; proposal will show as a conflict.',
-    manualNote: 'Could not send automatically. Copied — paste in chat to send.',
+    draftHint: (n) => `${n} unsaved edit${n === 1 ? '' : 's'}. Save first.`,
+    saveFirst: 'Save',
+    waitingNote: 'Waiting…',
+    waitingStale: 'File changed; proposal may conflict.',
+    manualNote: 'Copied — paste in chat to send.',
     copyAgain: 'Copy',
-    copied: 'Copied.',
+    copied: 'Copied',
     copyFailed: 'Copy from the box below.',
     stopWaiting: 'Cancel',
-    askAgain: 'Ask again',
+    askAgain: 'Retry',
     proposalFor: (scope) => `Proposal · ${scope}`,
     badgeProposal: 'Proposal',
     badgeWaiting: 'Waiting',
     badgeConflict: 'Conflict',
-    otherProposal: (where) => `Proposal ready in ${where}`,
-    otherWaiting: (where) => `AI working on ${where}`,
+    otherProposal: (where) => `Proposal in ${where}`,
+    otherWaiting: (where) => `Working on ${where}`,
     view: 'View',
     apply: 'Apply',
     applying: 'Applying…',
     applied: (where) => `Applied to ${where}`,
     discard: 'Discard',
-    discarded: 'Discarded.',
-    conflict: 'Document changed since AI started. Applying is blocked to avoid overwriting newer edits.',
-    regenerate: 'Regenerate on latest',
+    discarded: 'Discarded',
+    conflict: 'Document changed; regenerate on the latest version.',
+    regenerate: 'Regenerate',
     emptyVal: '(empty)',
     clearedVal: '(cleared)',
     changesCount: (n) => `${n} change${n === 1 ? '' : 's'}`,
-    changedOutside: 'Updated to latest version.',
-    externalDirty: 'The file was updated externally. Your unsaved edits are still preserved.',
-    reloadLatest: 'Reload latest',
-    keepEditing: 'Keep editing',
+    changedOutside: 'Updated',
+    externalDirty: 'File updated externally; unsaved edits kept.',
+    reloadLatest: 'Reload',
+    keepEditing: 'Keep',
     unsavedTitle: 'Unsaved changes',
-    unsavedBody: (n) => `You have ${n} unsaved edit${n === 1 ? '' : 's'}. Save before continuing, or discard them?`,
-    saveAndContinue: 'Save & continue',
+    unsavedBody: (n) => `${n} unsaved edit${n === 1 ? '' : 's'}. Save before continuing?`,
+    saveAndContinue: 'Save',
     discardChanges: 'Discard',
-    stay: 'Stay',
-    conflictSaveTitle: 'File changed elsewhere',
-    conflictSaveBody: 'This document was updated after you loaded it. Your edits were not overwritten.',
-    rebaseLatest: 'Keep my edits on latest',
+    stay: 'Cancel',
+    conflictSaveTitle: 'File changed',
+    conflictSaveBody: 'The file changed elsewhere. Your edits were not overwritten.',
+    rebaseLatest: 'Keep edits on latest',
     discardAndReload: 'Reload latest',
-    applyDirtyTitle: 'Apply AI proposal?',
-    applyDirtyBody: (n) => `You have ${n} unsaved edit${n === 1 ? '' : 's'}. Applying this proposal will discard your unsaved edits.`,
-    applyAnyway: 'Discard edits & apply',
+    applyDirtyTitle: 'Apply proposal?',
+    applyDirtyBody: (n) => `Applying will discard ${n} unsaved edit${n === 1 ? '' : 's'}.`,
+    applyAnyway: 'Apply anyway',
     prog: {
       sending: () => 'Sending…',
-      sent: (t) => `Waiting for AI · ${t}`,
+      sent: (t) => `Waiting · ${t}`,
       queued: (t) => `Queued · ${t}`,
-      working: (t) => `AI working · ${t}`,
-      read: (t) => `Section read, working · ${t}`,
-      approval: () => 'Waiting for your approval in chat',
-      question: () => 'Waiting for your reply in chat',
-      ended: () => 'Turn ended without a proposal',
-      failed: () => 'Turn failed without a proposal',
-      interrupted: () => 'Turn interrupted',
-      withdrawn: () => 'Withdrawn from queue',
+      working: (t) => `Working · ${t}`,
+      read: (t) => `Working · ${t}`,
+      approval: () => 'Needs approval in chat',
+      question: () => 'Needs reply in chat',
+      ended: () => 'No proposal returned',
+      failed: () => 'Failed without proposal',
+      interrupted: () => 'Interrupted',
+      withdrawn: () => 'Withdrawn',
       manual: () => 'Paste in chat to send',
     },
     progLong: '· check chat',
     elapsed: (s) => (s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`),
   },
   zh: {
-    word: 'Word',
-    excel: 'Excel',
-    editedCopy: '已保存副本',
-    editedCopyTip: (p) => `编辑副本：${p}（原文件保持不变）`,
-    readOnly: '只读（计划模式）',
+    editedCopyTip: (p) => `编辑副本：${p}`,
+    readOnly: '只读模式',
     unsaved: (n) => `${n} 处未保存`,
     save: '保存',
-    saving: '正在保存…',
-    saved: (p) => (p ? `已保存到 ${p}` : '已保存。'),
+    saving: '保存中…',
+    saved: (p) => (p ? `已保存到 ${p}` : '已保存'),
     revert: '还原',
-    reverted: '已还原未保存的修改。',
+    reverted: '已还原',
     undo: '撤销',
-    undone: (label) => (label ? `已撤销「${label}」中的上次修改` : '已撤销上次修改'),
+    undone: (label) => (label ? `已撤销「${label}」` : '已撤销'),
     export: '下载',
-    exporting: (p) => `正在准备 ${p}…`,
+    exporting: (p) => `准备 ${p}…`,
     exported: (name) => `已下载 ${name}`,
-    exportNoDownload: (p) => `已保存到文件夹：${p}`,
+    exportNoDownload: (p) => `已保存：${p}`,
     rangePlaceholder: 'A1:J20',
     rangeGo: '跳转',
     rangeNavLeft: '向左翻列',
     rangeNavRight: '向右翻列',
     rangeNavUp: '向上翻行',
     rangeNavDown: '向下翻行',
-    rangeInvalid: '区域格式无效，请输入如 A1:J20（单窗最多 12 列 × 30 行）。',
-    formulaPlaceholder: '输入单元格内容或 =公式…',
-    locked: '只读项',
-    lockedCell: '该单元格受保护、为合并从属格或含特殊格式，保持原样。',
-    lockedPara: '该段落含特殊对象或格式，保持原样。',
-    emptyPara: '（空段落）',
-    emptyWord: '当前分区没有段落。',
-    emptySheet: '当前区域没有单元格。',
-    wordPlainHint: 'Word 段落为单行纯文本，换行和制表符已替换为空格。',
-    emptyFormula: '公式不能为空（不能只有 “=”）。',
-    tooLong: '内容超出最大长度限制（32,767 字符）。',
-    noSelection: (scope) => `范围：${scope}`,
-    targetLabel: (id) => `已选：${id}`,
+    rangeInvalid: '区域格式无效（最多 12 列 × 30 行）。',
+    formulaPlaceholder: '值或 =公式',
+    locked: '只读',
+    lockedCell: '此单元格不可编辑。',
+    lockedPara: '此段落不可编辑。',
+    emptyPara: '（空）',
+    emptyWord: '当前分区无段落。',
+    emptySheet: '当前区域无单元格。',
+    wordPlainHint: '已将换行替换为空格。',
+    emptyFormula: '公式不能为空。',
+    tooLong: '超出 32,767 字符上限。',
+    noSelection: (scope) => scope,
+    targetLabel: (id) => id,
     clearTarget: '清除选中',
-    askAi: '让 AI 修改',
-    askPara: '让 AI 修改此段',
+    askAi: 'AI 修改',
+    askPara: 'AI 修改此段',
     revertPara: '还原此段',
-    askTitle: (scope) => `让 AI 修改 · ${scope}`,
-    askPlaceholder: '描述希望 AI 如何修改此处内容…',
+    askTitle: (scope) => scope,
+    askPlaceholder: '说明如何修改…',
     send: '发送',
-    sending: '正在发送…',
+    sending: '发送中…',
     cancel: '取消',
     close: '关闭',
-    dataInfo: '发送数据说明',
-    sendNote: '发送后，当前分区或表格区域的内容、文件路径及指令会交给当前任务的 AI。使用云端模型时，内容可能离开设备。',
-    draftHint: (n) => `当前有 ${n} 处未保存修改，建议先保存以便 AI 基于最新内容修改。`,
+    draftHint: (n) => `有 ${n} 处未保存修改，建议先保存。`,
     saveFirst: '先保存',
-    waitingNote: '等待 AI 返回建议…',
-    waitingStale: '发送后文档已有新改动，建议返回时会提示冲突。',
-    manualNote: '无法自动发送，已复制指令，请粘贴到对话中发送。',
+    waitingNote: '等待 AI…',
+    waitingStale: '文档已改动，返回后可能冲突。',
+    manualNote: '已复制指令，请粘贴到对话发送。',
     copyAgain: '复制',
-    copied: '已复制。',
-    copyFailed: '请从下方文本框手动复制。',
-    stopWaiting: '取消等待',
-    askAgain: '再问一次',
+    copied: '已复制',
+    copyFailed: '请从下方复制。',
+    stopWaiting: '取消',
+    askAgain: '重试',
     proposalFor: (scope) => `修改建议 · ${scope}`,
     badgeProposal: '有建议',
     badgeWaiting: '处理中',
     badgeConflict: '有冲突',
-    otherProposal: (where) => `${where} 有新的修改建议`,
-    otherWaiting: (where) => `${where} 等待 AI 处理中`,
+    otherProposal: (where) => `${where} 有修改建议`,
+    otherWaiting: (where) => `${where} 处理中`,
     view: '查看',
-    apply: '接受并应用',
-    applying: '正在应用…',
+    apply: '应用',
+    applying: '应用中…',
     applied: (where) => `已应用到 ${where}`,
-    discard: '丢弃',
-    discarded: '已丢弃。',
-    conflict: 'AI 处理期间文档已有新改动，已阻止直接应用以免覆盖。',
-    regenerate: '基于最新版重生成',
+    discard: '放弃',
+    discarded: '已放弃',
+    conflict: '文档已更新，请重新生成。',
+    regenerate: '重新生成',
     emptyVal: '（空）',
     clearedVal: '（已清空）',
-    changesCount: (n) => `${n} 处修改`,
-    changedOutside: '已刷新为最新版本。',
-    externalDirty: '文件已在外部更新，你的未保存草稿已保留。',
-    reloadLatest: '加载最新版',
-    keepEditing: '继续编辑',
+    changesCount: (n) => `${n} 处`,
+    changedOutside: '已更新',
+    externalDirty: '文件已在外部更新，未保存修改已保留。',
+    reloadLatest: '重新载入',
+    keepEditing: '保留',
     unsavedTitle: '有未保存的修改',
-    unsavedBody: (n) => `当前有 ${n} 处未保存的修改。是否先保存再继续，或放弃这些修改？`,
-    saveAndContinue: '保存并继续',
-    discardChanges: '放弃修改',
-    stay: '留在当前',
-    conflictSaveTitle: '文档已被外部更新',
-    conflictSaveBody: '加载之后文件发生了变化，你的修改尚未写入且未被覆盖。',
-    rebaseLatest: '在新版上保留我的草稿',
+    unsavedBody: (n) => `有 ${n} 处未保存修改，是否先保存？`,
+    saveAndContinue: '保存',
+    discardChanges: '放弃',
+    stay: '取消',
+    conflictSaveTitle: '文件已更新',
+    conflictSaveBody: '文件已在外部更新，未覆盖你的修改。',
+    rebaseLatest: '在新版上保留草稿',
     discardAndReload: '放弃草稿并刷新',
-    applyDirtyTitle: '应用 AI 建议？',
-    applyDirtyBody: (n) => `当前有 ${n} 处未保存的手动修改，应用 AI 建议会丢弃这些草稿。`,
-    applyAnyway: '丢弃草稿并应用',
+    applyDirtyTitle: '应用修改建议？',
+    applyDirtyBody: (n) => `应用将覆盖 ${n} 处未保存修改。`,
+    applyAnyway: '继续应用',
     prog: {
-      sending: () => '正在发送…',
+      sending: () => '发送中…',
       sent: (t) => `等待 AI · ${t}`,
       queued: (t) => `排队中 · ${t}`,
-      working: (t) => `AI 处理中 · ${t}`,
-      read: (t) => `已读取内容，处理中 · ${t}`,
-      approval: () => '请在对话中确认操作',
-      question: () => '请在对话中回答 AI 问题',
-      ended: () => '本轮未返回修改建议',
-      failed: () => '本轮出错，未返回建议',
-      interrupted: () => '本轮已中断',
-      withdrawn: () => '已从队列撤回',
+      working: (t) => `处理中 · ${t}`,
+      read: (t) => `处理中 · ${t}`,
+      approval: () => '请在对话中确认',
+      question: () => '请在对话中回复',
+      ended: () => '未返回建议',
+      failed: () => '出错，未返回建议',
+      interrupted: () => '已中断',
+      withdrawn: () => '已撤回',
       manual: () => '请粘贴到对话发送',
     },
-    progLong: '· 可前往对话查看',
+    progLong: '· 去对话查看',
     elapsed: (s) => (s < 60 ? `${s} 秒` : s < 3600 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${Math.floor(s / 3600)} 小时 ${Math.floor((s % 3600) / 60)} 分`),
   },
 };
@@ -4064,7 +4116,6 @@ const syncLang = () => { T = TEXT[P.lang] || TEXT.en; };
 
 const ICONS = {
   spark: '<svg class="de-spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>',
-  info: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 16v-4M12 8h.01"/></svg>',
   left: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>',
   right: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
   up: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg>',
@@ -4646,7 +4697,6 @@ function openComposer(overrideTargetId) {
   composer = {
     text: (composer && composer.text) || '',
     targetId: targetId || null,
-    infoOpen: false,
   };
   renderAiDock();
   const area = aiEl.querySelector('.de-ask-area');
@@ -5496,11 +5546,11 @@ function renderToolbar() {
   const dirtyCount = drafts.size;
 
   const info = h('div', { class: 'de-toolbar-info' },
-    h('span', { class: 'de-kind-badge', text: isExcel() ? T.excel : T.word }),
-    h('span', { class: 'de-unit-title', text: label, title: label }),
-    docState && docState.editing
-      ? h('span', { class: 'de-copy-pill', text: T.editedCopy, title: T.editedCopyTip(docState.editing) })
-      : null,
+    h('span', {
+      class: 'de-unit-title',
+      text: label,
+      title: docState && docState.editing ? `${label} · ${T.editedCopyTip(docState.editing)}` : label,
+    }),
   );
 
   const actions = h('div', { class: 'de-toolbar-actions' });
@@ -5755,20 +5805,6 @@ function syncAiDraftHint() {
 
 function renderComposer() {
   const scope = scopeText(currentUnitId, currentRange);
-  const infoPanel = h('div', { class: 'de-info-panel', text: T.sendNote, hidden: !composer.infoOpen });
-  const infoBtn = h('button', {
-    type: 'button',
-    class: 'de-btn de-icon',
-    title: T.dataInfo,
-    'aria-label': T.dataInfo,
-    'aria-expanded': String(Boolean(composer.infoOpen)),
-    onclick: () => {
-      composer.infoOpen = !composer.infoOpen;
-      infoPanel.hidden = !composer.infoOpen;
-      infoBtn.setAttribute('aria-expanded', String(composer.infoOpen));
-    },
-  }, iconEl('info'));
-
   const area = h('textarea', {
     class: 'de-ask-area',
     rows: '2',
@@ -5825,8 +5861,7 @@ function renderComposer() {
   requestAnimationFrame(() => autoGrow(area, 140));
 
   return h('div', { class: 'de-card is-focus' },
-    h('div', { class: 'de-card-head' }, iconEl('spark'), h('b', { text: T.askTitle(scope) }), h('span', { class: 'de-spacer' }), infoBtn),
-    infoPanel,
+    h('div', { class: 'de-card-head' }, iconEl('spark'), h('b', { text: T.askTitle(scope) })),
     chip,
     draftHint,
     area,
@@ -5892,7 +5927,7 @@ function renderProposalCard(r) {
       h('b', { text: T.proposalFor(scopeText(r.unitId, r.range)) }),
       h('span', { class: 'de-spacer' }),
       h('span', { class: 'de-pill', text: T.changesCount(changes.length) }),
-      r.conflict ? h('span', { class: 'de-pill bad', text: T.badgeConflict }) : h('span', { class: 'de-pill ok', text: T.badgeProposal }),
+      r.conflict ? h('span', { class: 'de-pill bad', text: T.badgeConflict }) : null,
     ),
   );
 
@@ -6254,33 +6289,42 @@ syncLang();
 // card's tool result, and gives task.js a transport that turns every request into a
 // presentation_ui call.
 //
-// The card only finds slides: it shows the deck as a sideways strip of small slides, and clicking
-// one opens the deck in the task's right sidebar at that slide (an open sidebar scrolls there).
-// Editing, requests to the AI and downloading all happen in the sidebar.
+// Clicking the file heading opens it in the task's right sidebar. The slide thumbnails and
+// document sections open it at a specific location. Editing happens in the sidebar.
 import { App } from '@modelcontextprotocol/ext-apps';
 
 const E = window.OfficeEmbed;
 const P = window.OfficePreview;
 const TEXT = {
   en: {
-    sidebar: 'Open in sidebar', opening: 'Opening Office…',
-    slides: (n) => `${n} slide${n === 1 ? '' : 's'}`, edited: 'edited',
-    waiting: 'Loading Office file…', missing: 'No Office file linked. Ask the AI to open it again.',
-    sidebarFailed: 'Could not open Office. Try the Office button in the task title bar.',
-    sidebarUnavailable: 'Open Office from the task title bar on the computer running the task.',
-    sidebarTimeout: 'Cindy did not finish opening Office in time. Try again.',
-    remoteEntry: 'Use the task’s Office button for local editing, or Remote PowerPoint for shared decks.',
-    syncExpired: 'The Office connection expired. Share the PowerPoint again from the source task.',
+    open: 'Open', opening: 'Opening…',
+    slides: (n) => `${n} slide${n === 1 ? '' : 's'}`,
+    sheets: (n) => `${n} sheet${n === 1 ? '' : 's'}`,
+    sections: (n) => `${n} section${n === 1 ? '' : 's'}`,
+    edited: 'edited',
+    waiting: 'Loading…', missing: 'File unavailable.',
+    openFailed: 'Could not open.',
+    openTimeout: 'Opening timed out. Try again.',
+    previewUnavailable: 'Preview unavailable.',
+    syncExpired: 'Connection expired. Share the file again from the source task.',
+    stripHidden: 'Hidden', stripFailed: 'Unavailable', stripBack: 'Previous slides', stripMore: 'Next slides',
+    stripShow: (n) => `Show slide ${n}`,
+    sidebarOpened: 'Opened in the Office sidebar of the computer running this task.',
   },
   zh: {
-    sidebar: '在侧栏打开', opening: '正在打开 Office…',
-    slides: (n) => `${n} 页`, edited: '已编辑',
-    waiting: '正在载入…', missing: '未关联 Office 文件，请让 AI 重新打开。',
-    sidebarFailed: '无法打开 Office，请尝试任务标题栏的 Office 按钮。',
-    sidebarUnavailable: '请在运行任务的电脑上从任务标题栏打开 Office。',
-    sidebarTimeout: 'Cindy 未能及时打开 Office，请重试。',
-    remoteEntry: '本机编辑请用任务标题栏的 Office。跨机编辑请用「Office · PPT」。',
-    syncExpired: 'Office 连接已过期，请在源任务重新共享 PPT。',
+    open: '打开', opening: '打开中…',
+    slides: (n) => `${n} 页`,
+    sheets: (n) => `${n} 个工作表`,
+    sections: (n) => `${n} 组段落`,
+    edited: '已编辑',
+    waiting: '载入中…', missing: '未找到文件。',
+    openFailed: '无法打开。',
+    openTimeout: '打开超时，请重试。',
+    previewUnavailable: '预览不可用。',
+    syncExpired: '连接已过期，请在源任务重新共享。',
+    stripHidden: '隐藏页', stripFailed: '不可用', stripBack: '上一批', stripMore: '下一批',
+    stripShow: (n) => `查看第 ${n} 页`,
+    sidebarOpened: '已在执行任务的电脑上打开 Office 侧栏。',
   },
 };
 const app = new App({ name: 'Office', version: '1.0.0' }, {}, { autoResize: document.body.classList.contains('inline') });
@@ -6291,8 +6335,6 @@ let ctx = {};
 let sidebar = false;
 let remotePpt = false;
 let cardCanOpen = false;
-const remoteShares = new Map();
-let previewQueue = Promise.resolve();
 let opening = false;
 let resolveDeck;
 const deckReady = new Promise((resolve) => { resolveDeck = resolve; });
@@ -6318,26 +6360,13 @@ async function tool(name, args, onProgress, timeout) {
   return r.structuredContent;
 }
 
+const callRemote = window.createRemotePptTransport(
+  (args, onProgress, timeout) => tool('office_remote_ppt_ui', args, onProgress, timeout),
+  () => new Error(T().syncExpired),
+);
+
 async function call(op, fields, onProgress, timeout) {
-  if (remotePpt) {
-    const { docId, remember, refresh, ...args } = fields;
-    if (op === 'state') {
-      const data = await tool('office_remote_ppt_ui', { op }, onProgress, timeout);
-      remoteShares.clear();
-      for (const doc of data.docs) remoteShares.set(doc.docId, doc.peer);
-      return data;
-    }
-    const sourceDeviceId = remoteShares.get(docId);
-    if (!sourceDeviceId) throw new Error(T().syncExpired);
-    const request = () => tool('office_remote_ppt_ui', { ...args, op, sourceDeviceId, ticket: docId }, onProgress, timeout);
-    if (op !== 'page') return request();
-    const preview = previewQueue.then(() => {
-      if (!remoteShares.has(docId)) throw new Error(T().syncExpired);
-      return request();
-    });
-    previewQueue = preview.catch(() => {});
-    return preview;
-  }
+  if (remotePpt) return callRemote(op, fields, onProgress, timeout);
   const card = documentCard || deck;
   const args = { ...(!sidebar && card ? { docId: card.docId } : {}), ...fields, op };
   return tool('presentation_ui', args, onProgress, timeout);
@@ -6349,18 +6378,34 @@ E.transport = {
   embedded: true,
   ask(op, fields, onProgress) {
     if (op === 'forget') return Promise.resolve({ docs: [], current: null });
+    if (E.kind === 'card-preview') {
+      if (!['state', 'page', 'check'].includes(op)) return Promise.reject(new Error(T().previewUnavailable));
+      return call(op, { ...fields, remember: false }, onProgress, 30000).catch((error) => {
+        if (lifetime.signal.aborted) throw error;
+        throw new Error(T().previewUnavailable);
+      });
+    }
     return call(op, fields, onProgress);
   },
 };
 
+function syncOpeningState() {
+  const btn = bar.querySelector('button.eb-heading');
+  if (!btn) return;
+  if (opening) btn.setAttribute('aria-disabled', 'true');
+  else btn.removeAttribute('aria-disabled');
+  btn.classList.toggle('is-opening', opening);
+  const label = btn.querySelector('.eb-open-label');
+  if (label) label.textContent = opening ? T().opening : T().open;
+}
+
 /** Open the Office editor on the viewing computer when the host can do so. */
-async function openAt(slideId) {
+async function openAt(locationId) {
   if (opening || !cardCanOpen) return;
   opening = true;
-  barKey = '';
-  renderBar();
-  P.setStatus(T().opening);
-  const fields = slideId ? (documentCard ? { unitId: slideId } : { slideId }) : {};
+  syncOpeningState();
+  P.setStatus('');
+  const fields = locationId ? (documentCard ? { unitId: locationId } : { slideId: locationId }) : {};
   try {
     const result = await call('open-sidebar', fields, undefined, 8000);
     const opened = await app.callServerTool({
@@ -6371,17 +6416,12 @@ async function openAt(slideId) {
     if (opened.isError) throw new Error(message || 'MCP_APP_ACTION_UNAVAILABLE');
     const receipt = opened.structuredContent || JSON.parse(message || '{}');
     if (receipt.opened !== true) throw new Error('MCP_APP_ACTION_UNAVAILABLE');
-    P.setStatus('');
   } catch (error) {
     const detail = String(error?.message || '');
-    const unavailable = !ctx.cindy?.source ||
-      /MCP_APP_(?:OWNER_ONLY|FRAME_REQUIRED|SOURCE_UNAVAILABLE|ACTION_UNAVAILABLE)|unknown tool|tool not found/i.test(detail);
-    P.setStatus(/timeout|timed out/i.test(detail) ? T().sidebarTimeout :
-      unavailable ? T().sidebarUnavailable : T().sidebarFailed, true);
+    P.setStatus(/timeout|timed out/i.test(detail) ? T().openTimeout : T().openFailed, true);
   } finally {
     opening = false;
-    barKey = '';
-    renderBar();
+    syncOpeningState();
   }
 }
 E.openAt = openAt;
@@ -6405,10 +6445,29 @@ function barMessage(text) { barKey = ''; bar.replaceChildren(h('span', { class: 
 const DECK_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4M7 9h6M7 12.5h4"/></svg>';
 const WORD_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6zM14 3v5h4M9 12h6M9 16h6"/></svg>';
 const EXCEL_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M4 10h16M4 15h16M10 4v16M15 4v16"/></svg>';
+const CHEVRON_ICON = '<svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
 const strip = h('div', { class: 'doc-strip', hidden: true });
 bar.after(strip);
 
-const SIDEBAR_ICON = '<svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M15 4v16"/></svg>';
+function renderFileHeading(file, icon, description, detail) {
+  const glyph = h('span', { class: `eb-glyph ${file.kind || ''}`, 'aria-hidden': 'true' });
+  glyph.innerHTML = icon;
+  const body = h('span', { class: 'eb-body' },
+    h('span', { class: 'eb-name', title: file.path, text: file.name }),
+    description && h('span', { class: 'eb-meta', title: detail, text: description }));
+  if (!cardCanOpen) {
+    bar.replaceChildren(h('div', { class: 'eb-heading' }, glyph, body));
+    return;
+  }
+  const cue = h('span', { class: 'eb-open' }, h('span', { class: 'eb-open-label', text: opening ? T().opening : T().open }));
+  cue.insertAdjacentHTML('beforeend', CHEVRON_ICON);
+  bar.replaceChildren(h('button', {
+    type: 'button',
+    class: `eb-heading${opening ? ' is-opening' : ''}`,
+    'aria-disabled': opening ? 'true' : undefined,
+    onclick: () => openAt(),
+  }, glyph, body, cue));
+}
 
 function renderBar() {
   if (sidebar) return;
@@ -6422,51 +6481,46 @@ function renderBar() {
   const facts = [t.slides((editing && editing.slides.length) || deck.slideCount)];
   const copy = (editing && editing.editing) || deck.editing;
   if (copy) facts.push(t.edited);
-  // The deck is re-read every few seconds; the bar is rebuilt only when what it shows changes,
-  // so a click or keyboard focus on its button is never lost.
-  const key = JSON.stringify([lang(), deck.name, deck.path, copy || '', facts, cardCanOpen, opening]);
+  // Keep keyboard focus on the file heading during preview updates and while it opens.
+  const key = JSON.stringify([lang(), deck.name, deck.path, copy || '', facts, cardCanOpen]);
   if (key === barKey) return;
   barKey = key;
-  const glyph = h('div', { class: 'eb-glyph', 'aria-hidden': 'true' });
-  glyph.innerHTML = DECK_ICON;
-  const openBtn = h('button', { type: 'button', class: 'primary small', disabled: opening, onclick: () => openAt(P.currentSlide && P.currentSlide()) });
-  openBtn.innerHTML = SIDEBAR_ICON;
-  openBtn.append(document.createTextNode(t.sidebar));
-  bar.replaceChildren(
-    glyph,
-    h('div', { class: 'eb-body' },
-      h('div', { class: 'eb-name', title: deck.path, text: deck.name }),
-      h('div', { class: 'eb-meta', title: copy || '', text: facts.join(' · ') }),
-      !cardCanOpen && h('div', { class: 'eb-meta', text: t.remoteEntry })),
-    cardCanOpen && h('div', { class: 'eb-actions' }, openBtn),
-  );
+  renderFileHeading(deck, DECK_ICON, facts.join(' · '), copy);
+}
+
+function documentMeta(file, t) {
+  const units = file.units || [];
+  const facts = [];
+  if (units.length === 1) facts.push(units[0].label);
+  else if (units.length > 1) facts.push(file.kind === 'excel' ? t.sheets(units.length) : t.sections(units.length));
+  else facts.push(file.kind === 'excel' ? 'Excel' : 'Word');
+  if (file.editing) facts.push(t.edited);
+  return facts.join(' · ');
 }
 
 function renderDocumentCard(t) {
   const file = documentCard;
-  const key = JSON.stringify([lang(), file.docId, file.unitId, cardCanOpen, opening]);
+  const units = file.units || [];
+  const key = JSON.stringify([lang(), file.docId, file.name, file.path, file.kind, file.editing || '', units, cardCanOpen]);
   if (barKey === key) return;
   barKey = key;
-  const glyph = h('div', { class: `eb-glyph ${file.kind}`, 'aria-hidden': 'true' });
-  glyph.innerHTML = file.kind === 'excel' ? EXCEL_ICON : WORD_ICON;
-  const button = h('button', { type: 'button', class: 'primary small', disabled: opening, onclick: () => openAt(file.unitId) });
-  button.innerHTML = SIDEBAR_ICON;
-  button.append(document.createTextNode(t.sidebar));
-  bar.replaceChildren(glyph, h('div', { class: 'eb-body' },
-    h('div', { class: 'eb-name', title: file.path, text: file.name }),
-    h('div', { class: 'eb-meta', text: file.kind === 'word' ? 'Word' : 'Excel' }),
-    !cardCanOpen && h('div', { class: 'eb-meta', text: t.sidebarUnavailable })),
-  cardCanOpen && h('div', { class: 'eb-actions' }, button));
-  strip.replaceChildren(...(cardCanOpen ? file.units || [] : []).map((unit) => h('button', {
-    type: 'button', class: 'small', text: unit.label, title: unit.label, onclick: () => openAt(unit.id),
-  })));
-  strip.hidden = !cardCanOpen || !file.units?.length;
+  const excel = file.kind === 'excel';
+  renderFileHeading(file, excel ? EXCEL_ICON : WORD_ICON, documentMeta(file, t), file.editing || undefined);
+  const showStrip = units.length > 1;
+  strip.replaceChildren(...(showStrip ? units : []).map((unit) => (
+    cardCanOpen
+      ? h('button', { type: 'button', class: 'small', text: unit.label, title: unit.label, onclick: () => openAt(unit.id) })
+      : h('span', { class: 'doc-tag', text: unit.label, title: unit.label })
+  )));
+  strip.hidden = !showStrip;
   document.body.classList.add('document-card');
 }
 
 function applyContext() {
   const previousLanguage = lang();
   ctx = app.getHostContext() || {};
+  document.body.classList.toggle('is-fullscreen', ctx.displayMode === 'fullscreen');
+  if (E.kind === 'card-preview') setPreviewSize();
   if (ctx.theme) document.documentElement.style.colorScheme = ctx.theme;
   const vars = (ctx.styles && ctx.styles.variables) || {};
   for (const [key, value] of Object.entries(vars)) if (key.startsWith('--') && typeof value === 'string') document.documentElement.style.setProperty(key, value);
@@ -6474,6 +6528,12 @@ function applyContext() {
   if (P && P.renderChrome) P.renderChrome();
   if (P && P.hooks && P.hooks.relayout) P.hooks.relayout();
   if (previousLanguage !== lang() && P.hooks.locale) P.loadLocale().then(() => { P.renderChrome(); P.hooks.locale(); });
+}
+
+function setPreviewSize() {
+  const wasInline = document.body.classList.contains('inline');
+  document.body.classList.toggle('inline', ctx.displayMode !== 'fullscreen');
+  if (!wasInline && ctx.displayMode !== 'fullscreen' && previewStrip) requestAnimationFrame(() => previewStrip.returned());
 }
 
 function acceptDeck(result) {
@@ -6489,6 +6549,7 @@ function acceptDeck(result) {
 }
 
 app.ontoolresult = acceptDeck;
+let previewStrip = null;
 let nativeEditor = false;
 let acceptedInput;
 let navigation = Promise.resolve();
@@ -6507,6 +6568,76 @@ app.onhostcontextchanged = () => {
 };
 app.onteardown = async () => { lifetime.abort(); return {}; };
 
+/**
+ * The open editor follows the file and slide the AI worked on last (an opened file, a proposed
+ * edit or a change made with OfficeCLI), checking every few seconds while it is visible. Unsaved
+ * text is kept: hooks.leave() asks before moving away.
+ */
+function followNavigation(seen = 0) {
+  let last = Number(seen) || 0;
+  const tick = async () => {
+    if (lifetime.signal.aborted) return;
+    if (document.visibilityState === 'visible') {
+      try {
+        const target = await call('nav', {}, undefined, 8000);
+        if (target.docId && Number(target.seq) > Math.max(last, Number(acceptedInput) || 0)) {
+          last = Number(target.seq);
+          navigation = navigation.then(async () => {
+            await P.start();
+            if (lifetime.signal.aborted || !await P.hooks.leave()) return;
+            await P.openDoc(target.docId, undefined, true, target.slideId);
+            if (target.requestId) await P.hooks.proposal(target);
+          }).catch((error) => P.setStatus(error.message, true));
+        }
+      } catch { /* the next check retries */ }
+    }
+    if (!lifetime.signal.aborted) setTimeout(tick, 2500);
+  };
+  setTimeout(tick, 2500);
+}
+
+function startCardPolling() {
+  let visible = false;
+  let timer;
+  let running = false;
+  let revision = '';
+  const canPoll = () => visible && document.visibilityState === 'visible' && !lifetime.signal.aborted;
+  function schedule() {
+    clearTimeout(timer);
+    if (canPoll() && !running) timer = setTimeout(poll, 4000);
+  }
+  async function poll() {
+    if (!canPoll()) return;
+    running = true;
+    try {
+      const preview = E.kind === 'card-preview';
+      const file = documentCard || deck;
+      const page = P.doc;
+      if (!file || opening || P.busy || (preview && !page?.revision)) return;
+      const result = await call('check', { docId: file.docId, revision: preview ? page.revision : revision }, undefined, 8000);
+      if (!canPoll() || !result.exists || !result.changed) return;
+      if (preview) {
+        if (P.doc === page && !P.busy) await P.loadPage(page.docId, page.page, { refresh: true, keepStatus: true });
+        if (previewStrip) await previewStrip.reload();
+        return;
+      }
+      if (documentCard) {
+        const state = await call('doc-state', { docId: file.docId }, undefined, 10000);
+        Object.assign(file, { units: state.units, editing: state.editing });
+        renderBar();
+      } else {
+        await P.hooks.refreshCard();
+      }
+      revision = result.revision;
+    } catch { /* Keep the last preview while a transient connection error clears. */ }
+    finally { running = false; schedule(); }
+  }
+  const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting; schedule(); });
+  observer.observe(document.body);
+  document.addEventListener('visibilitychange', schedule, { signal: lifetime.signal });
+  lifetime.signal.addEventListener('abort', () => { clearTimeout(timer); observer.disconnect(); }, { once: true });
+}
+
 try {
   await app.connect();
   applyContext();
@@ -6521,6 +6652,7 @@ try {
     const target = remotePpt ? {} : input?.docId ? input : await call('nav', {}, undefined, 8000).catch(() => ({}));
     acceptedInput = target.seq;
     nativeEditor = !remotePpt;
+    if (nativeEditor) followNavigation(target.seq);
     E.kind = remotePpt ? 'remote-ppt' : 'sidebar';
     E.transport.initial = target;
     E.resolve();
@@ -6545,18 +6677,184 @@ try {
     const found = await Promise.race([deckReady, new Promise((resolve) => setTimeout(() => resolve(null), 15000))]);
     if (!found) barMessage(T().missing);
     else {
-      if (!cardCanOpen || documentCard) {
+      if (!cardCanOpen && deck) {
+        E.kind = 'card-preview';
+        document.body.classList.add('card-preview');
+        setPreviewSize();
+        enablePreviewSwipe();
+        previewStrip = await startPreviewStrip().catch(() => null);
+      } else if (documentCard) {
         E.kind = 'summary-card';
         document.body.classList.add('document-card');
       }
       renderBar();
       E.resolve();
+      startCardPolling();
     }
   }
 } catch {
   barMessage(T().missing);
 }
 window.addEventListener('office-deck-changed', renderBar);
+
+function enablePreviewSwipe() {
+  let start = null;
+  P.els.viewer.addEventListener('touchstart', (e) => {
+    if (e.touches.length !== 1) return;
+    start = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  }, { passive: true });
+  P.els.viewer.addEventListener('touchend', (e) => {
+    if (!start || !e.changedTouches.length) return;
+    const dx = e.changedTouches[0].clientX - start.x;
+    const dy = e.changedTouches[0].clientY - start.y;
+    start = null;
+    if (Math.abs(dx) < 40 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+    if (dx < 0) P.els.next.click();
+    else P.els.prev.click();
+  }, { passive: true });
+}
+
+// ------------------------------------------------------------------ the preview card's slide strip
+// A card that cannot open the sidebar still shows the deck as a sideways row of slides, as the
+// openable card does. Clicking a slide expands the card and shows that slide large; the page
+// controls there move through the deck.
+async function startPreviewStrip() {
+  const data = await call('deck-state', { docId: deck.docId }, undefined, 15000);
+  let slides = data.slides || [];
+  if (!slides.length) return null;
+  const smalls = new Map(); // slideId -> { version, src } | { version, failed }
+  const wanted = new Set();
+  let loading = false;
+  let raf = 0;
+  let sidebarPage = 0; // the slide last opened in the sidebar, marked in the row
+  const row = h('div', { class: 'srow' });
+  const navButton = (dir) => {
+    const b = h('button', { type: 'button', class: `snav ${dir < 0 ? 'prev' : 'next'}`, tabindex: '-1',
+      onclick: () => row.scrollBy({ left: dir * Math.max(row.clientWidth * 0.75, 120), behavior: 'smooth' }) });
+    b.innerHTML = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${dir < 0 ? 'M15 6l-6 6 6 6' : 'M9 6l6 6-6 6'}"/></svg>`;
+    return b;
+  };
+  const navPrev = navButton(-1);
+  const navNext = navButton(1);
+  const stripEl = h('div', { class: 'slide-strip preview' }, row, navPrev, navNext);
+  bar.after(stripEl);
+  document.body.classList.add('has-strip');
+  const shape = () => window.OfficeEditorKit.shapeStrip(stripEl, row);
+  row.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; shape(); }); }, { passive: true });
+  new ResizeObserver(shape).observe(row);
+  let observer = null;
+
+  async function show(slide) {
+    if (!slide.page || opening) return;
+    // First the task's Office sidebar at this slide; if it cannot open, the expanded card.
+    opening = true;
+    P.setStatus('');
+    try {
+      const out = await call('open-preview-sidebar', { docId: deck.docId, page: slide.page }, undefined, 20000);
+      if (out && out.opened) {
+        sidebarPage = out.page || slide.page;
+        render();
+        P.setStatus(T().sidebarOpened, false, 4000);
+        return;
+      }
+    } catch { /* falls back to the expanded card below */ } finally {
+      opening = false;
+    }
+    if ((ctx.availableDisplayModes || []).includes('fullscreen')) {
+      try { await app.requestDisplayMode({ mode: 'fullscreen' }); } catch { /* stays inline */ }
+    }
+    sidebarPage = 0;
+    if (!P.busy) await P.loadPage(deck.docId, slide.page, {});
+    render();
+  }
+
+  function render() {
+    const t = T();
+    navPrev.setAttribute('aria-label', t.stripBack);
+    navNext.setAttribute('aria-label', t.stripMore);
+    const ids = slides.map((s) => s.slideId).join(',');
+    if (row.dataset.ids !== ids) {
+      row.dataset.ids = ids;
+      row.replaceChildren(...slides.map((s) => h('button', { type: 'button', class: 'sslot', 'data-id': s.slideId },
+        h('span', { class: 'st' },
+          h('img', { alt: '', hidden: true, draggable: 'false' }),
+          h('span', { class: 'stnote' }),
+          h('span', { class: 'stnum' })))));
+      if (observer) observer.disconnect();
+      observer = new IntersectionObserver((entries) => {
+        let added = false;
+        for (const e of entries) if (e.isIntersecting && !wanted.has(e.target.dataset.id)) { wanted.add(e.target.dataset.id); added = true; }
+        if (added) loadSmalls();
+      }, { root: row, rootMargin: '0px 60%' });
+      for (const el of row.children) observer.observe(el);
+    }
+    stripEl.style.setProperty('--slide-ratio', data.size && data.size.width && data.size.height ? `${data.size.width} / ${data.size.height}` : '16 / 9');
+    const currentPage = sidebarPage || (P.doc && P.doc.docId === deck.docId ? P.doc.page : 0);
+    for (const slot of row.children) {
+      const meta = slides.find((s) => s.slideId === slot.dataset.id);
+      if (!meta) continue;
+      const small = smalls.get(meta.slideId);
+      const st = slot.firstChild;
+      const img = st.querySelector('img');
+      const note = st.querySelector('.stnote');
+      slot.onclick = () => show(meta);
+      slot.classList.toggle('current', Boolean(currentPage && meta.page === currentPage));
+      slot.title = meta.title ? `${meta.number}. ${meta.title}` : String(meta.number);
+      slot.setAttribute('aria-label', t.stripShow(meta.number));
+      st.classList.toggle('off', !meta.page);
+      st.classList.toggle('loading', Boolean(meta.page && !(small && (small.src || small.failed))));
+      if (!meta.page) { img.hidden = true; note.textContent = t.stripHidden; }
+      else if (small && small.src) { if (img.getAttribute('src') !== small.src) img.src = small.src; img.hidden = false; note.textContent = ''; }
+      else { img.hidden = true; note.textContent = small && small.failed ? t.stripFailed : ''; }
+      st.querySelector('.stnum').textContent = String(meta.number);
+    }
+    shape();
+    loadSmalls();
+  }
+
+  /** Small pictures for the slides near the visible part of the row, a few at a time. */
+  async function loadSmalls() {
+    if (loading || lifetime.signal.aborted) return;
+    const fresh = (s) => { const x = smalls.get(s.slideId); return x && x.version === s.version; };
+    const need = slides.filter((s) => s.page && wanted.has(s.slideId) && !fresh(s));
+    if (!need.length) return;
+    const run = [need[0]];
+    for (const s of need.slice(1)) { if (s.page !== run[run.length - 1].page + 1 || run.length >= 8) break; run.push(s); }
+    const byPage = new Map(run.map((s) => [s.page, { slideId: s.slideId, version: s.version }]));
+    let got = 0;
+    loading = true;
+    try {
+      const out = await call('deck-thumbs', { docId: deck.docId, from: run[0].page, count: run.length }, undefined, 60000);
+      for (const image of out.images || []) {
+        const at = byPage.get(image.page);
+        if (at) { smalls.set(at.slideId, { version: at.version, src: `data:${image.mimeType};base64,${image.data}` }); got++; }
+      }
+    } catch { /* marked below */ } finally {
+      loading = false;
+    }
+    if (lifetime.signal.aborted) return;
+    if (!got) for (const s of run) smalls.set(s.slideId, { version: s.version, failed: true });
+    render();
+  }
+
+  render();
+  return {
+    /** Back in the chat after the expanded view: mark and centre the slide shown last. */
+    returned() {
+      render();
+      const slot = row.querySelector('.sslot.current');
+      if (slot && row.clientWidth) row.scrollLeft = slot.offsetLeft + slot.offsetWidth / 2 - row.clientWidth / 2;
+      shape();
+    },
+    /** The file changed: re-read the slide list; slides whose version changed get new pictures. */
+    async reload() {
+      const next = await call('deck-state', { docId: deck.docId }, undefined, 15000);
+      slides = next.slides || slides;
+      data.size = next.size || data.size;
+      render();
+    },
+  };
+}
 
 </script>
 </body>

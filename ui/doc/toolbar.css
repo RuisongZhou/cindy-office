@@ -48,29 +48,6 @@
   flex: 1 1 120px;
 }
 
-#docEditor .de-kind-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  height: 22px;
-  padding: 0 7px;
-  border-radius: 6px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.01em;
-  flex-shrink: 0;
-}
-
-#docEditor.de-word .de-kind-badge {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 13%, var(--bg));
-}
-
-#docEditor.de-excel .de-kind-badge {
-  color: var(--ok-color);
-  background: color-mix(in srgb, var(--ok-color) 14%, var(--bg));
-}
-
 #docEditor .de-unit-title {
   font-size: 12.5px;
   font-weight: 600;
@@ -79,20 +56,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   min-width: 0;
-}
-
-#docEditor .de-copy-pill {
-  display: inline-flex;
-  align-items: center;
-  height: 20px;
-  padding: 0 7px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--muted);
-  background: var(--hover);
-  white-space: nowrap;
-  flex-shrink: 0;
 }
 
 #docEditor .de-toolbar-actions {

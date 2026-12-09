@@ -133,6 +133,7 @@ function renderList() {
 const smalls = new Map(); // slideId -> { version, src } | { version, failed }
 const wanted = new Set(); // slides that came near the visible part of the row
 let smallsLoading = false;
+let thumbnailGeneration = 0;
 let stripObserver = null;
 let stripRaf = 0;
 const row = h('div', { class: 'srow' });
@@ -144,7 +145,7 @@ const navButton = (dir) => {
 };
 const navPrev = navButton(-1);
 const navNext = navButton(1);
-const strip = P.embed && P.embed.kind === 'card' ? h('div', { id: 'strip' }, row, navPrev, navNext) : null;
+const strip = P.embed && P.embed.kind === 'card' ? h('div', { id: 'strip', class: 'slide-strip' }, row, navPrev, navNext) : null;
 if (strip) {
   els.viewer.prepend(strip);
   row.addEventListener('scroll', () => { if (!stripRaf) stripRaf = requestAnimationFrame(() => { stripRaf = 0; shapeStrip(); }); }, { passive: true });
@@ -160,7 +161,11 @@ function renderStrip() {
   if (row.dataset.ids !== ids) {
     row.dataset.ids = ids;
     row.replaceChildren(...deck.slides.map((s) => h('button', { type: 'button', class: 'sslot', 'data-id': s.slideId, onclick: () => openFromStrip(s.slideId) },
-      h('span', { class: 'st' }, h('img', { alt: '', hidden: true, draggable: 'false' }), h('span', { class: 'stnote' }), h('span', { class: 'stdot' })))));
+      h('span', { class: 'st' },
+        h('img', { alt: '', hidden: true, draggable: 'false' }),
+        h('span', { class: 'stnote' }),
+        h('span', { class: 'stnum', text: String(s.number) }),
+        h('span', { class: 'stdot' })))));
     if (stripObserver) stripObserver.disconnect();
     stripObserver = new IntersectionObserver((entries) => {
       let added = false;
@@ -185,6 +190,7 @@ function renderStrip() {
     if (!meta.page) { img.hidden = true; note.textContent = T.stripHidden; }
     else if (small && small.src) { if (img.getAttribute('src') !== small.src) img.src = small.src; img.hidden = false; note.textContent = ''; }
     else { img.hidden = true; note.textContent = small && small.failed ? T.stripFailed : ''; }
+    st.querySelector('.stnum').textContent = String(meta.number);
     const reqs = deck.requests.filter((r) => r.slideId === meta.slideId);
     const state = !reqs.length ? '' : reqs.some((r) => r.conflict || (!r.proposal && stuck(phaseOf(r)))) ? 'bad' : reqs.some((r) => r.proposal) ? 'ok' : 'wait';
     st.querySelector('.stdot').className = `stdot ${state}`.trim();
@@ -203,12 +209,12 @@ async function loadSmalls() {
   for (const s of need.slice(1)) { if (s.page !== run[run.length - 1].page + 1 || run.length >= 8) break; run.push(s); }
   const byPage = new Map(run.map((s) => [s.page, { slideId: s.slideId, version: s.version }]));
   const docId = deckId();
+  const generation = thumbnailGeneration;
   let got = 0;
   smallsLoading = true;
   try {
     const out = await P.ask('deck-thumbs', { docId, from: run[0].page, count: run.length });
-    if (!active || deckId() !== docId) return;
-    for (const image of out.images || []) {
+    for (const image of generation === thumbnailGeneration && deckId() === docId ? out.images || [] : []) {
       const at = byPage.get(image.page);
       if (at) { smalls.set(at.slideId, { version: at.version, src: `data:${image.mimeType};base64,${image.data}` }); got++; }
     }
@@ -216,45 +222,13 @@ async function loadSmalls() {
     smallsLoading = false;
   }
   if (!active || deckId() !== docId) return;
-  if (!got) for (const s of run) smalls.set(s.slideId, { version: s.version, failed: true });
+  if (!got && generation === thumbnailGeneration) for (const s of run) smalls.set(s.slideId, { version: s.version, failed: true });
   renderStrip();
 }
 
 /** Slides near an edge with more beyond it shrink, fade and slip under their neighbours. */
 function shapeStrip() {
-  if (!strip || !row.children.length || !document.body.classList.contains('inline')) return;
-  const W = row.clientWidth;
-  const tw = row.firstChild.offsetWidth;
-  if (!W || !tw) return;
-  const left = row.scrollLeft;
-  const max = row.scrollWidth - W;
-  const zone = Math.min(tw, W * 0.25);
-  // The effect fades out as the row reaches its end, so the first and last slides show whole.
-  const onRight = Math.min(Math.max((max - left) / (tw * 0.75), 0), 1);
-  const onLeft = Math.min(Math.max(left / (tw * 0.75), 0), 1);
-  const n = row.children.length;
-  let i = 0;
-  for (const slot of row.children) {
-    const c = slot.offsetLeft - left + tw / 2;
-    let p = 0;
-    let dir = 0;
-    if (c > W - zone) { p = Math.min((c - (W - zone)) / zone, 2.2) * onRight; dir = -1; }
-    else if (c < zone) { p = Math.min((zone - c) / zone, 2.2) * onLeft; dir = 1; }
-    const st = slot.firstChild;
-    if (p < 0.01) {
-      st.style.transform = ''; st.style.opacity = ''; st.style.visibility = ''; slot.style.zIndex = String(n + 1);
-    } else {
-      st.style.transformOrigin = dir < 0 ? 'left center' : 'right center';
-      st.style.transform = `translateX(${(dir * tw * 0.55 * p).toFixed(1)}px) scale(${(1 - 0.22 * p).toFixed(3)})`;
-      const opacity = Math.max(1 - 0.45 * p, 0);
-      st.style.opacity = opacity.toFixed(2);
-      st.style.visibility = opacity < 0.15 ? 'hidden' : ''; // about two per edge, then gone (and not clickable)
-      slot.style.zIndex = String(dir < 0 ? n - i : i + 1);
-    }
-    i++;
-  }
-  strip.classList.toggle('more-left', left > 2);
-  strip.classList.toggle('more-right', max - left > 2);
+  if (strip) window.OfficeEditorKit.shapeStrip(strip, row);
 }
 
 /** Scroll the row so a slide sits in its middle. */
@@ -373,7 +347,7 @@ function renderBoxes(el, slideId) {
   const shapes = model.shapes.filter((x) => x.box && hasText(x));
   for (const shape of shapes) {
     const b = shape.box;
-    const label = `${T.roles[shape.role] || T.roles.text}${shape.name ? ` · ${shape.name}` : ''}`;
+    const label = shapeLabel(shape);
     const box = h('button', {
       type: 'button', class: `box${shape.editable ? '' : ' locked'}${selectedShape === shape.id ? ' selected' : ''}${proposed.has(shape.id) ? ' changed' : ''}`,
       title: shapeText(shape, 80) || label, 'aria-label': label, 'data-shape-id': shape.id,

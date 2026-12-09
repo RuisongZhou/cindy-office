@@ -198,7 +198,7 @@ module.exports = {
   deckReadOnly: '任务处于只读状态（计划模式），无法保存修改。',
   deckReadOnlyHint: '退出计划模式后再保存。',
   deckPlanUnknown: 'Cindy 没有确认这个任务可以写文件（可能处于计划模式），所以没有保存。',
-  deckPlanUnknownHint: '请在任务标题栏打开 Office 页面，在那里保存、应用和撤销。',
+  deckPlanUnknownHint: '请在右侧栏的 Office 页签中保存、应用和撤销。',
   deckNotLocal: '这个任务的文件夹在另一台电脑上，无法在这里保存演示文稿。',
   slideNotFound: '这一页已经不在演示文稿里了。',
   slideNotFoundHint: '请重新载入演示文稿，再选一次页面。',

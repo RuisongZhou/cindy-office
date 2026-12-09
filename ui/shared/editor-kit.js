@@ -56,5 +56,45 @@ window.OfficeEditorKit = (() => {
     return out;
   }
 
-  return Object.freeze({ h, tokenize, diffTokens });
+  /**
+   * The card's sideways row of slides: slides near an edge with more beyond it shrink, fade and
+   * slip under their neighbours, so the deck trails off instead of being cut. The effect fades
+   * out as the row reaches its end, so the first and last slides show whole.
+   */
+  function shapeStrip(strip, row) {
+    if (!strip || !row.children.length || !document.body.classList.contains('inline')) return;
+    const W = row.clientWidth;
+    const tw = row.firstChild.offsetWidth;
+    if (!W || !tw) return;
+    const left = row.scrollLeft;
+    const max = row.scrollWidth - W;
+    const zone = Math.min(tw, W * 0.25);
+    const onRight = Math.min(Math.max((max - left) / (tw * 0.75), 0), 1);
+    const onLeft = Math.min(Math.max(left / (tw * 0.75), 0), 1);
+    const n = row.children.length;
+    let i = 0;
+    for (const slot of row.children) {
+      const c = slot.offsetLeft - left + tw / 2;
+      let p = 0;
+      let dir = 0;
+      if (c > W - zone) { p = Math.min((c - (W - zone)) / zone, 2.2) * onRight; dir = -1; }
+      else if (c < zone) { p = Math.min((zone - c) / zone, 2.2) * onLeft; dir = 1; }
+      const st = slot.firstChild;
+      if (p < 0.01) {
+        st.style.transform = ''; st.style.opacity = ''; st.style.visibility = ''; slot.style.zIndex = String(n + 1);
+      } else {
+        st.style.transformOrigin = dir < 0 ? 'left center' : 'right center';
+        st.style.transform = `translateX(${(dir * tw * 0.55 * p).toFixed(1)}px) scale(${(1 - 0.22 * p).toFixed(3)})`;
+        const opacity = Math.max(1 - 0.45 * p, 0);
+        st.style.opacity = opacity.toFixed(2);
+        st.style.visibility = opacity < 0.15 ? 'hidden' : ''; // about two per edge, then gone (and not clickable)
+        slot.style.zIndex = String(dir < 0 ? n - i : i + 1);
+      }
+      i++;
+    }
+    strip.classList.toggle('more-left', left > 2);
+    strip.classList.toggle('more-right', max - left > 2);
+  }
+
+  return Object.freeze({ h, tokenize, diffTokens, shapeStrip });
 })();

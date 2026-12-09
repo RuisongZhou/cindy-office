@@ -124,6 +124,8 @@ const TEXT = {
     noTask: 'There is no task whose sidebar can show the preview.',
     sidebarUnavailable: (detail) => `The preview could not be opened in the sidebar (${detail || 'no window'}).`,
     sidebarHint: 'Use document_render to look at the pages instead.',
+    editInSidebar: (name) => `✏️ Edit ${name} in the sidebar`,
+    editKind: (kind) => `✏️ Edit ${kind}`,
     shownIn: 'Office Preview tab of this task\'s right sidebar',
     previewNote: (unit, page, count) => `The user now sees ${{ sheet: 'sheet', slide: 'slide', page: 'page' }[unit]} ${page} of ${count} in the sidebar; it reloads by itself when the file changes. `
       + 'Do not describe the pages from this result; use document_render if you need to see them.',
@@ -136,10 +138,10 @@ const TEXT = {
     cardOpen: 'Open and edit',
     cardEditing: (p) => `Changes are saved to ${p}; the original stays as it is.`,
     cardCopyNote: 'Changes are saved to a copy; the original stays as it is.',
-    openNote: 'The reply shows the deck as a card with its slides. The user edits it in the Office page, opened with the Office button in the task\'s title bar; clicking a slide in the card shows that slide there. Do not describe the slides from this result.',
-    proposeNote: 'The proposal is shown in the Office page (the Office button in the task\'s title bar opens it) with a before / after view. The user decides there whether to apply it; nothing was written yet. Do not edit the file yourself for this request.',
+    openNote: 'Click the file name in the card to open it in the Office tab in the right sidebar, or click a thumbnail to go to that slide. Do not describe the slides from this result.',
+    proposeNote: 'The proposal is shown with a before / after view in the Office tab in the right sidebar. The user decides there whether to apply the proposal; nothing was written yet. Do not edit the file yourself for this request.',
     proposeConflictNote: 'The slide changed after this request was made, so the editor marks the proposal as a conflict; the user can ask for a new proposal from the latest version.',
-    noSession: 'Cindy did not say which task this page belongs to. Reopen the Office page from the task\'s title bar.',
+    noSession: 'Task context unavailable. Reopen Office from the task menu.',
     askVisible: (name, n, instruction) => `Edit slide ${n} of ${name}: ${instruction}`,
     askSelected: (what) => ` (selected: ${what})`,
     askBox: (name, text) => `text box ${name}${text ? ` “${text}”` : ''}`,
@@ -161,7 +163,7 @@ const TEXT = {
     briefHow: 'Then answer with presentation_propose_slide_edit (same request_id; changes: each text box to change, with its shape_id and complete new paragraphs). Do not edit the file yourself; the user previews the proposal in the editor and decides.',
     kinds: { chart: 'chart', table: 'table', smartart: 'SmartArt', picture: 'picture', media: 'video/audio', ink: 'ink', object: 'embedded object' },
     sendUnavailable: 'Cindy could not add the request to this conversation.',
-    documentOpenNote: 'Open the file card in the Office sidebar. Use document_read_section and document_propose_edit to collaborate.',
+    documentOpenNote: 'Click the file name in the card to open it in the Office sidebar. Use document_read_section and document_propose_edit to collaborate.',
     askDocVisible: (where, instruction) => `Office change request (${where}): ${instruction}`,
     askDocBrief: (requestId) => `Use the Office plugin (office-kit) document_read_section with request_id "${requestId}", then document_propose_edit with the same request_id and edits as {id, value}. The user reviews and applies the proposal in the sidebar.`,
     askDocSelected: (targetId) => `The user selected ${targetId}.`,
@@ -186,12 +188,12 @@ const TEXT = {
     syncLoopbackOtherTask: 'A loopback grant is only valid in its originating task.',
     syncOffline: 'Device sync is offline. Make sure both computers are online.',
     syncInboxUnavailable: 'Cannot read shares. Install Office with remote PowerPoint support and enable device sync on both computers.',
-    syncRemotePptLocalOnly: 'Open Office · PPT on your computer.',
+    syncRemotePptLocalOnly: 'Open Office Editor on your computer.',
     syncInvalidRemotePptRequest: 'Invalid remote PowerPoint sidebar request.',
     syncInvalidPreviewData: 'Invalid slide preview data.',
     syncSavedToSourceCopy: 'Saved to a copy on the source device',
     syncSourceEditedCopy: 'the edited copy on the source device',
-    syncOpenPptOnPeer: 'Open Office · PPT on the receiving device.',
+    syncOpenPptOnPeer: 'Open Office Editor on the receiving device.',
     syncEditFailed: 'The edit did not complete. Check the source file or read the current version.',
   },
   zh: {
@@ -205,6 +207,8 @@ const TEXT = {
     noTask: '没有可以在侧栏显示预览的任务。',
     sidebarUnavailable: (detail) => `无法在侧栏打开预览（${detail || '没有窗口'}）。`,
     sidebarHint: '请改用 document_render 查看页面。',
+    editInSidebar: (name) => `✏️ 在侧栏编辑 ${name}`,
+    editKind: (kind) => `✏️ 编辑 ${kind}`,
     shownIn: '这个任务右侧栏的 Office 预览标签页',
     previewNote: (unit, page, count) => `用户现在在侧栏看到的是第 ${page}/${count} ${{ sheet: '个工作表', slide: '张幻灯片', page: '页' }[unit]}，文件改动后会自动刷新。`
       + '不要根据这个结果描述页面内容；需要查看时用 document_render。',
@@ -216,10 +220,10 @@ const TEXT = {
     cardOpen: '打开并编辑',
     cardEditing: (p) => `修改会保存到 ${p}，原文件保持不变。`,
     cardCopyNote: '修改会另存为副本，原文件保持不变。',
-    openNote: '回复里已显示这份演示文稿的卡片。用户在 Office 页面里编辑它（点任务标题栏的「Office」按钮打开）；点卡片里的某一页，Office 页面会定位到那一页。不要根据这个结果描述幻灯片内容。',
-    proposeNote: '建议已显示在 Office 页面里（点任务标题栏的「Office」按钮打开），带修改前后对照。用户会在那里决定是否应用，现在还没有写入文件。不要为这条请求自己去改文件。',
+    openNote: '点击卡片上的文件名可直接打开右侧栏的 Office 页签，点击缩略图可定位到对应幻灯片。不要根据这个结果描述幻灯片内容。',
+    proposeNote: '建议已显示在右侧栏的 Office 页签，带修改前后对照。用户会在那里决定是否应用，现在还没有写入文件。不要为这条请求自己去改文件。',
     proposeConflictNote: '这条请求发出后，这一页又被改过，编辑器会把建议标为版本冲突；用户可以让你基于最新版本重新生成。',
-    noSession: 'Cindy 没有告诉插件这个页面属于哪个任务。请从任务标题栏重新打开 Office 页面。',
+    noSession: '未关联当前任务，请重新打开 Office。',
     askVisible: (name, n, instruction) => `修改「${name}」第 ${n} 页：${instruction}`,
     askSelected: (what) => `（选中：${what}）`,
     askBox: (name, text) => `文本框 ${name}${text ? `「${text}」` : ''}`,
@@ -241,7 +245,7 @@ const TEXT = {
     briefHow: '然后用 presentation_propose_slide_edit 提交建议（同一个 request_id；changes 写每个要改的文本框的 shape_id 和完整的新段落）。不要自己改文件，用户会在编辑器里预览后决定是否应用。',
     kinds: { chart: '图表', table: '表格', smartart: 'SmartArt', picture: '图片', media: '音视频', ink: '墨迹', object: '嵌入对象' },
     sendUnavailable: 'Cindy 没能把请求加入这条对话。',
-    documentOpenNote: '文件卡片可在 Office 侧栏打开。请用 document_read_section 和 document_propose_edit 协助修改。',
+    documentOpenNote: '点击卡片上的文件名可直接打开 Office 侧栏。请用 document_read_section 和 document_propose_edit 协助修改。',
     askDocVisible: (where, instruction) => `Office 修改请求（${where}）：${instruction}`,
     askDocBrief: (requestId) => `请用 Office 插件（office-kit）的 document_read_section 读取 request_id "${requestId}"，再用 document_propose_edit 提出同一 request_id 的修改。edits 列出 {id, value}。用户在侧栏审核应用。`,
     askDocSelected: (targetId) => `用户选中了 ${targetId}。`,
@@ -266,12 +270,12 @@ const TEXT = {
     syncLoopbackOtherTask: '单机测试授权只在创建它的任务内有效。',
     syncOffline: '设备同步尚未连接，请确认两台电脑在线。',
     syncInboxUnavailable: '无法读取对端共享。请确认两台电脑已安装支持远程 PPT 的 Office 插件，并启用设备同步。',
-    syncRemotePptLocalOnly: '请在本机打开「Office · PPT」。',
+    syncRemotePptLocalOnly: '请在本机打开「Office 编辑」。',
     syncInvalidRemotePptRequest: '远程 PPT 侧栏参数无效。',
     syncInvalidPreviewData: '幻灯片预览数据无效。',
     syncSavedToSourceCopy: '已保存到源设备的副本',
     syncSourceEditedCopy: '源设备的编辑副本',
-    syncOpenPptOnPeer: '请在接收设备打开「Office · PPT」。',
+    syncOpenPptOnPeer: '请在接收设备打开「Office 编辑」。',
     syncEditFailed: '文件操作未完成。请在文件所在电脑检查文件，或重新读取当前版本。',
   },
 };
@@ -385,6 +389,17 @@ MODEL_TOOLS.document_inspect = async function (msg, args, ctx) {
   return { result: out.result };
 };
 
+/** The first slide number an edit names (/slide[3]/shape[1] → 3), so the button opens there. */
+function editedSlide(operations) {
+  for (const op of operations || []) {
+    for (const key of ['path', 'parent', 'to']) {
+      const match = /^\/slide\[(\d{1,4})\]/.exec(String((op && op[key]) || ''));
+      if (match) return Number(match[1]);
+    }
+  }
+  return undefined;
+}
+
 MODEL_TOOLS.document_edit = async function (msg, args, ctx) {
   requireString(args, 'input');
   optional(args, 'operations', 'array');
@@ -393,6 +408,7 @@ MODEL_TOOLS.document_edit = async function (msg, args, ctx) {
   optional(args, 'overwrite', 'boolean');
   if (!Array.isArray(args.operations) || !args.operations.length) throw new ToolError('INVALID_ARGS', t('operationsNonEmpty'));
   const out = await callWorker(msg, 'office/edit', Object.assign(pick(args, ['input', 'operations', 'create', 'output', 'overwrite']), { ctx }));
+  void offerEditedFile(ctx, out.result && out.result.file, editedSlide(args.operations));
   return { result: out.result };
 };
 
@@ -409,6 +425,7 @@ MODEL_TOOLS.document_fill = async function (msg, args, ctx) {
   optional(args, 'overwrite', 'boolean');
   if (!args.data || typeof args.data !== 'object' || Array.isArray(args.data)) throw new ToolError('INVALID_ARGS', t('dataObject'));
   const out = await callWorker(msg, 'office/fill', Object.assign(pick(args, ['template', 'output', 'data', 'overwrite']), { ctx }));
+  void offerEditedFile(ctx, out.result && out.result.output);
   return { result: out.result };
 };
 
@@ -1007,10 +1024,9 @@ async function remotePptInbox() {
   return { docs, current: docs[0]?.docId ?? null };
 }
 
-MODEL_TOOLS.office_remote_ppt_ui = async function (_msg, args, ctx) {
+async function remotePptOperation(args) {
   const { op, ticket, sourceDeviceId } = args;
-  if (ctx?.sessionId) throw syncError('INVALID_SYNC_PACKET', 'syncRemotePptLocalOnly');
-  if (op === 'state') return uiData(await remotePptInbox());
+  if (op === 'state') return remotePptInbox();
   if (!SYNC_TICKET.test(ticket || '') || !SYNC_DEVICE.test(sourceDeviceId || '') || !Object.hasOwn(PPT_SYNC_METHODS, op)) {
     throw syncError('INVALID_SYNC_PACKET', 'syncInvalidRemotePptRequest');
   }
@@ -1034,7 +1050,12 @@ MODEL_TOOLS.office_remote_ppt_ui = async function (_msg, args, ctx) {
     }
     reply.image = { ...meta, data };
   }
-  return uiData(reply);
+  return reply;
+}
+
+MODEL_TOOLS.office_remote_ppt_ui = async function (_msg, args, ctx) {
+  if (ctx?.sessionId) throw syncError('INVALID_SYNC_PACKET', 'syncRemotePptLocalOnly');
+  return uiData(await remotePptOperation(args));
 };
 
 // ---- logic/pages.js
@@ -1075,8 +1096,8 @@ function servePage(pageChannel, handlers, needsSession) {
 const PAGE_OPS = {
   state: (m) => worker('office/preview-state', { sessionId: m.session }, m.reqId),
   page: (m) => worker('office/preview-page', Object.assign({ sessionId: m.session, docId: m.docId, page: m.page },
-    m.refresh === true ? { refresh: true } : {}), m.reqId),
-  check: (m) => worker('office/preview-check', { sessionId: m.session, docId: m.docId }, m.reqId),
+    m.refresh === true ? { refresh: true } : {}, m.remember === false ? { remember: false } : {}), m.reqId),
+  check: (m) => worker('office/preview-check', { sessionId: m.session, docId: m.docId, revision: m.revision }, m.reqId),
   forget: (m) => worker('office/preview-forget', { sessionId: m.session, docId: m.docId }, m.reqId),
 };
 
@@ -1091,7 +1112,120 @@ let navSeq = 0;
 function navigate(sessionId, target) {
   const navigation = { seq: ++navSeq, at: Date.now(), ...target };
   navTargets.set(sessionId, navigation);
+  void offerEditor(sessionId, navigation);
   return navigation;
+}
+
+// ------------------------------------------- "Edit" buttons above the input box and under the reply
+// After the AI opens or changes a Word, Excel or PowerPoint file through this plugin, a short
+// button above the input box ("Edit PPT") and a button at the end of that AI reply ("Edit
+// deck.pptx") appear. Either opens the native editor view, which asks `nav` where to go and lands
+// on that file and slide. Cindy shows these buttons in local desktop tasks only.
+const EDIT_BUTTON = 'edit-office-file';
+const TURN_BUTTON = 'edit-office-file-turn';
+const MAX_OFFERS = 50;
+const MAX_SEEN_FOOTERS = 512;
+const editorOffers = new Map(); // sessionId -> { target, name }
+// The reply a button belongs to is not named by Cindy. A reply's footer is first reported once
+// the reply has finished, so the first new footer after an offer is the reply that made it.
+const footerSeen = new Map(); // sessionId -> Set(clientId) of reply footers already reported
+const turnButtons = new Map(); // sessionId -> { clientId, pending }
+let footersPrimed = false;
+
+async function offerEditor(sessionId, target) {
+  if (!target || !target.docId) return;
+  try {
+    const all = await worker('office/preview-state', { sessionId }, `offer:${sessionId}`);
+    const doc = (all.docs || []).find((item) => item.docId === target.docId);
+    if (!doc || !doc.editable) return;
+    editorOffers.delete(sessionId);
+    editorOffers.set(sessionId, { target, name: doc.name });
+    while (editorOffers.size > MAX_OFFERS) editorOffers.delete(editorOffers.keys().next().value);
+    const slot = turnButtons.get(sessionId);
+    turnButtons.set(sessionId, { clientId: slot && slot.clientId, pending: true });
+    while (turnButtons.size > MAX_OFFERS) turnButtons.delete(turnButtons.keys().next().value);
+    publishEditorOffer(sessionId);
+    publishTurnButton(sessionId);
+  } catch { /* the buttons are a convenience; the tool call itself already succeeded */ }
+}
+
+function fileKind(name) {
+  const ext = String(name || '').toLowerCase().match(/\.(pptx|docx|xlsx)$/);
+  return ext ? { pptx: 'PPT', docx: 'Word', xlsx: 'Excel' }[ext[1]] : 'Office';
+}
+
+function updateButton(id, state, target) {
+  if (!cindy.ui || typeof cindy.ui.updateContribution !== 'function') return;
+  Promise.resolve(cindy.ui.updateContribution(id, () => state, target)).catch(() => {});
+}
+
+function publishEditorOffer(sessionId) {
+  const offer = editorOffers.get(sessionId);
+  if (offer) updateButton(EDIT_BUTTON, { title: t('editKind', fileKind(offer.name)), visible: true }, { sessionId });
+}
+
+function publishTurnButton(sessionId) {
+  const offer = editorOffers.get(sessionId);
+  const slot = turnButtons.get(sessionId);
+  if (offer && slot && slot.clientId) {
+    updateButton(TURN_BUTTON, { title: t('editInSidebar', offer.name), visible: true }, { sessionId, clientId: slot.clientId });
+  }
+}
+
+function rememberFooters(consumers, assign) {
+  const fresh = new Map(); // sessionId -> newest footer not reported before
+  for (const consumer of consumers || []) {
+    if (!consumer || consumer.id !== TURN_BUTTON || !consumer.sessionId || !consumer.clientId) continue;
+    let seen = footerSeen.get(consumer.sessionId);
+    if (!seen) {
+      footerSeen.set(consumer.sessionId, seen = new Set());
+      while (footerSeen.size > MAX_OFFERS) footerSeen.delete(footerSeen.keys().next().value);
+    }
+    if (seen.has(consumer.clientId)) continue;
+    seen.add(consumer.clientId);
+    if (seen.size > MAX_SEEN_FOOTERS) seen.delete(seen.values().next().value);
+    if (assign) fresh.set(consumer.sessionId, consumer.clientId);
+  }
+  footersPrimed = true;
+  for (const [sessionId, clientId] of fresh) {
+    const slot = turnButtons.get(sessionId);
+    if (!slot || !slot.pending) continue;
+    // One reply button per task: it moves to the newest reply that worked on a file.
+    if (slot.clientId && slot.clientId !== clientId) updateButton(TURN_BUTTON, { visible: false }, { sessionId, clientId: slot.clientId });
+    turnButtons.set(sessionId, { clientId, pending: false });
+  }
+}
+
+/** Cindy reports the input boxes and reply footers on screen whenever that set changes. */
+function onUiConsumers(consumers) {
+  rememberFooters(consumers, footersPrimed);
+  for (const consumer of consumers || []) {
+    if (!consumer || !consumer.sessionId) continue;
+    if (consumer.id === EDIT_BUTTON) publishEditorOffer(consumer.sessionId);
+    if (consumer.id === TURN_BUTTON && turnButtons.get(consumer.sessionId)?.clientId === consumer.clientId) {
+      publishTurnButton(consumer.sessionId);
+    }
+  }
+}
+
+function republishEditorButtons() {
+  for (const sessionId of editorOffers.keys()) { publishEditorOffer(sessionId); publishTurnButton(sessionId); }
+}
+
+/** A file the AI changed with document_edit or document_fill becomes the button's file. */
+async function offerEditedFile(ctx, file, slide) {
+  const sessionId = ctx && ctx.sessionId;
+  const ext = String(file || '').toLowerCase().match(/\.(pptx|docx|xlsx)$/);
+  if (!sessionId || !ext) return;
+  try {
+    if (ext[1] === 'pptx') {
+      const d = await worker('deck/open', { input: file, ...(slide ? { slide } : {}), ctx, sessionId }, `offer:${sessionId}`);
+      navigate(sessionId, { docId: d.docId, slideId: d.slideId });
+    } else {
+      const d = await worker('doc/open', { input: file, ctx, sessionId }, `offer:${sessionId}`);
+      navigate(sessionId, { docId: d.docId, slideId: d.unitId, editor: d.kind });
+    }
+  } catch { /* not a file the editors can open; no button */ }
 }
 const NAV_FRESH_MS = 2 * 60 * 1000;
 function documentWorker(method, m) {
@@ -1146,15 +1280,34 @@ const UI_OPS = {
   'doc-resolve': (m) => documentWorker('resolve', m),
   'doc-export': (m) => documentWorker('export', m),
   'open-sidebar': async (m) => ({ target: navigate(m.session, await openEditorTarget(m)) }),
+  // A card without Cindy's file-card entry (for example one sent through a plugin call) cannot
+  // open the editor view. It opens the task's Office preview tab at the slide instead. Cindy opens
+  // that tab only in the main window of the computer running the task.
+  'open-preview-sidebar': async (m) => {
+    const view = await worker('office/preview-page', { sessionId: m.session, docId: m.docId, page: m.page }, m.reqId);
+    const opened = await cindy.taskView({ sessionId: m.session });
+    if (!opened || !opened.ok) throw new ToolError('SIDEBAR_UNAVAILABLE', t('sidebarUnavailable', opened && opened.message));
+    toPage({ type: 'show', session: m.session, docId: m.docId, page: view.page || m.page });
+    return { opened: true, page: view.page || m.page };
+  },
   nav: (m) => {
     const target = navTargets.get(m.session);
-    return target && Date.now() - target.at < NAV_FRESH_MS ? target : {};
+    if (target && Date.now() - target.at < NAV_FRESH_MS) return target;
+    // Opened later from the button: the file it names, without an old request to show.
+    const offer = editorOffers.get(m.session);
+    if (!offer) return {};
+    const { requestId, ...rest } = offer.target;
+    void requestId;
+    return rest;
   },
 };
-const UI_FIELDS = ['docId', 'slideId', 'remember', 'from', 'count', 'page', 'refresh', 'baseVersion', 'changes', 'instruction', 'selection', 'replaces', 'requestId', 'action', 'offset', 'unitId', 'range', 'edits', 'targetId'];
+const UI_FIELDS = ['docId', 'slideId', 'remember', 'from', 'count', 'page', 'refresh', 'revision', 'baseVersion', 'changes', 'instruction', 'selection', 'replaces', 'requestId', 'action', 'offset', 'unitId', 'range', 'edits', 'targetId'];
 const UI_DOCLESS = new Set(['state', 'nav']);
 
 servePage(channel, PAGE_OPS, true);
+
+const remotePanel = new BroadcastChannel('office-kit-remote-ppt');
+servePage(remotePanel, { remote: (message) => remotePptOperation(message.args || {}) }, false);
 
 /**
  * App-only tool behind the Office page and the slide card. The task comes from Cindy's
@@ -1201,8 +1354,10 @@ cindy.onHostMessage(async (msg) => {
     }
     return;
   }
+  if (msg.type === 'ui-consumers') { onUiConsumers(msg.consumers); return; }
   if (msg.type === 'host-context-changed') {
     if (msg.context) lang = langOf(msg.context);
+    republishEditorButtons();
     toPage({ type: 'locale' });
     settingsChannel.postMessage({ to: 'page', type: 'locale' });
     return;
@@ -1235,3 +1390,13 @@ cindy.onHostMessage(async (msg) => {
     });
   }
 });
+
+// Recover the input boxes and reply footers already waiting for the "Edit" buttons (Cindy only
+// tells a freshly started plugin about them through this handshake), then show known files.
+if (typeof cindy.ping === 'function') {
+  Promise.resolve(cindy.ping()).then((reply) => {
+    // Replies already on screen are not new: none of them gets a button.
+    rememberFooters(reply && reply.nativeUiConsumers, false);
+    republishEditorButtons();
+  }).catch(() => {});
+}

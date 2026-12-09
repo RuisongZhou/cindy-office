@@ -1,6 +1,6 @@
 {
   "schemaVersion": 3,
-  "minCindyVersion": "0.1.167",
+  "minCindyVersion": "0.1.170",
   "id": "office-kit",
   "name": "Office",
   "icon": "assets/icon.png",
@@ -14,8 +14,8 @@
     "en": "locales/en.json",
     "zh-CN": "locales/zh-CN.json"
   },
-  "version": "0.15.0",
-  "releaseNotes": "PPT 侧栏按原始层级定位经过旋转、翻转和群组变换的文本框，重叠时可以选择要编辑的元素。支持 PDF 矢量预览和侧栏缩放，Word 和 Excel 的版式预览优先使用高清无损图。修复 PPT 编辑弹窗出现空值文字和背景过度模糊的问题。",
+  "version": "0.15.1",
+  "releaseNotes": "点击 Word、Excel 或 PPT 的文件卡片即可打开右侧栏，点击缩略图、段落组或工作表可以直接定位。移除任务标题栏的 Office 按钮，任务右键菜单可重新打开编辑器。修复 PPT 普通卡片展开后只显示文件摘要的问题，可直接预览和翻页。",
   "entry": "main.js",
   "launch": "on-demand",
   "command": "office",
@@ -24,6 +24,11 @@
   "taskView": {
     "title": "Office Preview",
     "html": "ui/task.html"
+  },
+  "panel": {
+    "title": "Office Editor",
+    "html": "ui/remote-panel.html",
+    "position": "right"
   },
   "tools": [
     {
@@ -719,6 +724,10 @@
           "remember": {
             "type": "boolean"
           },
+          "revision": {
+            "type": "string",
+            "maxLength": 128
+          },
           "from": {
             "type": "integer",
             "minimum": 1
@@ -1017,8 +1026,8 @@
         {
           "uri": "ui://office-kit/deck-editor",
           "file": "ui/editor.html",
-          "prefersBorder": true,
-          "initialHeight": 190,
+          "prefersBorder": false,
+          "initialHeight": 80,
           "csp": {
             "connectDomains": [],
             "resourceDomains": []
@@ -1059,26 +1068,30 @@
           "title": "Office",
           "resourceUri": "ui://office-kit/deck-editor",
           "scope": "task"
-        },
-        {
-          "id": "remote-ppt-editor",
-          "title": "Office · PPT",
-          "resourceUri": "ui://office-kit/deck-editor",
-          "scope": "global"
         }
       ],
       "contributions": [
         {
-          "id": "open-remote-ppt",
-          "title": "Office · PPT",
-          "position": "sidebar.navigation",
-          "view": "remote-ppt-editor"
-        },
-        {
           "id": "edit-slides",
           "title": "Office",
-          "position": "session.header",
+          "position": "session.menu",
           "view": "slide-editor"
+        },
+        {
+          "id": "edit-office-file",
+          "title": "Edit in Office",
+          "position": "composer.header",
+          "kind": "button",
+          "view": "slide-editor",
+          "visible": false
+        },
+        {
+          "id": "edit-office-file-turn",
+          "title": "Edit in Office",
+          "position": "turn.footer",
+          "kind": "button",
+          "view": "slide-editor",
+          "visible": false
         },
         {
           "id": "slides-card",

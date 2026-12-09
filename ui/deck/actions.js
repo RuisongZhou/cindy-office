@@ -12,7 +12,7 @@ async function editShape(shapeId) {
   selectedShape = shapeId;
   selection = null;
   renderSlide(meta.slideId);
-  const name = `${T.roles[shape.role] || T.roles.text}${shape.name ? ` · ${shape.name}` : ''}`;
+  const name = shapeLabel(shape);
   if (!shape.editable || deck.readOnly) {
     status(deck.readOnly ? T.readOnly : T.locked[shape.reason] || T.locked.special);
     return;
@@ -24,13 +24,17 @@ async function editShape(shapeId) {
     e.preventDefault();
     document.execCommand('insertText', false, (e.clipboardData && e.clipboardData.getData('text/plain')) || '');
   });
-  const saveBtn = h('button', { type: 'button', class: 'primary', text: T.save });
+  const saveBtn = h('button', { type: 'button', class: 'primary', text: T.save, disabled: true });
   const cancelBtn = h('button', { type: 'button', text: T.cancel, 'data-cancel': '', onclick: closeDialog });
   const askBtn = !deck.remote ? h('button', {
-    type: 'button', class: 'ghost', text: T.menuAsk,
+    type: 'button', class: 'ghost push-left',
     onclick: () => { closeDialog(); openPop(meta.slideId, shapeId, 'chat'); },
-  }) : null;
-  if (askBtn) body.addEventListener('input', () => { askBtn.disabled = !same(readBody(body), original(shape)); });
+  }, iconEl('btnSpark'), T.menuAsk) : null;
+  body.addEventListener('input', () => {
+    const unchanged = same(readBody(body), original(shape));
+    saveBtn.disabled = unchanged;
+    if (askBtn) askBtn.disabled = !unchanged;
+  });
   body.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && (e.key === 'Enter' || e.key.toLowerCase() === 's')) { e.preventDefault(); saveBtn.click(); }
   });

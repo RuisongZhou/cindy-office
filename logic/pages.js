@@ -34,8 +34,8 @@ function servePage(pageChannel, handlers, needsSession) {
 const PAGE_OPS = {
   state: (m) => worker('office/preview-state', { sessionId: m.session }, m.reqId),
   page: (m) => worker('office/preview-page', Object.assign({ sessionId: m.session, docId: m.docId, page: m.page },
-    m.refresh === true ? { refresh: true } : {}), m.reqId),
-  check: (m) => worker('office/preview-check', { sessionId: m.session, docId: m.docId }, m.reqId),
+    m.refresh === true ? { refresh: true } : {}, m.remember === false ? { remember: false } : {}), m.reqId),
+  check: (m) => worker('office/preview-check', { sessionId: m.session, docId: m.docId, revision: m.revision }, m.reqId),
   forget: (m) => worker('office/preview-forget', { sessionId: m.session, docId: m.docId }, m.reqId),
 };
 
@@ -50,7 +50,120 @@ let navSeq = 0;
 function navigate(sessionId, target) {
   const navigation = { seq: ++navSeq, at: Date.now(), ...target };
   navTargets.set(sessionId, navigation);
+  void offerEditor(sessionId, navigation);
   return navigation;
+}
+
+// ------------------------------------------- "Edit" buttons above the input box and under the reply
+// After the AI opens or changes a Word, Excel or PowerPoint file through this plugin, a short
+// button above the input box ("Edit PPT") and a button at the end of that AI reply ("Edit
+// deck.pptx") appear. Either opens the native editor view, which asks `nav` where to go and lands
+// on that file and slide. Cindy shows these buttons in local desktop tasks only.
+const EDIT_BUTTON = 'edit-office-file';
+const TURN_BUTTON = 'edit-office-file-turn';
+const MAX_OFFERS = 50;
+const MAX_SEEN_FOOTERS = 512;
+const editorOffers = new Map(); // sessionId -> { target, name }
+// The reply a button belongs to is not named by Cindy. A reply's footer is first reported once
+// the reply has finished, so the first new footer after an offer is the reply that made it.
+const footerSeen = new Map(); // sessionId -> Set(clientId) of reply footers already reported
+const turnButtons = new Map(); // sessionId -> { clientId, pending }
+let footersPrimed = false;
+
+async function offerEditor(sessionId, target) {
+  if (!target || !target.docId) return;
+  try {
+    const all = await worker('office/preview-state', { sessionId }, `offer:${sessionId}`);
+    const doc = (all.docs || []).find((item) => item.docId === target.docId);
+    if (!doc || !doc.editable) return;
+    editorOffers.delete(sessionId);
+    editorOffers.set(sessionId, { target, name: doc.name });
+    while (editorOffers.size > MAX_OFFERS) editorOffers.delete(editorOffers.keys().next().value);
+    const slot = turnButtons.get(sessionId);
+    turnButtons.set(sessionId, { clientId: slot && slot.clientId, pending: true });
+    while (turnButtons.size > MAX_OFFERS) turnButtons.delete(turnButtons.keys().next().value);
+    publishEditorOffer(sessionId);
+    publishTurnButton(sessionId);
+  } catch { /* the buttons are a convenience; the tool call itself already succeeded */ }
+}
+
+function fileKind(name) {
+  const ext = String(name || '').toLowerCase().match(/\.(pptx|docx|xlsx)$/);
+  return ext ? { pptx: 'PPT', docx: 'Word', xlsx: 'Excel' }[ext[1]] : 'Office';
+}
+
+function updateButton(id, state, target) {
+  if (!cindy.ui || typeof cindy.ui.updateContribution !== 'function') return;
+  Promise.resolve(cindy.ui.updateContribution(id, () => state, target)).catch(() => {});
+}
+
+function publishEditorOffer(sessionId) {
+  const offer = editorOffers.get(sessionId);
+  if (offer) updateButton(EDIT_BUTTON, { title: t('editKind', fileKind(offer.name)), visible: true }, { sessionId });
+}
+
+function publishTurnButton(sessionId) {
+  const offer = editorOffers.get(sessionId);
+  const slot = turnButtons.get(sessionId);
+  if (offer && slot && slot.clientId) {
+    updateButton(TURN_BUTTON, { title: t('editInSidebar', offer.name), visible: true }, { sessionId, clientId: slot.clientId });
+  }
+}
+
+function rememberFooters(consumers, assign) {
+  const fresh = new Map(); // sessionId -> newest footer not reported before
+  for (const consumer of consumers || []) {
+    if (!consumer || consumer.id !== TURN_BUTTON || !consumer.sessionId || !consumer.clientId) continue;
+    let seen = footerSeen.get(consumer.sessionId);
+    if (!seen) {
+      footerSeen.set(consumer.sessionId, seen = new Set());
+      while (footerSeen.size > MAX_OFFERS) footerSeen.delete(footerSeen.keys().next().value);
+    }
+    if (seen.has(consumer.clientId)) continue;
+    seen.add(consumer.clientId);
+    if (seen.size > MAX_SEEN_FOOTERS) seen.delete(seen.values().next().value);
+    if (assign) fresh.set(consumer.sessionId, consumer.clientId);
+  }
+  footersPrimed = true;
+  for (const [sessionId, clientId] of fresh) {
+    const slot = turnButtons.get(sessionId);
+    if (!slot || !slot.pending) continue;
+    // One reply button per task: it moves to the newest reply that worked on a file.
+    if (slot.clientId && slot.clientId !== clientId) updateButton(TURN_BUTTON, { visible: false }, { sessionId, clientId: slot.clientId });
+    turnButtons.set(sessionId, { clientId, pending: false });
+  }
+}
+
+/** Cindy reports the input boxes and reply footers on screen whenever that set changes. */
+function onUiConsumers(consumers) {
+  rememberFooters(consumers, footersPrimed);
+  for (const consumer of consumers || []) {
+    if (!consumer || !consumer.sessionId) continue;
+    if (consumer.id === EDIT_BUTTON) publishEditorOffer(consumer.sessionId);
+    if (consumer.id === TURN_BUTTON && turnButtons.get(consumer.sessionId)?.clientId === consumer.clientId) {
+      publishTurnButton(consumer.sessionId);
+    }
+  }
+}
+
+function republishEditorButtons() {
+  for (const sessionId of editorOffers.keys()) { publishEditorOffer(sessionId); publishTurnButton(sessionId); }
+}
+
+/** A file the AI changed with document_edit or document_fill becomes the button's file. */
+async function offerEditedFile(ctx, file, slide) {
+  const sessionId = ctx && ctx.sessionId;
+  const ext = String(file || '').toLowerCase().match(/\.(pptx|docx|xlsx)$/);
+  if (!sessionId || !ext) return;
+  try {
+    if (ext[1] === 'pptx') {
+      const d = await worker('deck/open', { input: file, ...(slide ? { slide } : {}), ctx, sessionId }, `offer:${sessionId}`);
+      navigate(sessionId, { docId: d.docId, slideId: d.slideId });
+    } else {
+      const d = await worker('doc/open', { input: file, ctx, sessionId }, `offer:${sessionId}`);
+      navigate(sessionId, { docId: d.docId, slideId: d.unitId, editor: d.kind });
+    }
+  } catch { /* not a file the editors can open; no button */ }
 }
 const NAV_FRESH_MS = 2 * 60 * 1000;
 function documentWorker(method, m) {
@@ -105,15 +218,34 @@ const UI_OPS = {
   'doc-resolve': (m) => documentWorker('resolve', m),
   'doc-export': (m) => documentWorker('export', m),
   'open-sidebar': async (m) => ({ target: navigate(m.session, await openEditorTarget(m)) }),
+  // A card without Cindy's file-card entry (for example one sent through a plugin call) cannot
+  // open the editor view. It opens the task's Office preview tab at the slide instead. Cindy opens
+  // that tab only in the main window of the computer running the task.
+  'open-preview-sidebar': async (m) => {
+    const view = await worker('office/preview-page', { sessionId: m.session, docId: m.docId, page: m.page }, m.reqId);
+    const opened = await cindy.taskView({ sessionId: m.session });
+    if (!opened || !opened.ok) throw new ToolError('SIDEBAR_UNAVAILABLE', t('sidebarUnavailable', opened && opened.message));
+    toPage({ type: 'show', session: m.session, docId: m.docId, page: view.page || m.page });
+    return { opened: true, page: view.page || m.page };
+  },
   nav: (m) => {
     const target = navTargets.get(m.session);
-    return target && Date.now() - target.at < NAV_FRESH_MS ? target : {};
+    if (target && Date.now() - target.at < NAV_FRESH_MS) return target;
+    // Opened later from the button: the file it names, without an old request to show.
+    const offer = editorOffers.get(m.session);
+    if (!offer) return {};
+    const { requestId, ...rest } = offer.target;
+    void requestId;
+    return rest;
   },
 };
-const UI_FIELDS = ['docId', 'slideId', 'remember', 'from', 'count', 'page', 'refresh', 'baseVersion', 'changes', 'instruction', 'selection', 'replaces', 'requestId', 'action', 'offset', 'unitId', 'range', 'edits', 'targetId'];
+const UI_FIELDS = ['docId', 'slideId', 'remember', 'from', 'count', 'page', 'refresh', 'revision', 'baseVersion', 'changes', 'instruction', 'selection', 'replaces', 'requestId', 'action', 'offset', 'unitId', 'range', 'edits', 'targetId'];
 const UI_DOCLESS = new Set(['state', 'nav']);
 
 servePage(channel, PAGE_OPS, true);
+
+const remotePanel = new BroadcastChannel('office-kit-remote-ppt');
+servePage(remotePanel, { remote: (message) => remotePptOperation(message.args || {}) }, false);
 
 /**
  * App-only tool behind the Office page and the slide card. The task comes from Cindy's

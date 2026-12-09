@@ -27,13 +27,13 @@ GitHub: [RuisongZhou/cindy-office](https://github.com/RuisongZhou/cindy-office).
 
 ### Editing Word and Excel together with the AI
 
-Open a `.docx` or `.xlsx` from the reply card or the task's **Office** tab. Word groups paragraphs for editing. Excel lets you switch worksheets or navigate to a cell or range, edit values and enter ordinary formulas beginning with `=`. Use an apostrophe to enter literal text such as `'=1+1`. Signed files, protected content and specialized elements such as Word fields and Excel array formulas are read-only in this editor.
+Click the `.docx` or `.xlsx` file name in the reply card to open the **Office** sidebar. Click a paragraph group or worksheet in the card to go straight to it. Word groups paragraphs for editing. Excel lets you switch worksheets or navigate to a cell or range, edit values and enter ordinary formulas beginning with `=`. Use an apostrophe to enter literal text such as `'=1+1`. Signed files, protected content and specialized elements such as Word fields and Excel array formulas are read-only in this editor.
 
 Select a paragraph or a cell and describe what to change. The current task or its Cindy companion receives the request. Review the original and proposed text in the sidebar and choose **Apply** or **Discard**. If the file changes while a request is pending, reload it and ask again. Manual saves and applied proposals go to a sibling `<name>.edited.docx` or `<name>.edited.xlsx` and can be undone or downloaded. Plan mode permits viewing only. Excel recalculates on opening the saved workbook. Use `document_recalculate` if you need stored results beforehand.
 
 ### Editing slides together with the AI
 
-Click a thumbnail in the reply to open the **Office** sidebar editor at that slide. The editor shows the deck as one vertically scrolling column. Editing, asking the AI and downloading happen there. The editor stays available after the chat card scrolls offscreen. On Cindy clients that cannot open the native sidebar from the card, open **Office** from the task title bar on the computer running the task.
+Click the card's file name to open the **Office** sidebar editor, or click a thumbnail to go to that slide. The editor shows the deck as one vertically scrolling column. Editing, asking the AI and downloading happen there. The editor stays available after the chat card scrolls offscreen. To reopen it when the card is out of view, right-click the task on the computer running it and choose **Office**.
 
 - **All slides in one scrolling column.** The slide in the upper part of the view is the current slide (outlined); "Ask AI" works on it. Scrolled to the end, the last slide fills the view and is current. Below the slides there is only the AI panel: requests and proposals.
 - **Click any text on the slide** for a menu: **Ask for a change** opens a chat anchored to that element: describe the change, the request goes into the conversation, and the AI's proposal comes back in the chat with Apply / Discard. Follow-ups (“shorter still”) continue the same thread, and the AI sees the earlier requests and its last proposal. **Edit text** edits it yourself in a small editor. Enter starts a new paragraph, Shift+Enter a line break; changed text keeps the format of the text it replaces. Empty decorative shapes are not offered.
@@ -53,7 +53,7 @@ Use `office_sync_share` to grant one device access to a local DOCX or XLSX for 1
 
 To exercise the Word or Excel channel on one machine, use `peer: "loopback"` in the same task.
 
-For PowerPoint, install Office from the same source and enable device sync on both computers. In the task containing the PPTX, use `office_sync_share` to select a file and its receiving computer. Set `writable: true` when editing is authorized. Click **Office · PPT** on the receiving computer to open shared presentations in its native sidebar. Save and Undo operate on the edited copy on the source computer. Share the file again when the grant expires.
+For PowerPoint, install Office from the same source and enable device sync on both computers. In the task containing the PPTX, use `office_sync_share` to select a file and its receiving computer. Set `writable: true` when editing is authorized. Open the **Office Editor** tab in the receiving computer’s right sidebar, or add it from the sidebar’s **+** menu. Save and Undo operate on the edited copy on the source computer. Share the file again when the grant expires.
 
 ## Requirements
 

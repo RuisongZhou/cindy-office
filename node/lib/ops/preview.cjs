@@ -146,6 +146,7 @@ async function renderRecord(record, page, tick, withImage) {
     page: current,
     labels: await pageLabels(source, info.pageCount),
     modifiedAt: new Date(stat.mtimeMs).toISOString(),
+    revision: fileRevision(stat),
     renderer: pdfDoc.renderer,
   };
   if (withImage) view.image = await previewImage(eng, pdfDoc, info, current, tick, record.family);
@@ -197,17 +198,19 @@ async function previewState(params) {
   });
 }
 
-/** Sidebar: one page as an image. refresh re-reads the file; the page shown is remembered. */
+/** Render a page. The chat preview can browse without changing the sidebar's last page. */
 async function previewPage(params, tick) {
   await housekeeping();
   const sessionId = checkSession(params.sessionId);
   const record = await withIndex((index) => ({ dirty: false, value: sessionRecord(index, params.docId, sessionId) }));
   const changed = await fileChanged(record);
   const { view, stat } = await renderRecord(record, params.page, tick, true);
-  await withIndex((index) => {
-    if (!index[params.docId]) return { dirty: false };
-    index[params.docId] = { ...index[params.docId], lastPage: view.page, lastUsed: Date.now(), mtimeMs: stat.mtimeMs, size: stat.size };
-  });
+  if (params.remember !== false) {
+    await withIndex((index) => {
+      if (!index[params.docId]) return { dirty: false };
+      index[params.docId] = { ...index[params.docId], lastPage: view.page, lastUsed: Date.now(), mtimeMs: stat.mtimeMs, size: stat.size };
+    });
+  }
   return { result: { docId: params.docId, ...view, updated: Boolean(params.refresh && changed) } };
 }
 
@@ -227,8 +230,17 @@ async function fileChanged(record) {
 async function previewCheck(params) {
   const sessionId = checkSession(params.sessionId);
   const record = await withIndex((index) => ({ dirty: false, value: sessionRecord(index, params.docId, sessionId) }));
-  const exists = util.isFile(effectivePath(record));
-  return { result: { exists, changed: exists ? await fileChanged(record) : false } };
+  const stat = await fsp.stat(effectivePath(record)).catch(() => null);
+  const exists = stat?.isFile() === true;
+  if (!exists) return { result: { exists, changed: false } };
+  const revision = fileRevision(stat);
+  const changed = typeof params.revision === 'string' ? revision !== params.revision :
+    stat.mtimeMs !== record.mtimeMs || stat.size !== record.size;
+  return { result: { exists, changed, revision } };
+}
+
+function fileRevision(stat) {
+  return `${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}`;
 }
 
 /** Sidebar: forget a file in this task's list. */
