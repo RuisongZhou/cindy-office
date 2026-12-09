@@ -1312,9 +1312,9 @@ async function loadImage(slideId) {
     if (!active || deckId() !== docId) return;
     images.set(slideId, { version: meta.version, src: `data:${data.image.mimeType};base64,${data.image.data}` });
     P.setDoc({ docId: data.docId, name: data.name, path: data.path, kind: data.kind, family: data.family, pageCount: data.pageCount, page: data.page, labels: null, modifiedAt: data.modifiedAt, renderer: data.renderer || null });
-  } catch {
+  } catch (error) {
     if (!active || deckId() !== docId) return;
-    images.set(slideId, { version: meta.version, failed: true });
+    images.set(slideId, { version: meta.version, failed: true, message: (error && error.message) || '' });
   } finally {
     if (deckId() === docId) loading.delete(slideId);
   }
@@ -1546,7 +1546,7 @@ function renderSlide(slideId) {
     note.textContent = '';
   } else {
     img.hidden = true;
-    note.textContent = image && image.failed ? T.slideFailed : '';
+    note.textContent = image && image.failed ? (image.message || T.slideFailed) : '';
   }
   if (image && image.version !== meta.version) loadImage(slideId);
   renderBoxes(el, slideId);

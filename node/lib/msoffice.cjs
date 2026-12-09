@@ -17,7 +17,7 @@ const os = require('node:os');
 const path = require('node:path');
 const util = require('./util.cjs');
 const { OfficeError } = util;
-const { rememberedVersion } = require('./engines.cjs');
+const { rememberedVersion, pluginDirs } = require('./engines.cjs');
 const { t } = require('./i18n.cjs');
 
 const APPS = {
@@ -42,6 +42,7 @@ const SAVE_FORMATS = {
 };
 
 const OPEN_SECONDS = 45;
+const FALLBACK_OPEN_SECONDS = 15;
 const SAVE_SECONDS = 600;
 const SKIP_MS = 10 * 60 * 1000;
 const IDLE_QUIT_MS = 2 * 60 * 1000;
@@ -125,12 +126,12 @@ async function status() {
 const quote = (text) => `"${String(text).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
 /** The script that opens argv[0] (named argv[1]), saves it as argv[2] and closes it. */
-function scriptFor(key, format, recalc) {
+function scriptFor(key, format, recalc, openSeconds = OPEN_SECONDS) {
   const id = quote(APPS[key].bundle);
   const fmt = SAVE_FORMATS[key][format];
   const wait = (getter) => [
     '      set theDoc to missing value',
-    `      repeat ${OPEN_SECONDS * 4} times`,
+    `      repeat ${openSeconds * 4} times`,
     `        try`,
     `          set theDoc to ${getter} docName`,
     '          exit repeat',
@@ -148,14 +149,14 @@ function scriptFor(key, format, recalc) {
     '    on error', '      set oldSecurity to missing value', '    end try');
   if (key === 'word') {
     lines.push('    try',
-      `      with timeout of ${OPEN_SECONDS} seconds`, '        open (POSIX file inPath)', '      end timeout',
+      `      with timeout of ${openSeconds} seconds`, '        open (POSIX file inPath)', '      end timeout',
       ...wait('document'),
       `      with timeout of ${SAVE_SECONDS} seconds`,
       `        save as theDoc file name outPath file format ${fmt}`,
       '      end timeout');
   } else if (key === 'excel') {
     lines.push('    try',
-      `      with timeout of ${OPEN_SECONDS} seconds`,
+      `      with timeout of ${openSeconds} seconds`,
       '        set theDoc to open workbook workbook file name inPath update links do not update links',
       '      end timeout');
     if (recalc) {
@@ -176,7 +177,7 @@ function scriptFor(key, format, recalc) {
       '      end timeout');
   } else {
     lines.push('    try',
-      `      with timeout of ${OPEN_SECONDS} seconds`, '        open (POSIX file inPath)', '      end timeout',
+      `      with timeout of ${openSeconds} seconds`, '        open (POSIX file inPath)', '      end timeout',
       ...wait('presentation'),
       `      with timeout of ${SAVE_SECONDS} seconds`,
       `        save theDoc in (POSIX file outPath) as ${fmt}`,
@@ -271,7 +272,57 @@ function stagingRoot() {
   return path.join(os.homedir(), 'Library', 'Group Containers', 'UBF8T346G9.Office', 'cindy-office-kit');
 }
 
-let pruned = false;
+/**
+ * Candidate staging roots in preference order:
+ * 1. Office's shared group container (no Office sandbox prompt; requires macOS Full Disk Access on newer macOS).
+ * 2. The app's own sandbox container when it already exists (no Office sandbox prompt, often writable without FDA).
+ * 3. Plugin cache and temp directories (always writable; if sandboxed Office cannot read there, we report a clear
+ *    disk-access error so callers fall back to LibreOffice or show actionable guidance).
+ */
+function stagingCandidates(key, checkDir = util.isDir) {
+  const list = [{ root: stagingRoot(), sandboxed: true }];
+  const appData = path.join(os.homedir(), 'Library', 'Containers', APPS[key].bundle, 'Data');
+  if (checkDir(appData)) {
+    list.push({ root: path.join(appData, 'tmp', 'cindy-office-kit'), sandboxed: true });
+  }
+  const dirs = pluginDirs();
+  list.push({ root: path.join(dirs.cache, 'ms-office'), sandboxed: false });
+  list.push({ root: path.join(dirs.temp, 'ms-office'), sandboxed: false });
+  return list;
+}
+
+const prunedRoots = new Set();
+const isPermissionError = (error) => Boolean(error && (error.code === 'EPERM' || error.code === 'EACCES'));
+
+function diskAccessError(label) {
+  return new OfficeError('OFFICE_DISK_ACCESS', t('msDiskAccess', label), t('msDiskAccessHint'));
+}
+
+async function createStagingWork(key, label, ops = {}) {
+  const makeDir = ops.makeTempDir || util.makeTempDir;
+  const prune = ops.pruneOlderThan || util.pruneOlderThan;
+  const candidates = ops.candidates || stagingCandidates(key);
+  let sawPermissionError = false;
+  for (const candidate of candidates) {
+    if (!prunedRoots.has(candidate.root)) {
+      prunedRoots.add(candidate.root);
+      await Promise.resolve(prune(candidate.root, 3600 * 1000)).catch(() => {});
+    }
+    try {
+      const work = await makeDir(candidate.root, 'job-');
+      return { work, sandboxed: candidate.sandboxed, fellBack: sawPermissionError };
+    } catch (error) {
+      if (isPermissionError(error)) {
+        sawPermissionError = true;
+        continue;
+      }
+      throw error;
+    }
+  }
+  const error = diskAccessError(label);
+  skipped[key] = { at: Date.now(), code: error.code, message: error.message };
+  throw error;
+}
 
 /**
  * Save `input` as `format` with the Office app `key`; `recalc` recalculates a workbook first.
@@ -280,10 +331,9 @@ let pruned = false;
 function save(key, input, format, { recalc = false, tick } = {}) {
   const label = APPS[key].label;
   return inQueue(key, async () => {
-    if (!pruned) { pruned = true; await util.pruneOlderThan(stagingRoot(), 3600 * 1000); }
     clearTimeout(idleTimers[key]);
+    const { work, sandboxed, fellBack } = await createStagingWork(key, label);
     if (!(await isRunning(key))) launchedByUs[key] = true;
-    const work = await util.makeTempDir(stagingRoot(), 'job-');
     try {
       const id = util.randomId(6);
       const docName = `ck-${id}${path.extname(input).toLowerCase()}`;
@@ -291,13 +341,19 @@ function save(key, input, format, { recalc = false, tick } = {}) {
       await fsp.copyFile(input, path.join(work, docName));
       const outPath = path.join(work, outName);
       if (tick) tick(t('tickOffice', label));
+      const openSeconds = sandboxed ? OPEN_SECONDS : FALLBACK_OPEN_SECONDS;
       const result = await util.run('/usr/bin/osascript',
-        osaArgs(scriptFor(key, format, recalc), [path.join(work, docName), docName, outPath, outName]),
-        { timeoutMs: (OPEN_SECONDS + SAVE_SECONDS + 30) * 1000, onTick: tick ? () => tick(t('tickOfficeStill', label)) : undefined });
+        osaArgs(scriptFor(key, format, recalc, openSeconds), [path.join(work, docName), docName, outPath, outName]),
+        { timeoutMs: (openSeconds + SAVE_SECONDS + 30) * 1000, onTick: tick ? () => tick(t('tickOfficeStill', label)) : undefined });
       if (result.code !== 0 || result.timedOut || !util.isFile(outPath)) {
         const { skip, error } = result.code === 0 && !result.timedOut
           ? { skip: false, error: new OfficeError('OFFICE_FAILED', t('msNoOutput', label)) }
           : failureOf(key, result);
+        if (!sandboxed && fellBack && error.code !== 'OFFICE_NOT_ALLOWED') {
+          const diskErr = diskAccessError(label);
+          skipped[key] = { at: Date.now(), code: diskErr.code, message: diskErr.message };
+          throw diskErr;
+        }
         if (skip) skipped[key] = { at: Date.now(), code: error.code, message: error.message };
         throw error;
       }
@@ -313,4 +369,4 @@ function save(key, input, format, { recalc = false, tick } = {}) {
   });
 }
 
-module.exports = { APPS, SAVE_FORMATS, detect, pick, save, status, forget, scriptFor, appLabel: (key) => APPS[key].label };
+module.exports = { APPS, SAVE_FORMATS, detect, pick, save, status, forget, scriptFor, stagingCandidates, createStagingWork, appLabel: (key) => APPS[key].label };

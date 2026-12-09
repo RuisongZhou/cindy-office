@@ -198,6 +198,8 @@ module.exports = {
   msWindowHint: (app) => `${app} may be showing a sign-in, activation or other window. Open ${app}, finish or close that window, then try again.`,
   msNotAllowed: (app) => `Cindy is not allowed to control Microsoft ${app}.`,
   msNotAllowedHint: (app) => `Allow it in System Settings → Privacy & Security → Automation → Cindy → Microsoft ${app}, then try again.`,
+  msDiskAccess: (app) => `Cannot write to Microsoft ${app}'s working folder (macOS disk access is restricted).`,
+  msDiskAccessHint: 'Allow Cindy in System Settings → Privacy & Security → Full Disk Access and try again, or install LibreOffice as an alternative renderer.',
   msFailed: (app, detail) => `Microsoft ${app} could not process the file: ${detail}`,
   msNoOutput: (app) => `Microsoft ${app} did not produce the output file.`,
   noteOfficeFallback: (app, reason) => `Microsoft ${app} could not be used (${reason}); LibreOffice was used instead, so the result can differ from Office.`,

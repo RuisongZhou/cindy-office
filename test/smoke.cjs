@@ -226,10 +226,49 @@ async function filePicker() {
   await panel('panel: file outside home refused', { op: 'open-file', path: path.join(sandbox, 'outside.xlsx') }, true);
 }
 
+async function msOfficeStaging() {
+  const msoffice = require(path.join(ROOT, 'node', 'lib', 'msoffice.cjs'));
+  const { OfficeError } = require(path.join(ROOT, 'node', 'lib', 'util.cjs'));
+  const eperm = () => Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' });
+  const cands = msoffice.stagingCandidates('powerpoint', () => true);
+  check('msoffice: staging candidates order (group -> app container -> cache -> temp)',
+    cands.length === 4 && cands[0].sandboxed && cands[1].sandboxed && cands[1].root.includes('com.microsoft.Powerpoint') && !cands[2].sandboxed && !cands[3].sandboxed, cands);
+
+  // Primary EPERM falls back to the app's own sandbox container first.
+  const hitApp = await msoffice.createStagingWork('powerpoint', 'PowerPoint', {
+    candidates: cands,
+    pruneOlderThan: async () => { throw eperm(); },
+    makeTempDir: async (root) => { if (root === cands[0].root) throw eperm(); return path.join(root, 'job-1'); },
+  });
+  check('msoffice: Group Containers EPERM falls back to app container', hitApp.work === path.join(cands[1].root, 'job-1') && hitApp.sandboxed && hitApp.fellBack, hitApp);
+
+  // Both sandboxed roots EPERM -> falls back to writable cache dir with sandboxed:false.
+  const hitCache = await msoffice.createStagingWork('powerpoint', 'PowerPoint', {
+    candidates: cands,
+    pruneOlderThan: async () => {},
+    makeTempDir: async (root) => { if (root === cands[0].root || root === cands[1].root) throw eperm(); return path.join(root, 'job-2'); },
+  });
+  check('msoffice: both containers EPERM fall back to cache', hitCache.work === path.join(cands[2].root, 'job-2') && !hitCache.sandboxed && hitCache.fellBack, hitCache);
+
+  // Every candidate EPERM -> throws actionable OFFICE_DISK_ACCESS OfficeError.
+  let diskErr = null;
+  try {
+    await msoffice.createStagingWork('powerpoint', 'PowerPoint', {
+      candidates: cands,
+      pruneOlderThan: async () => {},
+      makeTempDir: async () => { throw eperm(); },
+    });
+  } catch (err) { diskErr = err; }
+  check('msoffice: all EPERM throws OFFICE_DISK_ACCESS with Full Disk Access hint',
+    diskErr instanceof OfficeError && diskErr.code === 'OFFICE_DISK_ACCESS' && /Full Disk Access|完全磁盘访问权限/.test(diskErr.hint || ''), diskErr);
+  msoffice.forget();
+}
+
 (async () => {
   try {
     await tool('unknown tool refused', 'no_such_tool', {}, true);
     await tool('path outside the task folder refused', 'presentation_open', { input: '../outside.pptx' }, true);
+    await msOfficeStaging();
     await filePicker();
     await presentation();
     await document('sample-report.docx', 'Edited paragraph');

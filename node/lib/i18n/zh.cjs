@@ -187,6 +187,8 @@ module.exports = {
   msWindowHint: (app) => `${app} 可能正显示登录、激活或其他窗口。请打开 ${app}，完成或关掉那个窗口后再试。`,
   msNotAllowed: (app) => `Cindy 没有获得控制 Microsoft ${app} 的权限。`,
   msNotAllowedHint: (app) => `请到「系统设置 → 隐私与安全性 → 自动化 → Cindy」里打开 Microsoft ${app}，然后再试。`,
+  msDiskAccess: (app) => `无法写入 Microsoft ${app} 的工作目录（macOS 磁盘访问权限受限）。`,
+  msDiskAccessHint: '请到「系统设置 → 隐私与安全性 → 完全磁盘访问权限」中允许 Cindy 后重试，或安装 LibreOffice 作为替代渲染引擎。',
   msFailed: (app, detail) => `Microsoft ${app} 无法处理这个文件：${detail}`,
   msNoOutput: (app) => `Microsoft ${app} 没有生成输出文件。`,
   noteOfficeFallback: (app, reason) => `Microsoft ${app} 这次用不了（${reason}），已改用 LibreOffice，结果可能和 Office 有差别。`,
