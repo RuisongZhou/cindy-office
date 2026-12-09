@@ -20,7 +20,6 @@
       slideLabel: (n, title) => `${n}${title ? ` · ${title}` : ''}`,
       slideOf: (n, total) => `Slide ${n} / ${total}`,
       readOnly: 'Read-only (plan mode)',
-      disconnected: 'Editing paused. Click a slide thumbnail or open Office from the title bar.',
       hidden: 'Hidden slide — click a text box below to edit.',
       roles: { title: 'Title', subtitle: 'Subtitle', body: 'Body', text: 'Text box', footer: 'Footer' },
       locked: { footer: 'Footers, dates and slide numbers stay as they are.', special: 'Special content stays as it is.' },
@@ -90,7 +89,6 @@
       slideLabel: (n, title) => `${n}${title ? ` · ${title}` : ''}`,
       slideOf: (n, total) => `第 ${n} / ${total} 页`,
       readOnly: '只读（计划模式）',
-      disconnected: '编辑已暂停，请点击卡片缩略图或从标题栏打开 Office。',
       hidden: '隐藏页，点击下方文本框编辑文字。',
       roles: { title: '标题', subtitle: '副标题', body: '正文', text: '文本框', footer: '页脚' },
       locked: { footer: '页脚、日期和页码保持原样。', special: '特殊对象保持原样。' },
@@ -385,7 +383,7 @@
     editor.hidden = false;
     thumbsEl.hidden = true;
     undoBtn.hidden = false;
-    exportBtn.hidden = false;
+    exportBtn.hidden = Boolean(deck?.remote);
     if (switching) {
       deck = { docId: summary.docId, slides: [], requests: [] };
       currentId = null; models.clear(); images.clear(); loading.clear();
@@ -399,6 +397,7 @@
       status(error.message || P.t.failed, true);
       return;
     }
+    exportBtn.hidden = Boolean(deck.remote);
     renderList();
     const target = (opts && opts.slideId) || (!switching && currentId) || deck.lastSlideId || (deck.slides[0] && deck.slides[0].slideId);
     // Sent here from the card's strip while this deck is open: glide to the slide.
@@ -447,9 +446,10 @@
       images.set(slideId, { version: meta.version, src: `data:${data.image.mimeType};base64,${data.image.data}` });
       P.setDoc({ docId: data.docId, name: data.name, path: data.path, kind: data.kind, family: data.family, pageCount: data.pageCount, page: data.page, labels: null, modifiedAt: data.modifiedAt, renderer: data.renderer || null });
     } catch {
+      if (!active || deckId() !== docId) return;
       images.set(slideId, { version: meta.version, failed: true });
     } finally {
-      loading.delete(slideId);
+      if (deckId() === docId) loading.delete(slideId);
     }
     renderSlide(slideId);
   }
@@ -671,14 +671,12 @@
     return h('span', { class: `pill ${stuck(phase) ? 'bad' : 'wait'}`, text });
   }
 
-  // The waiting time counts up on screen between refreshes.
-  setInterval(() => {
-    if (!active || !deck) return;
+  function refreshProgressLabels() {
     for (const el of document.querySelectorAll('[data-progress]')) {
-      const r = deck.requests.find((x) => x.requestId === el.dataset.progress);
-      if (r) el.textContent = progressText(r);
+      const request = deck.requests.find((item) => item.requestId === el.dataset.progress);
+      if (request) el.textContent = progressText(request);
     }
-  }, 1000);
+  }
 
   function renderSlide(slideId) {
     const el = list.querySelector(`.slide[data-id="${CSS.escape(slideId)}"]`);
@@ -837,7 +835,7 @@
     };
     if (pop.mode === 'menu') {
       const items = [];
-      if (!deck.readOnly) items.push(h('button', { type: 'button', class: 'mi', onclick: () => openPop(pop.slideId, pop.shapeId, 'chat') }, iconEl('spark'), T.menuAsk));
+      if (!deck.readOnly && !deck.remote) items.push(h('button', { type: 'button', class: 'mi', onclick: () => openPop(pop.slideId, pop.shapeId, 'chat') }, iconEl('spark'), T.menuAsk));
       if (shape.editable && !deck.readOnly) items.push(h('button', { type: 'button', class: 'mi secondary', onclick: () => { const id = pop.shapeId; closePop(); editShape(id); } }, iconEl('edit'), T.menuEdit));
       if (!shape.editable) items.push(h('div', { class: 'scope', text: T.locked[shape.reason] || T.locked.special }));
       const menu = h('div', { class: 'elmenu', role: 'menu' }, ...items);
@@ -1097,7 +1095,7 @@
   async function undo() {
     if (!deck || deck.readOnly || !deck.undo) return;
     try {
-      const r = await P.ask('deck-undo', { docId: deckId() });
+      const r = await P.ask('deck-undo', { docId: deckId(), ...(deck.remote ? { undoId: deck.undo.id } : {}) });
       await loadState();
       renderList();
       await setCurrent(r.slideId, { scroll: r.slideId !== currentId });
@@ -1236,11 +1234,16 @@
     if (active) renderPanel();
   }
 
+  function refreshVisible() {
+    if (active && deck && P.embed?.kind === 'sidebar' && document.visibilityState === 'visible') pollNow();
+  }
+  document.addEventListener('visibilitychange', refreshVisible);
+  window.addEventListener('focus', refreshVisible);
+
   function schedulePoll() {
     clearTimeout(pollTimer);
-    // The card has no push channel from the plugin, so it also looks for proposals made from chat.
-    // The sidebar also checks while read-only, to notice the task leaving plan mode.
-    if (!active || !deck) return;
+    if (!active || !deck || P.embed?.kind !== 'sidebar' || document.visibilityState !== 'visible' ||
+        !deck.requests.some((r) => r.status === 'waiting' && !['ended', 'failed', 'interrupted', 'withdrawn'].includes(phaseOf(r)))) return;
     pollTimer = setTimeout(pollNow, 4000);
   }
 
@@ -1248,10 +1251,12 @@
     clearTimeout(pollTimer);
     if (!active || !deck) return;
     if (document.visibilityState !== 'visible') { schedulePoll(); return; }
-    const seen = () => JSON.stringify([deck.readOnly, deck.disconnected, deck.requests.map((r) => [r.requestId, r.status, phaseOf(r), r.progress && r.progress.since])]);
+    const seen = () => JSON.stringify([deck.readOnly, deck.requests.map((r) => [r.requestId, r.status, phaseOf(r), r.progress && r.progress.since])]);
     const before = seen();
     await loadState().catch(() => {});
+    if (!active || !deck) return;
     if (seen() !== before) renderAll();
+    else refreshProgressLabels();
     schedulePoll();
   }
 
@@ -1266,7 +1271,7 @@
 
   function chrome() {
     syncLang();
-    els.meta.textContent = deck && deck.readOnly ? (deck.disconnected ? T.disconnected : T.readOnly) : '';
+    els.meta.textContent = deck && deck.readOnly ? T.readOnly : '';
     els.meta.title = els.meta.textContent;
     if (deck) {
       const tip = [deck.path, deck.editing ? `→ ${deck.editing}` : ''].filter(Boolean).join(' ');
@@ -1299,7 +1304,7 @@
     const nodes = [];
     const mine = deck.requests.filter((r) => r.slideId === meta.slideId);
     const others = deck.requests.filter((r) => r.slideId !== meta.slideId);
-    const askBtn = !composer && !deck.readOnly
+    const askBtn = !composer && !deck.readOnly && !deck.remote
       ? h('button', { type: 'button', class: 'small primary', disabled: !models.get(meta.slideId), onclick: startAsk }, iconEl('btnSpark'), T.askAi)
       : null;
     nodes.push(h('div', { class: 'phead' },
@@ -1445,10 +1450,6 @@
       if (!active) return;
       await reload();
       status(P.t.updated || T.changedOutside);
-    },
-    // The task started or ended a turn, or began or stopped waiting for the user.
-    requestsChanged() {
-      if (active && deck && deck.requests.some((r) => r.status === 'waiting')) pollNow();
     },
     async proposal(m) {
       if (!P.docs.some((d) => d.docId === m.docId)) await P.refreshList().catch(() => {});

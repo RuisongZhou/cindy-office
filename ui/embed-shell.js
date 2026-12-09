@@ -11,16 +11,24 @@ const E = window.OfficeEmbed;
 const P = window.OfficePreview;
 const TEXT = {
   en: {
-    sidebar: 'Open in sidebar',
+    sidebar: 'Open in sidebar', opening: 'Opening Office…',
     slides: (n) => `${n} slide${n === 1 ? '' : 's'}`, edited: 'edited',
     waiting: 'Loading Office file…', missing: 'No Office file linked. Ask the AI to open it again.',
-    sidebarFailed: (why) => `Could not open sidebar${why ? `: ${why}` : '.'}`,
+    sidebarFailed: 'Could not open Office. Try the Office button in the task title bar.',
+    sidebarUnavailable: 'Open Office from the task title bar on the computer running the task.',
+    sidebarTimeout: 'Cindy did not finish opening Office in time. Try again.',
+    remoteEntry: 'Use the task’s Office button for local editing, or Remote PowerPoint for shared decks.',
+    syncExpired: 'The Office connection expired. Share the PowerPoint again from the source task.',
   },
   zh: {
-    sidebar: '在侧栏打开',
+    sidebar: '在侧栏打开', opening: '正在打开 Office…',
     slides: (n) => `${n} 页`, edited: '已编辑',
     waiting: '正在载入…', missing: '未关联 Office 文件，请让 AI 重新打开。',
-    sidebarFailed: (why) => `无法打开右侧栏${why ? `：${why}` : '。'}`,
+    sidebarFailed: '无法打开 Office，请尝试任务标题栏的 Office 按钮。',
+    sidebarUnavailable: '请在运行任务的电脑上从任务标题栏打开 Office。',
+    sidebarTimeout: 'Cindy 未能及时打开 Office，请重试。',
+    remoteEntry: '本机编辑请用任务标题栏的 Office。跨机编辑请用「Office · PPT」。',
+    syncExpired: 'Office 连接已过期，请在源任务重新共享 PPT。',
   },
 };
 const app = new App({ name: 'Office', version: '1.0.0' }, {}, { autoResize: document.body.classList.contains('inline') });
@@ -29,6 +37,11 @@ let deck = null;
 let documentCard = null;
 let ctx = {};
 let sidebar = false;
+let remotePpt = false;
+let cardCanOpen = false;
+const remoteShares = new Map();
+let previewQueue = Promise.resolve();
+let opening = false;
 let resolveDeck;
 const deckReady = new Promise((resolve) => { resolveDeck = resolve; });
 
@@ -37,21 +50,45 @@ const lang = () => {
   return /^zh(-CN|-Hans|$)/i.test(locale) ? 'zh' : 'en';
 };
 const T = () => TEXT[lang()];
-const options = (onProgress) => ({
-  timeout: 30 * 60 * 1000, maxTotalTimeout: 30 * 60 * 1000, signal: lifetime.signal,
+const options = (onProgress, timeout = 30 * 60 * 1000) => ({
+  timeout, maxTotalTimeout: timeout, signal: lifetime.signal,
   onprogress: (p) => { if (onProgress && p && p.message) onProgress(p.message); },
 });
 
-async function call(op, fields, onProgress) {
-  const card = documentCard || deck;
-  const args = { ...(!sidebar && card ? { docId: card.docId } : {}), ...fields, op };
-  const r = await app.callServerTool({ name: 'presentation_ui', arguments: args }, options(onProgress));
+async function tool(name, args, onProgress, timeout) {
+  const r = await app.callServerTool({ name, arguments: args }, options(onProgress, timeout));
   if (r.isError) {
     const sc = r.structuredContent || {};
     const text = (r.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n');
-    throw Object.assign(new Error(sc.message || text || 'Error'), { code: sc.code });
+    const message = sc.code === 'SYNC_SHARE_UNAVAILABLE' ? T().syncExpired : sc.message || text || 'Error';
+    throw Object.assign(new Error(message), { code: sc.code });
   }
   return r.structuredContent;
+}
+
+async function call(op, fields, onProgress, timeout) {
+  if (remotePpt) {
+    const { docId, remember, refresh, ...args } = fields;
+    if (op === 'state') {
+      const data = await tool('office_remote_ppt_ui', { op }, onProgress, timeout);
+      remoteShares.clear();
+      for (const doc of data.docs) remoteShares.set(doc.docId, doc.peer);
+      return data;
+    }
+    const sourceDeviceId = remoteShares.get(docId);
+    if (!sourceDeviceId) throw new Error(T().syncExpired);
+    const request = () => tool('office_remote_ppt_ui', { ...args, op, sourceDeviceId, ticket: docId }, onProgress, timeout);
+    if (op !== 'page') return request();
+    const preview = previewQueue.then(() => {
+      if (!remoteShares.has(docId)) throw new Error(T().syncExpired);
+      return request();
+    });
+    previewQueue = preview.catch(() => {});
+    return preview;
+  }
+  const card = documentCard || deck;
+  const args = { ...(!sidebar && card ? { docId: card.docId } : {}), ...fields, op };
+  return tool('presentation_ui', args, onProgress, timeout);
 }
 
 E.transport = {
@@ -64,23 +101,35 @@ E.transport = {
   },
 };
 
-/** Open the deck in the right sidebar at a slide (an open sidebar scrolls to it). */
+/** Open the Office editor on the viewing computer when the host can do so. */
 async function openAt(slideId) {
+  if (opening || !cardCanOpen) return;
+  opening = true;
+  barKey = '';
+  renderBar();
+  P.setStatus(T().opening);
+  const fields = slideId ? (documentCard ? { unitId: slideId } : { slideId }) : {};
   try {
-    const fields = slideId ? (documentCard ? { unitId: slideId } : { slideId }) : {};
-    const result = await call('open-sidebar', { ...fields, taskSidebar: !ctx.cindy?.source });
-    if (ctx.cindy?.source) {
-      const opened = await app.callServerTool({
-        name: 'cindy.ui.open',
-        arguments: { viewId: 'slide-editor', input: result.target },
-      }, options());
-      if (opened.isError) throw new Error(opened.content?.find((item) => item.type === 'text')?.text || '');
-    } else {
-      startSidebarBridge();
-    }
+    const result = await call('open-sidebar', fields, undefined, 8000);
+    const opened = await app.callServerTool({
+      name: 'cindy.ui.open',
+      arguments: { viewId: 'slide-editor', input: result.target },
+    }, options(undefined, 6000));
+    const message = opened.content?.find((item) => item.type === 'text')?.text;
+    if (opened.isError) throw new Error(message || 'MCP_APP_ACTION_UNAVAILABLE');
+    const receipt = opened.structuredContent || JSON.parse(message || '{}');
+    if (receipt.opened !== true) throw new Error('MCP_APP_ACTION_UNAVAILABLE');
     P.setStatus('');
   } catch (error) {
-    P.setStatus(T().sidebarFailed(error && error.message), true);
+    const detail = String(error?.message || '');
+    const unavailable = !ctx.cindy?.source ||
+      /MCP_APP_(?:OWNER_ONLY|FRAME_REQUIRED|SOURCE_UNAVAILABLE|ACTION_UNAVAILABLE)|unknown tool|tool not found/i.test(detail);
+    P.setStatus(/timeout|timed out/i.test(detail) ? T().sidebarTimeout :
+      unavailable ? T().sidebarUnavailable : T().sidebarFailed, true);
+  } finally {
+    opening = false;
+    barKey = '';
+    renderBar();
   }
 }
 E.openAt = openAt;
@@ -123,45 +172,48 @@ function renderBar() {
   if (copy) facts.push(t.edited);
   // The deck is re-read every few seconds; the bar is rebuilt only when what it shows changes,
   // so a click or keyboard focus on its button is never lost.
-  const key = JSON.stringify([lang(), deck.name, deck.path, copy || '', facts]);
+  const key = JSON.stringify([lang(), deck.name, deck.path, copy || '', facts, cardCanOpen, opening]);
   if (key === barKey) return;
   barKey = key;
   const glyph = h('div', { class: 'eb-glyph', 'aria-hidden': 'true' });
   glyph.innerHTML = DECK_ICON;
-  const openBtn = h('button', { type: 'button', class: 'primary small', onclick: () => openAt(P.currentSlide && P.currentSlide()) });
+  const openBtn = h('button', { type: 'button', class: 'primary small', disabled: opening, onclick: () => openAt(P.currentSlide && P.currentSlide()) });
   openBtn.innerHTML = SIDEBAR_ICON;
   openBtn.append(document.createTextNode(t.sidebar));
   bar.replaceChildren(
     glyph,
     h('div', { class: 'eb-body' },
       h('div', { class: 'eb-name', title: deck.path, text: deck.name }),
-      h('div', { class: 'eb-meta', title: copy || '', text: facts.join(' · ') })),
-    h('div', { class: 'eb-actions' }, openBtn),
+      h('div', { class: 'eb-meta', title: copy || '', text: facts.join(' · ') }),
+      !cardCanOpen && h('div', { class: 'eb-meta', text: t.remoteEntry })),
+    cardCanOpen && h('div', { class: 'eb-actions' }, openBtn),
   );
 }
 
 function renderDocumentCard(t) {
   const file = documentCard;
-  const key = JSON.stringify([lang(), file.docId, file.unitId]);
+  const key = JSON.stringify([lang(), file.docId, file.unitId, cardCanOpen, opening]);
   if (barKey === key) return;
   barKey = key;
   const glyph = h('div', { class: `eb-glyph ${file.kind}`, 'aria-hidden': 'true' });
   glyph.innerHTML = file.kind === 'excel' ? EXCEL_ICON : WORD_ICON;
-  const button = h('button', { type: 'button', class: 'primary small', onclick: () => openAt(file.unitId) });
+  const button = h('button', { type: 'button', class: 'primary small', disabled: opening, onclick: () => openAt(file.unitId) });
   button.innerHTML = SIDEBAR_ICON;
   button.append(document.createTextNode(t.sidebar));
   bar.replaceChildren(glyph, h('div', { class: 'eb-body' },
     h('div', { class: 'eb-name', title: file.path, text: file.name }),
-    h('div', { class: 'eb-meta', text: file.kind === 'word' ? 'Word' : 'Excel' })),
-  h('div', { class: 'eb-actions' }, button));
-  strip.replaceChildren(...(file.units || []).map((unit) => h('button', {
+    h('div', { class: 'eb-meta', text: file.kind === 'word' ? 'Word' : 'Excel' }),
+    !cardCanOpen && h('div', { class: 'eb-meta', text: t.sidebarUnavailable })),
+  cardCanOpen && h('div', { class: 'eb-actions' }, button));
+  strip.replaceChildren(...(cardCanOpen ? file.units || [] : []).map((unit) => h('button', {
     type: 'button', class: 'small', text: unit.label, title: unit.label, onclick: () => openAt(unit.id),
   })));
-  strip.hidden = !file.units?.length;
+  strip.hidden = !cardCanOpen || !file.units?.length;
   document.body.classList.add('document-card');
 }
 
 function applyContext() {
+  const previousLanguage = lang();
   ctx = app.getHostContext() || {};
   if (ctx.theme) document.documentElement.style.colorScheme = ctx.theme;
   const vars = (ctx.styles && ctx.styles.variables) || {};
@@ -169,7 +221,7 @@ function applyContext() {
   renderBar();
   if (P && P.renderChrome) P.renderChrome();
   if (P && P.hooks && P.hooks.relayout) P.hooks.relayout();
-  if (P && P.hooks && P.hooks.locale) P.loadLocale().then(() => { P.renderChrome(); P.hooks.locale(); });
+  if (previousLanguage !== lang() && P.hooks.locale) P.loadLocale().then(() => { P.renderChrome(); P.hooks.locale(); });
 }
 
 function acceptDeck(result) {
@@ -185,66 +237,46 @@ function acceptDeck(result) {
 }
 
 app.ontoolresult = acceptDeck;
-app.onhostcontextchanged = applyContext;
-let navTimer;
-let bridgeTimer;
-let bridgeRunning = false;
-let bridgeRequested = false;
-app.onteardown = async () => { lifetime.abort(); clearTimeout(navTimer); clearTimeout(bridgeTimer); return {}; };
+let nativeEditor = false;
+let acceptedInput;
+let navigation = Promise.resolve();
 
-function startSidebarBridge() {
-  if ((!deck && !documentCard) || lifetime.signal.aborted) return;
-  bridgeRequested = true;
-  if (bridgeRunning) return;
-  bridgeRunning = true;
-  const poll = async () => {
-    bridgeRequested = false;
-    let active = false;
-    try {
-      active = (await call('editor-poll', {})).active;
-    } catch { /* a closed or suspended card cannot authorize sidebar edits */ }
-    if ((active || bridgeRequested) && !lifetime.signal.aborted) {
-      bridgeTimer = setTimeout(poll, 1000);
-      return;
-    }
-    bridgeRunning = false;
-  };
-  poll();
-}
-
-async function followNavigation(after = 0) {
-  try {
-    if (document.visibilityState === 'visible') {
-      const target = await call('nav', { after });
-      if (target.docId && !await P.hooks.leave()) { after = target.seq; return; }
-      if (target.docId) {
-        await P.openDoc(target.docId, undefined, true, target.slideId);
-        if (target.requestId) await P.hooks.proposal(target);
-      }
-      after = target.seq;
-    }
-  } catch { /* the next poll can retry an interrupted call */ }
-  finally {
-    if (!lifetime.signal.aborted) navTimer = setTimeout(() => followNavigation(after), 1200);
-  }
-}
+app.onhostcontextchanged = () => {
+  applyContext();
+  const target = ctx.cindy?.input;
+  if (!nativeEditor || !target?.docId || target.seq === acceptedInput) return;
+  acceptedInput = target.seq;
+  navigation = navigation.then(async () => {
+    await P.start();
+    if (lifetime.signal.aborted || !await P.hooks.leave()) return;
+    await P.openDoc(target.docId, undefined, true, target.slideId);
+    if (target.requestId) await P.hooks.proposal(target);
+  }).catch((error) => P.setStatus(error.message, true));
+};
+app.onteardown = async () => { lifetime.abort(); return {}; };
 
 try {
   await app.connect();
   applyContext();
-  sidebar = ctx.cindy?.source?.viewId === 'slide-editor';
+  const viewId = ctx.cindy?.source?.viewId;
+  cardCanOpen = viewId === 'slide-card';
+  remotePpt = viewId === 'remote-ppt-editor';
+  sidebar = viewId === 'slide-editor' || remotePpt;
   if (sidebar) {
     document.body.classList.remove('inline');
     bar.hidden = true;
-    const target = await call('nav', { after: 0 });
+    const input = ctx.cindy?.input;
+    const target = remotePpt ? {} : input?.docId ? input : await call('nav', {}, undefined, 8000).catch(() => ({}));
+    acceptedInput = target.seq;
+    nativeEditor = !remotePpt;
+    E.kind = remotePpt ? 'remote-ppt' : 'sidebar';
     E.transport.initial = target;
     E.resolve();
-    navTimer = setTimeout(() => followNavigation(target.seq), 1200);
   } else {
     const result = ctx.cindy?.context?.tool?.result;
     acceptDeck(result);
     const path = result?.structuredContent?.input || ctx.cindy?.context?.tool?.input?.input;
-    if (!deck && !documentCard && typeof path === 'string') {
+    if (cardCanOpen && !deck && !documentCard && typeof path === 'string') {
       const state = await call('state', {});
       const doc = state.docs.find((item) => item.path === path);
       if (doc?.editor) {
@@ -261,9 +293,12 @@ try {
     const found = await Promise.race([deckReady, new Promise((resolve) => setTimeout(() => resolve(null), 15000))]);
     if (!found) barMessage(T().missing);
     else {
-      if (documentCard) E.kind = 'document-card';
+      if (!cardCanOpen || documentCard) {
+        E.kind = 'summary-card';
+        document.body.classList.add('document-card');
+      }
+      renderBar();
       E.resolve();
-      if (!ctx.cindy?.source) startSidebarBridge();
     }
   }
 } catch {

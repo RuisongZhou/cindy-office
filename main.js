@@ -29,7 +29,7 @@ const TEXT = {
     noTask: 'There is no task whose sidebar can show the preview.',
     sidebarUnavailable: (detail) => `The preview could not be opened in the sidebar (${detail || 'no window'}).`,
     sidebarHint: 'Use document_render to look at the pages instead.',
-    shownIn: 'Office tab of this task\'s right sidebar',
+    shownIn: 'Office Preview tab of this task\'s right sidebar',
     previewNote: (unit, page, count) => `The user now sees ${{ sheet: 'sheet', slide: 'slide', page: 'page' }[unit]} ${page} of ${count} in the sidebar; it reloads by itself when the file changes. `
       + 'Do not describe the pages from this result; use document_render if you need to see them.',
     unknownRequest: 'Unknown request.',
@@ -45,8 +45,6 @@ const TEXT = {
     proposeNote: 'The proposal is shown in the Office page (the Office button in the task\'s title bar opens it) with a before / after view. The user decides there whether to apply it; nothing was written yet. Do not edit the file yourself for this request.',
     proposeConflictNote: 'The slide changed after this request was made, so the editor marks the proposal as a conflict; the user can ask for a new proposal from the latest version.',
     noSession: 'Cindy did not say which task this page belongs to. Reopen the Office page from the task\'s title bar.',
-    editorDisconnected: 'The slide card is no longer connected. Click a thumbnail again, or open Office from the task title bar to resume editing.',
-    pageClosed: 'Open the Office page from the Office button in the task\'s title bar.',
     askVisible: (name, n, instruction) => `Edit slide ${n} of ${name}: ${instruction}`,
     askSelected: (what) => ` (selected: ${what})`,
     askBox: (name, text) => `text box ${name}${text ? ` “${text}”` : ''}`,
@@ -80,7 +78,7 @@ const TEXT = {
     noTask: '没有可以在侧栏显示预览的任务。',
     sidebarUnavailable: (detail) => `无法在侧栏打开预览（${detail || '没有窗口'}）。`,
     sidebarHint: '请改用 document_render 查看页面。',
-    shownIn: '这个任务右侧栏的 Office 标签页',
+    shownIn: '这个任务右侧栏的 Office 预览标签页',
     previewNote: (unit, page, count) => `用户现在在侧栏看到的是第 ${page}/${count} ${{ sheet: '个工作表', slide: '张幻灯片', page: '页' }[unit]}，文件改动后会自动刷新。`
       + '不要根据这个结果描述页面内容；需要查看时用 document_render。',
     unknownRequest: '未知的请求。',
@@ -95,8 +93,6 @@ const TEXT = {
     proposeNote: '建议已显示在 Office 页面里（点任务标题栏的「Office」按钮打开），带修改前后对照。用户会在那里决定是否应用，现在还没有写入文件。不要为这条请求自己去改文件。',
     proposeConflictNote: '这条请求发出后，这一页又被改过，编辑器会把建议标为版本冲突；用户可以让你基于最新版本重新生成。',
     noSession: 'Cindy 没有告诉插件这个页面属于哪个任务。请从任务标题栏重新打开 Office 页面。',
-    editorDisconnected: '幻灯片卡片已断开。请再点一次缩略图，或从任务标题栏打开 Office 继续编辑。',
-    pageClosed: '点任务标题栏的「Office」按钮打开 Office 页面。',
     askVisible: (name, n, instruction) => `修改「${name}」第 ${n} 页：${instruction}`,
     askSelected: (what) => `（选中：${what}）`,
     askBox: (name, text) => `文本框 ${name}${text ? `「${text}」` : ''}`,
@@ -269,8 +265,6 @@ MODEL_TOOLS.document_preview = async function (msg, args, ctx) {
   if (!sessionId) throw new ToolError('NO_TASK', t('noTask'));
   const out = await callWorker(msg, 'office/preview-open', { input: args.input, page: args.page, ctx, sessionId });
   const p = out.result;
-  const editor = sidebars.get(sessionId);
-  if (editor) editor.target = { docId: p.docId, page: p.page };
   const opened = await cindy.taskView({ sessionId });
   if (!opened || !opened.ok) {
     throw new ToolError('SIDEBAR_UNAVAILABLE', t('sidebarUnavailable', opened && opened.message), t('sidebarHint'));
@@ -357,6 +351,7 @@ MODEL_TOOLS.presentation_open = async function (msg, args, ctx) {
   const sessionId = await taskSession(ctx);
   const out = await callWorker(msg, 'deck/open', { input: args.input, slide: args.slide, ctx, sessionId });
   const d = out.result;
+  navigate(sessionId, { docId: d.docId, slideId: d.slideId });
   const forModel = {
     input: d.path, slideCount: d.slideCount, ...(d.hiddenCount ? { hiddenSlides: d.hiddenCount } : {}),
     ...(d.editing ? { editedCopy: d.editing } : {}), note: t('openNote'),
@@ -407,15 +402,13 @@ MODEL_TOOLS.presentation_propose_slide_edit = async function (msg, args, ctx) {
     requestId: args.request_id, input: args.input, slide: args.slide, summary: args.summary, changes: args.changes, ctx, sessionId,
   });
   const r = out.result;
-  // An open Office page shows the proposal on its next look (it asks every second or two).
+  // Retain the target for the next opening of the native editor.
   navigate(sessionId, { docId: r.docId, slideId: r.request.slideId, requestId: r.request.requestId });
-  toPage({ type: 'proposal', session: sessionId, docId: r.docId, slideId: r.request.slideId, requestId: r.request.requestId });
   return {
     result: {
       request_id: r.request.requestId, slide: r.request.slideNumber, changedTextBoxes: r.request.proposal.changes.length,
       appliesTo: r.copyPath, status: 'waiting for the user',
       note: `${t('proposeNote')}${r.request.conflict ? ` ${t('proposeConflictNote')}` : ''}`,
-      ...(pageOpen(sessionId) ? {} : { editorPage: t('pageClosed') }),
     },
   };
 };
@@ -467,12 +460,254 @@ MODEL_TOOLS.document_propose_edit = async function (msg, args, ctx) {
   const { docId, request, kind } = result;
   const target = { docId, requestId: request.requestId, slideId: request.unitId, editor: kind };
   navigate(params.sessionId, target);
-  toPage({ type: 'proposal', session: params.sessionId, ...target });
   return { result: {
     request_id: request.requestId, changedItems: request.proposal.changes.length,
     status: 'waiting for the user', note: t('proposeNote'),
   } };
 };
+
+// A short-lived lease binds one host-approved file to one peer. Files and paths
+// are resolved locally when the lease is issued, never from an incoming packet.
+const SYNC_PROTOCOL = 'office-edit/1';
+const SYNC_MAX_BYTES = 48 * 1024;
+const SYNC_LEASE_MS = 15 * 60 * 1000;
+const SYNC_MAX_LEASES = 20;
+const SYNC_LOOPBACK = 'loopback';
+const SYNC_TICKET = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+const SYNC_DEVICE = /^[a-f0-9]{64}$/;
+const PPT_SLIDE = /^\d{1,10}$/;
+const PPT_CHUNK_SIZE = 24 * 1024;
+const PPT_IMAGE_LIMIT = 850 * 1024;
+const PPT_GRANT_STORAGE_KEY = 'office-kit:shared-ppt:v1';
+const PPT_SYNC_METHODS = {
+  'deck-state': 'deck/state', 'deck-slide': 'deck/slide', page: 'office/preview-page',
+  check: 'office/preview-check', 'deck-save': 'deck/save', 'deck-undo': 'deck/undo',
+};
+const syncLeases = new Map();
+try {
+  const stored = JSON.parse(localStorage.getItem(PPT_GRANT_STORAGE_KEY) || '[]');
+  for (const [id, lease] of stored) {
+    if (syncLeases.size >= SYNC_MAX_LEASES) break;
+    if (lease?.kind === 'ppt' && lease.expiresAt > Date.now() && SYNC_TICKET.test(id) && SYNC_DEVICE.test(lease.peer)) {
+      syncLeases.set(id, { ...lease, images: new Map() });
+    }
+  }
+} catch { /* The plugin may start with an empty or unavailable browser store. */ }
+
+function syncText(zh, en) { return lang === 'zh' ? zh : en; }
+function syncError(code, zh, en) { return new ToolError(code, syncText(zh, en)); }
+function syncFits(data) {
+  return new TextEncoder().encode(JSON.stringify(data)).byteLength <= SYNC_MAX_BYTES;
+}
+function persistPptGrants() {
+  const stored = [];
+  for (const [id, lease] of syncLeases) {
+    if (lease.kind !== 'ppt') continue;
+    const { images, ...grant } = lease;
+    stored.push([id, grant]);
+  }
+  localStorage.setItem(PPT_GRANT_STORAGE_KEY, JSON.stringify(stored));
+}
+function activeLeases() {
+  for (const [id, lease] of syncLeases) if (Date.now() >= lease.expiresAt) syncLeases.delete(id);
+  return syncLeases;
+}
+function syncContext(ctx, write) {
+  if (!ctx?.sessionId || !ctx.workdir || ctx.local !== true) {
+    throw syncError('NO_LOCAL_TASK', '请在本机项目任务中使用此工具。', 'Use this tool in a local project task.');
+  }
+  if (write && ctx.readOnly !== false) {
+    throw syncError('READ_ONLY', '当前任务无法写入文件。', 'The current task cannot write files.');
+  }
+}
+function requireSync() {
+  if (typeof cindy.deviceSync !== 'function') throw syncError('SYNC_UNAVAILABLE', '当前 Cindy 不支持设备同步。', 'This Cindy version does not support device sync.');
+}
+function syncResponse(reply) {
+  if (!reply?.ok) throw syncError(reply?.code || reply?.errorCode || 'SYNC_FAILED', '设备同步请求未完成。请先读取当前版本再决定是否重试。', 'The sync request did not complete. Read the current version before retrying.');
+  return reply.data;
+}
+function validateSyncPacket(data) {
+  if (!data || data.protocol !== SYNC_PROTOCOL ||
+      (!['read', 'save', 'page-chunk'].includes(data.action) && !Object.hasOwn(PPT_SYNC_METHODS, data.action)) ||
+      typeof data.share !== 'string' || !SYNC_TICKET.test(data.share) || !syncFits(data)) {
+    throw syncError('INVALID_SYNC_PACKET', '同步请求格式无效或超出大小限制。', 'The sync request is invalid or exceeds the size limit.');
+  }
+  if (data.action === 'save' &&
+      (!/^[a-f0-9]{64}$/.test(data.baseVersion || '') || typeof data.unitId !== 'string' ||
+       !Array.isArray(data.edits) || !data.edits.length)) {
+    throw syncError('INVALID_SYNC_EDIT', '保存需要读取得到的段落组或工作表、版本号和改动。', 'Saving requires a section, its version, and edits from a prior read.');
+  }
+}
+
+function pptChunk(lease, imageId, offset) {
+  const data = lease.images.get(imageId);
+  if (!data || !Number.isSafeInteger(offset) || offset < 0 || offset >= data.length || offset % PPT_CHUNK_SIZE) {
+    throw syncError('SYNC_PREVIEW_EXPIRED', '幻灯片预览已失效，请重试。', 'The slide preview has expired. Try again.');
+  }
+  const chunk = data.slice(offset, offset + PPT_CHUNK_SIZE);
+  const next = offset + chunk.length;
+  if (next === data.length) lease.images.delete(imageId);
+  return { chunk, next: next < data.length ? next : null };
+}
+
+async function servePptSync(lease, data) {
+  const { action, share, slideId, baseVersion, changes, page, undoId } = data;
+  if (action === 'page-chunk') return pptChunk(lease, data.imageId, data.offset);
+  if (!Object.hasOwn(PPT_SYNC_METHODS, action) ||
+      (['deck-slide', 'deck-save'].includes(action) && (typeof slideId !== 'string' || !PPT_SLIDE.test(slideId))) ||
+      (action === 'deck-save' && (!/^[a-f0-9]{16}$/.test(baseVersion || '') || !Array.isArray(changes) || !changes.length)) ||
+      (action === 'deck-undo' && !/^[a-f0-9]{16}$/.test(undoId || '')) ||
+      (action === 'page' && (!Number.isSafeInteger(page) || page < 1))) {
+    throw syncError('INVALID_SYNC_PACKET', 'PPT 同步请求参数无效。', 'Invalid PowerPoint sync request.');
+  }
+  if ((action === 'deck-save' || action === 'deck-undo') && !lease.writable)
+    throw syncError('READ_ONLY', '此文件授权仅允许读取。', 'This file grant permits reading only.');
+  const { docId, sessionId, access } = lease;
+  const reply = await worker(PPT_SYNC_METHODS[action], { docId, sessionId, access, slideId, page, baseVersion, changes, undoId });
+  if (action === 'deck-state') return {
+    ...pick(reply, ['name', 'lastSlideId', 'slides', 'size']), docId: share, path: reply.name,
+    editing: reply.editing ? syncText('已保存到源设备的副本', 'Saved to a copy on the source device') : null,
+    readOnly: !lease.writable, remote: true, requests: [], history: [],
+    undo: lease.writable && reply.undo ? pick(reply.undo, ['id', 'slideId']) : null,
+  };
+  if (action === 'deck-save') return { ...pick(reply, ['slideId', 'version']), editing: reply.editing ? syncText('源设备的编辑副本', 'the edited copy on the source device') : null };
+  if (action !== 'page') return reply;
+  const { image } = reply;
+  if (!image?.data || image.data.length > PPT_IMAGE_LIMIT) throw syncError('SYNC_RESULT_TOO_LARGE', '幻灯片预览超出传输限制。', 'The slide preview exceeds the transfer limit.');
+  if (lease.images.size >= 8) lease.images.delete(lease.images.keys().next().value);
+  const imageId = crypto.randomUUID();
+  lease.images.set(imageId, image.data);
+  return { ...pick(reply, ['name', 'kind', 'family', 'pageCount', 'page', 'modifiedAt', 'renderer']),
+    docId: share, path: reply.name, image: { ...pick(image, ['mimeType', 'width', 'height']), imageId, ...pptChunk(lease, imageId, 0) } };
+}
+
+async function serveSyncPacket(peer, data) {
+  if (data?.protocol === SYNC_PROTOCOL && data.action === 'ppt-inbox' && Object.keys(data).length === 2) {
+    return [...activeLeases()].filter(([, lease]) => lease.kind === 'ppt' && lease.peer === peer)
+      .map(([ticket, lease]) => ({ ticket, name: lease.name, expiresAt: lease.expiresAt }));
+  }
+  validateSyncPacket(data);
+  const lease = activeLeases().get(data.share);
+  if (!lease || lease.peer !== peer) throw syncError('SYNC_SHARE_UNAVAILABLE', '此设备的文件授权已过期或无效。', 'The file grant for this device is unavailable or has expired.');
+  if (lease.kind === 'ppt') {
+    const result = await servePptSync(lease, data);
+    if (!syncFits(result)) throw syncError('SYNC_RESULT_TOO_LARGE', 'PPT 内容超出同步大小限制。', 'The PowerPoint data exceeds the sync limit.');
+    return result;
+  }
+  if (!['read', 'save'].includes(data.action)) throw syncError('INVALID_SYNC_PACKET', '此授权只能读取或保存 Word 和 Excel。', 'This grant supports Word and Excel reads and saves only.');
+  if (data.action === 'save' && !lease.writable) throw syncError('READ_ONLY', '此文件授权仅允许读取。', 'This file grant permits reading only.');
+  const { docId, sessionId, access } = lease;
+  const request = pick(data, ['unitId', 'range', 'baseVersion', 'edits']);
+  const reply = await worker(data.action === 'read' ? 'doc/unit' : 'doc/save', { ...request, docId, sessionId, access });
+  const result = data.action === 'read' ? reply : { version: reply.version, savedToCopy: Boolean(reply.editing) };
+  if (!syncFits(result)) throw syncError('SYNC_RESULT_TOO_LARGE', '内容超出同步大小限制。Excel 可缩小读取区域。', 'The section exceeds the sync limit. In Excel, request a smaller range.');
+  return result;
+}
+
+async function requestSync(peer, packet, retryBusy = false) {
+  requireSync();
+  let response = await cindy.deviceSync({ op: 'request', peer, data: packet });
+  for (let attempt = 0; retryBusy && !response?.ok && ['SYNC_CONNECTING', 'SYNC_BUSY'].includes(response?.errorCode) && attempt < 4; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
+    response = await cindy.deviceSync({ op: 'request', peer, data: packet });
+  }
+  const reply = syncResponse(response);
+  if (!reply?.ok) throw new ToolError(reply?.code || 'SYNC_FAILED', reply?.message || t('failed'));
+  return reply.result;
+}
+
+MODEL_TOOLS.office_sync_status = async function () {
+  requireSync();
+  const result = await cindy.deviceSync({ op: 'status' });
+  if (!result?.ok) syncResponse(result);
+  return { result };
+};
+
+MODEL_TOOLS.office_sync_share = async function (msg, args, ctx) {
+  requireString(args, 'input');
+  requireString(args, 'peer');
+  optional(args, 'writable', 'boolean');
+  syncContext(ctx, args.writable === true);
+  if (args.peer !== SYNC_LOOPBACK) {
+    requireSync();
+    const status = await cindy.deviceSync({ op: 'status' });
+    if (!status?.ok) syncResponse(status);
+    if (!status.peers?.some((device) => device.deviceId === args.peer)) {
+      throw syncError('SYNC_PEER_UNAVAILABLE', '此设备当前不在可用同步设备列表中。', 'The selected device is not available for sync.');
+    }
+  }
+  const leases = activeLeases();
+  const writable = args.writable === true;
+  if (/\.pptx$/i.test(args.input)) {
+    if (args.peer === SYNC_LOOPBACK) throw syncError('INVALID_SYNC_PACKET', '请为 PPT 选择实际的接收设备。', 'Select a receiving device for PowerPoint.');
+    const { result: ppt } = await callWorker(msg, 'deck/open', { input: args.input, sessionId: ctx.sessionId, ctx });
+    const existing = [...leases].find(([, lease]) => lease.kind === 'ppt' && lease.peer === args.peer &&
+      lease.sessionId === ctx.sessionId && lease.docId === ppt.docId);
+    if (!existing && leases.size >= SYNC_MAX_LEASES) throw syncError('SYNC_LIMIT', '当前文件授权过多，请撤销一项后再试。', 'Revoke an existing file grant before sharing another.');
+    const id = crypto.randomUUID();
+    const expiresAt = Date.now() + SYNC_LEASE_MS;
+    if (existing) leases.delete(existing[0]);
+    leases.set(id, { kind: 'ppt', peer: args.peer, name: ppt.name, writable, docId: ppt.docId,
+      sessionId: ctx.sessionId, access: ctx, expiresAt, images: new Map() });
+    try { persistPptGrants(); } catch (error) {
+      leases.delete(id);
+      if (existing) leases.set(...existing);
+      throw error;
+    }
+    return { result: { share_id: id, kind: 'ppt', name: ppt.name, expiresAt, writable,
+      note: syncText('请在接收设备打开「Office · PPT」。', 'Open Office · PPT on the receiving device.') } };
+  }
+  if (leases.size >= SYNC_MAX_LEASES) throw syncError('SYNC_LIMIT', '当前文件授权过多，请撤销一项后再试。', 'Revoke an existing file grant before sharing another.');
+  const { result: doc } = await callWorker(msg, 'doc/open', { input: args.input, sessionId: ctx.sessionId, ctx });
+  const id = crypto.randomUUID();
+  const expiresAt = Date.now() + SYNC_LEASE_MS;
+  syncLeases.set(id, { peer: args.peer, writable: args.writable === true, docId: doc.docId, sessionId: ctx.sessionId, access: ctx, expiresAt });
+  return { result: { share_id: id, name: doc.name, kind: doc.kind, units: doc.units, expiresAt, writable: args.writable === true } };
+};
+
+MODEL_TOOLS.office_sync_revoke = async function (_msg, args, ctx) {
+  requireString(args, 'share_id');
+  syncContext(ctx, false);
+  const lease = activeLeases().get(args.share_id);
+  if (lease?.sessionId !== ctx.sessionId) return { result: { revoked: false } };
+  syncLeases.delete(args.share_id);
+  if (lease.kind === 'ppt') {
+    try { persistPptGrants(); } catch (error) { syncLeases.set(args.share_id, lease); throw error; }
+  }
+  return { result: { revoked: true } };
+};
+
+MODEL_TOOLS.office_sync_edit = async function (_msg, args, ctx) {
+  requireString(args, 'peer');
+  requireString(args, 'share_id');
+  syncContext(ctx, args.action === 'save');
+  const packet = { protocol: SYNC_PROTOCOL, action: args.action, share: args.share_id,
+    unitId: args.unit_id, range: args.range, baseVersion: args.base_version, edits: args.edits };
+  validateSyncPacket(packet);
+  if (args.peer === SYNC_LOOPBACK) {
+    const lease = activeLeases().get(args.share_id);
+    if (lease?.sessionId !== ctx.sessionId) throw syncError('SYNC_SHARE_UNAVAILABLE', '单机测试授权只在创建它的任务内有效。', 'A loopback grant is only valid in its originating task.');
+    return { result: await serveSyncPacket(SYNC_LOOPBACK, packet) };
+  }
+  return { result: await requestSync(args.peer, packet) };
+};
+
+async function replyToSyncPacket(msg) {
+  if (typeof msg.requestId !== 'string' || typeof msg.peer !== 'string' || msg.peer === SYNC_LOOPBACK) return;
+  let response;
+  try {
+    response = { ok: true, result: await serveSyncPacket(msg.peer, msg.data) };
+  } catch (error) {
+    // File errors from the worker may contain an absolute path. Only grant and
+    // protocol errors have user-facing details on the other device.
+    const code = error instanceof ToolError ? error.code : 'SYNC_FAILED';
+    const message = code.startsWith('SYNC_') || code.startsWith('INVALID_SYNC_') || code === 'READ_ONLY'
+      ? error.message : syncText('文件操作未完成。请在文件所在电脑检查文件，或重新读取当前版本。', 'The edit did not complete. Check the source file or read the current version.');
+    response = { ok: false, code, message };
+  }
+  await cindy.deviceSync({ op: 'reply', requestId: msg.requestId, data: response });
+}
 
 async function askDocument(m) {
   const created = await documentWorker('request', m);
@@ -611,7 +846,6 @@ function onTaskEvent(msg) {
   else if (msg.name === 'did-approval-end') a.approvals.delete(d.requestId);
   else if (msg.name === 'did-user-input-start') a.questions.add(d.requestId);
   else if (msg.name === 'did-user-input-end') a.questions.delete(d.requestId);
-  toPage({ type: 'requests-changed', session: d.sessionId });
 }
 
 /**
@@ -691,11 +925,7 @@ const worker = async (method, params, reqId) => (await callWorker(null, method, 
 
 // The task sidebar (ui/task.html) reaches these operations over BroadcastChannel.
 const PAGE_OPS = {
-  state: async (m) => {
-    const data = await worker('office/preview-state', { sessionId: m.session }, m.reqId);
-    const target = sidebars.get(m.session)?.target;
-    return target ? { ...data, target } : data;
-  },
+  state: (m) => worker('office/preview-state', { sessionId: m.session }, m.reqId),
   page: (m) => worker('office/preview-page', Object.assign({ sessionId: m.session, docId: m.docId, page: m.page },
     m.refresh === true ? { refresh: true } : {}), m.reqId),
   check: (m) => worker('office/preview-check', { sessionId: m.session, docId: m.docId }, m.reqId),
@@ -709,20 +939,13 @@ const PAGE_OPS = {
 //
 // Navigation is retained so a newly mounted editor and an already open editor use the same target.
 const navTargets = new Map(); // sessionId -> { seq, at, docId, slideId, requestId? }
-const pageSeen = new Map();   // sessionId -> when the Office page last asked
 let navSeq = 0;
 function navigate(sessionId, target) {
-  navTargets.set(sessionId, Object.assign({ seq: ++navSeq, at: Date.now() }, target));
-}
-function pageOpen(sessionId) {
-  return Date.now() - (pageSeen.get(sessionId) || 0) < 6000;
+  const navigation = { seq: ++navSeq, at: Date.now(), ...target };
+  navTargets.set(sessionId, navigation);
+  return navigation;
 }
 const NAV_FRESH_MS = 2 * 60 * 1000;
-const sidebars = new Map();
-const BRIDGE_MAX_IDLE_MS = 20_000;
-const BRIDGE_WRITE_WAIT_MS = 6_000;
-const EDIT_OPS = ['deck-save', 'deck-undo', 'deck-resolve', 'doc-save', 'doc-undo', 'doc-resolve'];
-
 function documentWorker(method, m) {
   const fields = pick(m, ['docId', 'unitId', 'range', 'remember', 'baseVersion', 'edits',
     'instruction', 'targetId', 'requestId', 'action', 'delivery', 'offset']);
@@ -743,40 +966,61 @@ async function openEditorTarget(m) {
   return { docId: m.docId, ...(slide ? { slideId: slide.slideId } : {}) };
 }
 
-// A taskView has no host tool context. The card passes fresh host permission to each queued
-// save/apply/undo by calling editor-poll. Its last response is for button state only.
-function queueSidebarEdit(op, m) {
-  const editor = sidebars.get(m.session);
-  const error = () => new ToolError('EDITOR_DISCONNECTED', t('editorDisconnected'));
-  if (!editor || Date.now() - editor.checkedAt > BRIDGE_WRITE_WAIT_MS || editor.pending) throw error();
-  return new Promise((resolve, reject) => {
-    const pending = { op, args: pick(m, UI_FIELDS), reqId: m.reqId, resolve, reject, timer: null };
-    pending.timer = setTimeout(() => {
-      if (editor.pending === pending) editor.pending = null;
-      reject(error());
-    }, BRIDGE_WRITE_WAIT_MS);
-    editor.pending = pending;
-  });
+function uiData(data) {
+  return { mcp: true, result: { content: [{ type: 'text', text: JSON.stringify({ ok: true }) }], structuredContent: data } };
 }
 
-async function pollSidebar(m) {
-  const editor = sidebars.get(m.session);
-  if (!editor || editor.cardDocId !== m.docId || Date.now() - editor.usedAt > BRIDGE_MAX_IDLE_MS) return { active: false };
-  editor.checkedAt = Date.now();
-  editor.readOnly = m.access.readOnly !== false || m.access.local !== true;
-  const pending = editor.pending;
-  if (pending) {
-    editor.pending = null;
-    clearTimeout(pending.timer);
-    try {
-      const result = await UI_OPS[pending.op]({ ...pending.args, session: m.session, access: m.access, reqId: pending.reqId });
-      pending.resolve(result);
-    } catch (error) {
-      pending.reject(error);
-    }
+async function remotePptInbox() {
+  requireSync();
+  const status = await cindy.deviceSync({ op: 'status' });
+  if (!status?.ok) syncResponse(status);
+  if (status.online === false) throw syncError('SYNC_OFFLINE', '设备同步尚未连接，请确认两台电脑在线。', 'Device sync is offline. Make sure both computers are online.');
+  const peers = (status.peers || []).filter((peer) => SYNC_DEVICE.test(peer.deviceId));
+  const results = await Promise.allSettled(peers.map(async (peer) => {
+    const shares = await requestSync(peer.deviceId, { protocol: SYNC_PROTOCOL, action: 'ppt-inbox' }, true);
+    if (!Array.isArray(shares)) return [];
+    return shares.filter((share) => SYNC_TICKET.test(share?.ticket || '') && typeof share.name === 'string' &&
+      Number.isFinite(share.expiresAt) && share.expiresAt > Date.now()).map((share) => ({
+      docId: share.ticket, name: share.name, path: `${share.name} · ${peer.deviceName || peer.deviceId.slice(0, 8)}`,
+      editable: true, peer: peer.deviceId, expiresAt: share.expiresAt,
+    }));
+  }));
+  if (results.length && results.every((entry) => entry.status === 'rejected')) {
+    throw syncError('SYNC_INBOX_UNAVAILABLE', '无法读取对端共享。请确认两台电脑已安装支持远程 PPT 的 Office 插件，并启用设备同步。', 'Cannot read shares. Install Office with remote PowerPoint support and enable device sync on both computers.');
   }
-  return { active: true };
+  const docs = results.flatMap((entry) => entry.status === 'fulfilled' ? entry.value : []).sort((a, b) => b.expiresAt - a.expiresAt);
+  return { docs, current: docs[0]?.docId ?? null };
 }
+
+MODEL_TOOLS.office_remote_ppt_ui = async function (_msg, args, ctx) {
+  const { op, ticket, sourceDeviceId } = args;
+  if (ctx?.sessionId) throw syncError('INVALID_SYNC_PACKET', '请在本机打开「Office · PPT」。', 'Open Office · PPT on your computer.');
+  if (op === 'state') return uiData(await remotePptInbox());
+  if (!SYNC_TICKET.test(ticket || '') || !SYNC_DEVICE.test(sourceDeviceId || '') || !Object.hasOwn(PPT_SYNC_METHODS, op)) {
+    throw syncError('INVALID_SYNC_PACKET', '远程 PPT 侧栏参数无效。', 'Invalid remote PowerPoint sidebar request.');
+  }
+  const ask = (action, fields) => {
+    const packet = { protocol: SYNC_PROTOCOL, action, share: ticket, ...fields };
+    validateSyncPacket(packet);
+    return requestSync(sourceDeviceId, packet, true);
+  };
+  const reply = await ask(op, pick(args, ['slideId', 'baseVersion', 'changes', 'page', 'undoId']));
+  if (op === 'page') {
+    const { imageId, chunk, next, ...meta } = reply.image;
+    let data = '';
+    let part = { chunk, next };
+    for (;;) {
+      if (typeof part.chunk !== 'string' || !part.chunk.length || part.chunk.length > PPT_CHUNK_SIZE ||
+          data.length + part.chunk.length > PPT_IMAGE_LIMIT) throw syncError('INVALID_SYNC_PACKET', '幻灯片预览数据无效。', 'Invalid slide preview data.');
+      data += part.chunk;
+      if (part.next === null) break;
+      if (part.next !== data.length || part.chunk.length !== PPT_CHUNK_SIZE) throw syncError('INVALID_SYNC_PACKET', '幻灯片预览数据无效。', 'Invalid slide preview data.');
+      part = await ask('page-chunk', { imageId, offset: part.next });
+    }
+    reply.image = { ...meta, data };
+  }
+  return uiData(reply);
+};
 
 const UI_OPS = {
   // The card lists its own deck; the Office page lists the task's presentations, latest first.
@@ -809,56 +1053,15 @@ const UI_OPS = {
   'doc-cancel': (m) => cancelRequest(m, 'doc'),
   'doc-resolve': (m) => documentWorker('resolve', m),
   'doc-export': (m) => documentWorker('export', m),
-  'open-sidebar': async (m) => {
-    const sessionId = m.session;
-    const target = await openEditorTarget(m);
-    navigate(sessionId, target);
-    // Named cards can open the native MCP App editor. Ordinary cards open the taskView editor.
-    if (m.taskSidebar === true) {
-      const now = Date.now();
-      for (const [id, editor] of sidebars) {
-        if (id !== sessionId && !editor.pending && now - editor.usedAt > BRIDGE_MAX_IDLE_MS) sidebars.delete(id);
-      }
-      const editor = sidebars.get(sessionId) || {};
-      Object.assign(editor, { target, cardDocId: m.docId, usedAt: now, checkedAt: now,
-        readOnly: m.access.readOnly !== false || m.access.local !== true });
-      sidebars.set(sessionId, editor);
-      const opened = await cindy.taskView({ sessionId });
-      if (!opened || !opened.ok) {
-        if (sidebars.get(sessionId) === editor) sidebars.delete(sessionId);
-        throw new ToolError('SIDEBAR_UNAVAILABLE', t('sidebarUnavailable', opened && opened.message));
-      }
-      toPage({ type: 'show', session: sessionId, ...target });
-    }
-    return { target };
-  },
-  'editor-poll': pollSidebar,
-  // The Office page: anything new to show?
+  'open-sidebar': async (m) => ({ target: navigate(m.session, await openEditorTarget(m)) }),
   nav: (m) => {
-    pageSeen.set(m.session, Date.now());
-    const n = navTargets.get(m.session);
-    const after = Number.isInteger(m.after) ? m.after : 0;
-    if (n && n.seq > after && Date.now() - n.at < NAV_FRESH_MS) return n;
-    return { seq: n ? Math.max(n.seq, after) : after };
+    const target = navTargets.get(m.session);
+    return target && Date.now() - target.at < NAV_FRESH_MS ? target : {};
   },
 };
-const UI_FIELDS = ['docId', 'slideId', 'remember', 'from', 'count', 'page', 'refresh', 'baseVersion', 'changes', 'instruction', 'selection', 'replaces', 'requestId', 'action', 'offset', 'after', 'taskSidebar', 'unitId', 'range', 'edits', 'targetId'];
+const UI_FIELDS = ['docId', 'slideId', 'remember', 'from', 'count', 'page', 'refresh', 'baseVersion', 'changes', 'instruction', 'selection', 'replaces', 'requestId', 'action', 'offset', 'unitId', 'range', 'edits', 'targetId'];
 const UI_DOCLESS = new Set(['state', 'nav']);
 
-for (const op of ['deck-slide', 'deck-ask', 'deck-cancel', 'deck-proposal-preview', 'deck-export',
-  'doc-unit', 'doc-ask', 'doc-cancel', 'doc-export']) PAGE_OPS[op] = UI_OPS[op];
-for (const op of EDIT_OPS) PAGE_OPS[op] = (m) => queueSidebarEdit(op, m);
-PAGE_OPS['deck-state'] = (m) => sidebarState(m, 'deck');
-PAGE_OPS['doc-state'] = (m) => sidebarState(m, 'doc');
-async function sidebarState(m, type) {
-  const editor = sidebars.get(m.session);
-  const now = Date.now();
-  pageSeen.set(m.session, now);
-  if (editor) editor.usedAt = now;
-  const disconnected = !editor || now - editor.checkedAt > BRIDGE_WRITE_WAIT_MS;
-  const state = await stateWithProgress(m, type);
-  return { ...state, readOnly: disconnected || editor.readOnly, disconnected };
-}
 servePage(channel, PAGE_OPS, true);
 
 /**
@@ -876,7 +1079,7 @@ MODEL_TOOLS.presentation_ui = async function (msg, args, ctx) {
   const m = { session: ctx.sessionId, access: ctx, reqId: `call:${msg.callId}` };
   for (const key of UI_FIELDS) if (args[key] !== undefined) m[key] = args[key];
   const data = await handler(m);
-  return { mcp: true, result: { content: [{ type: 'text', text: JSON.stringify({ ok: true }) }], structuredContent: data } };
+  return uiData(data);
 };
 
 // The settings page only reads what is installed on this computer; nothing is downloaded.
@@ -886,6 +1089,10 @@ servePage(settingsChannel, {
 }, false);
 
 cindy.onHostMessage(async (msg) => {
+  if (msg.type === 'device-sync-request') {
+    await replyToSyncPacket(msg).catch(() => {}); // The sender receives the host timeout if delivery was lost.
+    return;
+  }
   if (msg.type === 'event' && TASK_EVENTS.has(msg.name)) { onTaskEvent(msg); return; }
   if (msg.type === 'event' && msg.name === 'node-notification') {
     if (msg.method === 'progress' && msg.params) {
@@ -917,7 +1124,7 @@ cindy.onHostMessage(async (msg) => {
     const out = await handler(msg, args, ctx);
     await send(msg, Object.assign({ ok: true, result: out.result }, out.images ? { images: out.images } : {}));
   } catch (error) {
-    if (msg.tool === 'presentation_ui') {
+    if (msg.tool === 'presentation_ui' || msg.tool === 'office_remote_ppt_ui') {
       // Pages read isError; the code lets the editor react (e.g. VERSION_CONFLICT).
       const code = error instanceof ToolError ? error.code : 'OFFICE_ERROR';
       const message = (error && error.message) || t('failed');

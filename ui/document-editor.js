@@ -22,7 +22,6 @@
       editedCopy: 'Edited copy',
       editedCopyTip: (p) => `Saved copy: ${p} (original unchanged)`,
       readOnly: 'Read-only (plan mode)',
-      disconnected: 'Editing paused. Click the file card or open Office from the title bar.',
       unsaved: (n) => `${n} unsaved`,
       save: 'Save',
       saving: 'Saving…',
@@ -132,7 +131,6 @@
       editedCopy: '已保存副本',
       editedCopyTip: (p) => `编辑副本：${p}（原文件保持不变）`,
       readOnly: '只读（计划模式）',
-      disconnected: '编辑已暂停，请重新点击文件卡片或从标题栏打开 Office。',
       unsaved: (n) => `${n} 处未保存`,
       save: '保存',
       saving: '正在保存…',
@@ -323,7 +321,6 @@
   let asking = false;
   const resolvingIds = new Set();
   let pollTimer = 0;
-  let tickTimer = 0;
   let openSeq = 0;
   let unitSeq = 0;
   let modalOpenByUs = false;
@@ -520,7 +517,7 @@
   const docIdOf = () => (docState && docState.docId) || (P.doc && P.doc.docId);
   const isWord = () => (docState && docState.kind === 'word') || (currentUnit && currentUnit.kind === 'word');
   const isExcel = () => (docState && docState.kind === 'excel') || (currentUnit && currentUnit.kind === 'excel');
-  const isWritable = () => Boolean(docState && !docState.readOnly && !docState.disconnected);
+  const isWritable = () => Boolean(docState && !docState.readOnly);
 
   function unitById(id) {
     return docState && docState.units ? docState.units.find((u) => u.id === id) || null : null;
@@ -606,15 +603,11 @@
     return ['sent', 'queued', 'working'].includes(phase) && seconds > 600 ? `${text} ${T.progLong}` : text;
   }
 
-  function startTickTimer() {
-    clearInterval(tickTimer);
-    tickTimer = setInterval(() => {
-      if (!active || !docState) return;
-      for (const el of root.querySelectorAll('[data-doc-progress]')) {
-        const req = (docState.requests || []).find((r) => r.requestId === el.dataset.docProgress);
-        if (req) el.textContent = progressText(req);
-      }
-    }, 1000);
+  function refreshProgressLabels() {
+    for (const el of root.querySelectorAll('[data-doc-progress]')) {
+      const request = docState.requests.find((r) => r.requestId === el.dataset.docProgress);
+      if (request) el.textContent = progressText(request);
+    }
   }
 
   // ------------------------------------------------------------------ Draft protection
@@ -654,6 +647,7 @@
   async function loadState(docId) {
     const id = docId || docIdOf();
     const next = await P.ask('doc-state', { docId: id });
+    if (!active || docIdOf() !== id) return null;
     docState = next;
     P.setDoc({
       docId: next.docId,
@@ -726,7 +720,7 @@
   async function saveEdits() {
     if (!active || !docState || !currentUnit || saving) return false;
     if (!isWritable()) {
-      status(docState.disconnected ? T.disconnected : T.readOnly, true);
+      status(T.readOnly, true);
       return false;
     }
     commitActiveCellEdit(false);
@@ -782,7 +776,10 @@
       return false;
     } finally {
       saving = false;
-      if (active) renderToolbar();
+      if (active) {
+        P.renderChrome();
+        renderToolbar();
+      }
     }
   }
 
@@ -989,7 +986,7 @@
     if (resolvingIds.has(r.requestId)) return;
     if (action === 'apply') {
       if (!isWritable()) {
-        status(docState.disconnected ? T.disconnected : T.readOnly, true);
+        status(T.readOnly, true);
         return;
       }
       if (drafts.size > 0) {
@@ -1064,7 +1061,6 @@
     if (!s) return '';
     return JSON.stringify([
       s.readOnly,
-      s.disconnected,
       s.editing,
       s.undo && s.undo.unitId,
       (s.units || []).map((u) => [u.id, u.label]),
@@ -1077,7 +1073,8 @@
 
   function schedulePoll() {
     clearTimeout(pollTimer);
-    if (!active || !docState) return;
+    if (!active || !docState || document.visibilityState !== 'visible' ||
+        !(docState.requests || []).some((r) => r.status === 'waiting' && !isStuckPhase(phaseOf(r)))) return;
     pollTimer = setTimeout(pollNow, 4000);
   }
 
@@ -1098,18 +1095,21 @@
       renderBanners();
       syncWorkspaceMarks();
       renderAiDock();
-      // If readOnly / disconnected flipped, rebuild workspace inputs to enable/disable cleanly.
+      // If readOnly flipped, rebuild workspace inputs to enable/disable cleanly.
       if (isWritable() !== prevWritable && !drafts.size) {
         renderWorkspace();
         renderExcelBar();
       }
     }
+    refreshProgressLabels();
     schedulePoll();
   }
 
-  document.addEventListener('visibilitychange', () => {
+  function refreshVisible() {
     if (active && document.visibilityState === 'visible') pollNow();
-  });
+  }
+  document.addEventListener('visibilitychange', refreshVisible);
+  window.addEventListener('focus', refreshVisible);
 
   // ------------------------------------------------------------------ Navigation (units & Excel ranges)
   async function navigateUnit(unitId, range, opts) {
@@ -2094,7 +2094,7 @@
     }
     card.append(diffList);
 
-    const discardDisabled = busyReq || Boolean(docState && docState.disconnected);
+    const discardDisabled = busyReq;
     if (r.conflict) {
       card.append(h('div', { class: 'de-banner' }, h('span', { class: 'de-banner-msg', text: T.conflict })));
       card.append(h('div', { class: 'de-card-actions' },
@@ -2236,7 +2236,6 @@
       renderAll({ rebuildWorkspace: true });
     }
 
-    startTickTimer();
     schedulePoll();
   }
 
@@ -2244,7 +2243,6 @@
     if (!active) return;
     active = false;
     clearTimeout(pollTimer);
-    clearInterval(tickTimer);
     if (modalOpenByUs) closeModal();
 
     docState = null;
@@ -2281,9 +2279,7 @@
 
   function chrome() {
     syncLang();
-    els.meta.textContent = docState && (docState.disconnected || docState.readOnly)
-      ? (docState.disconnected ? T.disconnected : T.readOnly)
-      : '';
+    els.meta.textContent = docState?.readOnly ? T.readOnly : '';
     els.meta.title = els.meta.textContent;
     if (docState) {
       const tip = [docState.path || docState.name, docState.editing ? `→ ${docState.editing}` : ''].filter(Boolean).join(' ');
@@ -2392,12 +2388,6 @@
     schedulePoll();
   }
 
-  function requestsChanged() {
-    if (active && docState && (docState.requests || []).some((r) => r.status === 'waiting')) {
-      pollNow();
-    }
-  }
-
   function locale() {
     syncLang();
     if (!active) return;
@@ -2428,7 +2418,6 @@
     fileChanged,
     leave,
     proposal,
-    requestsChanged,
     locale,
     relayout,
   };

@@ -11,7 +11,7 @@ GitHub: [RuisongZhou/cindy-office](https://github.com/RuisongZhou/cindy-office).
 | `document_render` | Renders pages, slides or sheets to PNG so the AI can check layout, overflow, overlap and fonts. |
 | `document_convert` | Converts legacy `.doc/.xls/.ppt` to `.docx/.xlsx/.pptx`, or documents to PDF, CSV, ODF, RTF, TXT or HTML. |
 | `document_recalculate` | Recalculates every formula, saves the results and lists error cells such as `#REF!` or `#DIV/0!`. |
-| `document_preview` | Opens the file in the **Office** tab of the task's right sidebar. Page through, zoom, and switch between files previewed in the task. It reloads when the file changes. |
+| `document_preview` | Opens the file in the **Office Preview** tab of the task's right sidebar. Page through, zoom, and switch between files previewed in the task. It reloads when the file changes. |
 | `document_inspect` | Reads the structure of a docx / xlsx / pptx (outline, text, any element by path or search). |
 | `document_edit` | Edits a docx / xlsx / pptx in place while keeping its formatting: text, find & replace, tables, cells and formulas, slides, shapes, pictures, charts. All changes apply together or not at all; the previous version is kept for a day. |
 | `document_check` | Finds problems: structure errors that make Office ask to repair the file, stale or failing formulas, numbers too wide for their column, broken references. |
@@ -33,7 +33,7 @@ Select a paragraph or a cell and describe what to change. The current task or it
 
 ### Editing slides together with the AI
 
-Click a thumbnail in the reply to open the **Office** sidebar editor at that slide. The editor shows the deck as one vertically scrolling column. Editing, asking the AI and downloading happen there. If the card is no longer connected, reopen the editor from **Office** in the task title bar to keep editing.
+Click a thumbnail in the reply to open the **Office** sidebar editor at that slide. The editor shows the deck as one vertically scrolling column. Editing, asking the AI and downloading happen there. The editor stays available after the chat card scrolls offscreen. On Cindy clients that cannot open the native sidebar from the card, open **Office** from the task title bar on the computer running the task.
 
 - **All slides in one scrolling column.** The slide in the upper part of the view is the current slide (outlined); "Ask AI" works on it. Scrolled to the end, the last slide fills the view and is current. Below the slides there is only the AI panel: requests and proposals.
 - **Click any text on the slide** for a menu: **Ask for a change** opens a chat anchored to that element: describe the change, the request goes into the conversation, and the AI's proposal comes back in the chat with Apply / Discard. Follow-ups (“shorter still”) continue the same thread, and the AI sees the earlier requests and its last proposal. **Edit text** edits it yourself in a small editor. Enter starts a new paragraph, Shift+Enter a line break; changed text keeps the format of the text it replaces. Empty decorative shapes are not offered.
@@ -46,6 +46,14 @@ Changes are saved to a copy, `<name>.edited.pptx`, next to the original; the ori
 Requests from the sidebar are added to the conversation as messages sent by the plugin (Cindy asks you to allow this when the plugin is installed, updated or first used); if that is not possible, the sidebar copies the instruction, with the slide and request id, for you to paste and send.
 
 It also installs an **office** skill that tells the AI how to edit Office files without silently losing formatting (run formatting in Word, East Asian fonts, text overflow in slides, formula results in Excel).
+
+### Device sync prototype
+
+Use `office_sync_share` to grant one device access to a local DOCX or XLSX for 15 minutes. Grants are read-only by default. With explicit write access, `office_sync_edit` can read a section and save edits to a copy using the returned version. The issuing task can revoke the grant with `office_sync_revoke`.
+
+To exercise the Word or Excel channel on one machine, use `peer: "loopback"` in the same task.
+
+For PowerPoint, install Office from the same source and enable device sync on both computers. In the task containing the PPTX, use `office_sync_share` to select a file and its receiving computer. Set `writable: true` when editing is authorized. Click **Office · PPT** on the receiving computer to open shared presentations in its native sidebar. Save and Undo operate on the edited copy on the source computer. Share the file again when the grant expires.
 
 ## Requirements
 

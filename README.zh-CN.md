@@ -11,7 +11,7 @@ GitHub：[RuisongZhou/cindy-office](https://github.com/RuisongZhou/cindy-office)
 | `document_render` | 把页面、幻灯片或工作表渲染成 PNG，让 AI 检查版面、文字溢出、重叠和字体。 |
 | `document_convert` | 把旧版 `.doc/.xls/.ppt` 转成 `.docx/.xlsx/.pptx`，或把文档转成 PDF、CSV、ODF、RTF、TXT、HTML。 |
 | `document_recalculate` | 重算全部公式并保存结果，列出 `#REF!`、`#DIV/0!` 等错误单元格。 |
-| `document_preview` | 在任务右侧栏的 **Office** 页签打开文件，可以翻页、缩放和切换本任务预览过的文件。文件改动后自动刷新。 |
+| `document_preview` | 在任务右侧栏的 **Office 预览**页签打开文件，可以翻页、缩放和切换本任务预览过的文件。文件改动后自动刷新。 |
 | `document_inspect` | 读取 docx / xlsx / pptx 的结构（大纲、正文、按路径或查询读任意元素）。 |
 | `document_edit` | 直接修改 docx / xlsx / pptx 并保留原有格式：文字、查找替换、表格、单元格和公式、幻灯片、形状、图片、图表。所有改动要么一起生效、要么都不生效；旧版本保留一天。 |
 | `document_check` | 找问题：会让 Office 提示修复的结构错误、过期或出错的公式、超出列宽的数字、失效引用等。 |
@@ -33,7 +33,7 @@ GitHub：[RuisongZhou/cindy-office](https://github.com/RuisongZhou/cindy-office)
 
 ### 和 AI 一起改幻灯片
 
-点击回复卡片里的缩略图，右侧栏的 **Office** 编辑器会打开并定位到对应页。所有幻灯片在编辑器中纵向连续排列，可在这里手动编辑、向 AI 提要求和下载。如果卡片断开连接，可以从任务标题栏的 **Office** 重新打开编辑器继续修改。
+点击回复卡片里的缩略图，右侧栏的 **Office** 编辑器会打开并定位到对应页。所有幻灯片在编辑器中纵向连续排列，可在这里手动编辑、向 AI 提要求和下载。打开编辑器后，即使聊天卡片滚出视野，也可以继续编辑。如果当前 Cindy 客户端无法从卡片打开原生侧栏，请在运行任务的电脑上从任务标题栏打开 **Office**。
 
 - **所有幻灯片连续滚动显示**。视图上部的那一页是当前页（带边框），「让 AI 修改此页」针对它；滚到底时最后一页占满视图，也成为当前页。幻灯片下方只保留 AI 面板：请求和修改建议。
 - **点幻灯片上的任意文字**会弹出菜单：「提出修改要求」在这个元素旁打开对话框，写下要求后请求加入对话，AI 的修改建议回到这个对话框里，可以应用或放弃；接着说「再短一点」会延续同一段对话，AI 能看到之前的要求和它上一次的建议。「编辑文字」则自己动手改。回车另起一段，Shift+回车段内换行；改动的文字沿用被替换文字的格式。空的装饰形状不会被选中。
@@ -46,6 +46,14 @@ GitHub：[RuisongZhou/cindy-office](https://github.com/RuisongZhou/cindy-office)
 侧栏发出的请求以「由插件发送」的消息加入对话（安装、更新或第一次使用时，Cindy 会请你允许插件向任务发消息），做不到时侧栏会复制带页码和请求编号的修改指令，粘贴到输入框发送即可。
 
 插件还会装一个 **office** 技能，告诉 AI 编辑 Office 文件时怎样避免悄悄丢格式（Word 的 run 格式、中日韩字体、幻灯片文字溢出、Excel 公式结果等）。
+
+### 设备同步原型
+
+用 `office_sync_share` 为本机任务中的单个 DOCX 或 XLSX 建立 15 分钟授权。默认只读。显式允许写入时，接收方可以保存到编辑副本。用 `office_sync_edit` 先读取段落组或单元格区域，再带上返回的版本保存。`office_sync_revoke` 可在授权来源任务撤销授权。
+
+单机验证 Word 或 Excel 时，在同一任务中把两个工具的 `peer` 均设为 `loopback`。
+
+跨电脑编辑 PPT 时，两台电脑需安装同一来源的 Office 插件并启用设备同步。在文件所在的任务中，用 `office_sync_share` 将指定 PPTX 共享给接收电脑。允许编辑时明确指定 `writable: true`。在接收电脑点击全局导航中的 **Office · PPT**，Office 会在本机侧栏打开已共享的文件。可刷新列表或切换其他已共享文件。保存和撤销作用于源电脑的编辑副本。授权到期后，在源任务重新共享。
 
 ## 需要什么
 

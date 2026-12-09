@@ -14,15 +14,15 @@
     "en": "locales/en.json",
     "zh-CN": "locales/zh-CN.json"
   },
-  "version": "0.14.0",
-  "releaseNotes": "新增 Word 和 Excel 侧栏编辑。打开 .docx 或 .xlsx 后，可以修改 Word 段落、Excel 单元格和普通公式。保存到原文件旁的副本，支持撤销和下载。\n可从选中的段落或单元格向当前任务或伙伴发出修改请求，在侧栏审阅修改前后内容，再应用或放弃。仅通过审核的改动才会写入副本，文件变更时会提示版本冲突。\n沿用 Office 任务侧栏与文件卡片，支持中英文和明暗主题。\n保留 OfficeCLI 安装提示词与安装检测改进。",
+  "version": "0.14.4",
+  "releaseNotes": "加入实验性的 Office 设备同步通道，支持在明确授权后读取和保存 Word 段落或 Excel 单元格。提供仅限原任务的单机环回测试。",
   "entry": "main.js",
   "launch": "on-demand",
   "command": "office",
   "settingsHtml": "settings.html",
   "sessionContext": true,
   "taskView": {
-    "title": "Office",
+    "title": "Office Preview",
     "html": "ui/task.html"
   },
   "tools": [
@@ -690,7 +690,6 @@
               "deck-slide",
               "deck-thumbs",
               "open-sidebar",
-              "editor-poll",
               "nav",
               "deck-save",
               "deck-undo",
@@ -735,10 +734,6 @@
           },
           "refresh": {
             "type": "boolean"
-          },
-          "after": {
-            "type": "integer",
-            "minimum": 0
           },
           "baseVersion": {
             "type": "string"
@@ -797,9 +792,6 @@
             "type": "integer",
             "minimum": 0
           },
-          "taskSidebar": {
-            "type": "boolean"
-          },
           "unitId": {
             "type": "string",
             "maxLength": 32,
@@ -842,6 +834,153 @@
         },
         "required": [
           "op"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "office_remote_ppt_ui",
+      "description": "Read or update the granted PowerPoint from the viewing device's native Office sidebar.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "op": { "enum": ["state", "deck-state", "deck-slide", "page", "check", "deck-save", "deck-undo"] },
+          "sourceDeviceId": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+          "ticket": { "type": "string", "pattern": "^[a-f0-9-]{36}$" },
+          "slideId": { "type": "string", "pattern": "^[0-9]{1,10}$" },
+          "baseVersion": { "type": "string", "pattern": "^[a-f0-9]{16}$" },
+          "changes": { "type": "array", "items": { "type": "object" }, "minItems": 1, "maxItems": 100 },
+          "page": { "type": "integer", "minimum": 1 },
+          "undoId": { "type": "string", "pattern": "^[a-f0-9]{16}$" }
+        },
+        "required": ["op"],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "office_sync_status",
+      "description": "List Cindy sync peers for the experimental Office channel. Use only when the user requests an Office sync test, remote share, or remote edit.",
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "office_sync_share",
+      "description": "Grant one explicitly selected device access to one DOCX, XLSX or PPTX in this local task for 15 minutes. Only use when the user explicitly names the file and device. Ask for writable access only when explicitly requested. This grant permits the selected device to save to an edited copy until revoked or expired. PPTX files appear in the receiving device’s Remote PowerPoint view.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string",
+            "minLength": 1,
+            "description": "DOCX, XLSX or PPTX path in the current task working folder."
+          },
+          "peer": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Approved peer device ID from office_sync_status. Use loopback for the single-machine test."
+          },
+          "writable": {
+            "type": "boolean",
+            "description": "Allow writing an edited copy, default false."
+          }
+        },
+        "required": [
+          "input",
+          "peer"
+        ],
+        "additionalProperties": false
+      },
+      "approval": "each-call"
+    },
+    {
+      "name": "office_sync_edit",
+      "description": "Read a section or save edits through the experimental Office sync channel. Save only when explicitly requested. Read first and reuse the section ID, exact range and version. If a request times out, read to check whether it took effect before retrying.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "peer": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "description": "Approved peer device ID from office_sync_status. Use loopback for the single-machine test."
+          },
+          "share_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9-]{36}$",
+            "description": "A short-lived, peer-bound share_id returned by office_sync_share."
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "read",
+              "save"
+            ]
+          },
+          "unit_id": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "A Word paragraph group or Excel worksheet ID. For save, use the exact value returned by read."
+          },
+          "range": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "Excel only. A cell or range such as A1:J20. For save, reuse the range from read."
+          },
+          "base_version": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "edits": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 360,
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 16
+                },
+                "value": {
+                  "type": "string",
+                  "maxLength": 32767
+                }
+              },
+              "required": [
+                "id",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "peer",
+          "share_id",
+          "action"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "office_sync_revoke",
+      "description": "Revoke an Office sync share from the same local task that created it.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "share_id": {
+            "type": "string",
+            "pattern": "^[a-f0-9-]{36}$",
+            "description": "A short-lived, peer-bound share_id returned by office_sync_share."
+          }
+        },
+        "required": [
+          "share_id"
         ],
         "additionalProperties": false
       }
@@ -898,6 +1037,7 @@
             "app"
           ]
         },
+        "office_remote_ppt_ui": { "visibility": ["app"] },
         "document_open": {
           "resourceUri": "ui://office-kit/deck-editor",
           "visibility": [
@@ -919,9 +1059,21 @@
           "title": "Office",
           "resourceUri": "ui://office-kit/deck-editor",
           "scope": "task"
+        },
+        {
+          "id": "remote-ppt-editor",
+          "title": "Office · PPT",
+          "resourceUri": "ui://office-kit/deck-editor",
+          "scope": "global"
         }
       ],
       "contributions": [
+        {
+          "id": "open-remote-ppt",
+          "title": "Office · PPT",
+          "position": "sidebar.navigation",
+          "view": "remote-ppt-editor"
+        },
         {
           "id": "edit-slides",
           "title": "Office",
@@ -948,5 +1100,6 @@
         "context"
       ]
     }
-  }
+  },
+  "deviceSync": true
 }

@@ -7,6 +7,7 @@
     en: {
       emptyTitle: 'No document open',
       emptyHint: 'Ask the AI to open or preview an Office file.',
+      remoteHint: 'Share a PPTX to this computer from its source task, then refresh here.',
       rendering: (n) => `Rendering page ${n}…`, loading: 'Loading…', checking: 'Reloading…',
       page: 'page', slide: 'slide', sheet: 'sheet',
       count: (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'}`, of: (i, n) => `${i} / ${n}`, by: (name) => `rendered by ${name}`,
@@ -20,6 +21,7 @@
     zh: {
       emptyTitle: '暂无打开的文档',
       emptyHint: '让 AI 打开或预览 Office 文件即可在此查看。',
+      remoteHint: '请在文件所在的任务中将 PPT 共享到这台电脑，然后在这里刷新。',
       rendering: (n) => `正在渲染第 ${n} 页…`, loading: '正在加载…', checking: '正在刷新…',
       page: '页', slide: '页', sheet: '个工作表',
       count: (n, unit) => `${n} ${unit}`, of: (i, n) => `${i} / ${n}`, by: (name) => `${name} 渲染`,
@@ -81,8 +83,6 @@
       else firstShow = m;
       return;
     }
-    if (m.type === 'proposal' && m.session === session) { if (hooks.proposal) hooks.proposal(m); return; }
-    if (m.type === 'requests-changed' && m.session === session) { if (hooks.requestsChanged) hooks.requestsChanged(); return; }
     if (m.type === 'locale') loadLocale().then(() => { renderChrome(); if (hooks.locale) hooks.locale(); });
   };
 
@@ -144,7 +144,7 @@
 
   function renderChrome() {
     els.emptyTitle.textContent = t.emptyTitle;
-    els.emptyHint.textContent = t.emptyHint;
+    els.emptyHint.textContent = embed?.kind === 'remote-ppt' ? t.remoteHint : t.emptyHint;
     for (const [el, label] of [[els.prev, t.prev], [els.next, t.next], [els.refresh, t.refresh], [els.zoomIn, t.zoomIn], [els.zoomOut, t.zoomOut], [els.zoomFit, t.zoomFit], [els.docs, t.docs], [els.pageSelect, t.pages]]) {
       el.title = label;
       el.setAttribute('aria-label', label);
@@ -192,7 +192,7 @@
     }
     const ready = Boolean(doc) && !busy;
     els.docs.disabled = busy || docs.length <= 1;
-    els.refresh.disabled = !ready;
+    els.refresh.disabled = embed?.kind === 'remote-ppt' ? busy : !ready;
     if (!(hooks.active && hooks.active())) {
       els.prev.disabled = !ready || doc.page <= 1;
       els.next.disabled = !ready || doc.page >= doc.pageCount;
@@ -274,7 +274,7 @@
     const slides = { ...hooks };
     let editor = slides;
     for (const name of ['active', 'close', 'chrome', 'step', 'select', 'reload', 'fileChanged',
-      'leave', 'requestsChanged', 'locale', 'relayout']) {
+      'leave', 'locale', 'relayout']) {
       hooks[name] = (...args) => editor[name]?.(...args);
     }
     hooks.open = async (summary, options) => {
@@ -295,19 +295,24 @@
     };
   }
 
+  let startup;
   async function start() {
-    installEditors();
     if (embed) {
       await embed.ready;
-      if (embed.kind === 'document-card') return;
+      if (embed.kind === 'summary-card') return;
       session = embed.transport.session;
     }
+    return startup ||= startView();
+  }
+
+  async function startView() {
+    if (embed) installEditors();
     await loadLocale();
     renderChrome();
     if (!session) return;
     try {
       const state = await refreshList();
-      const target = firstShow || (embed ? embed.transport.initial : state.target);
+      const target = firstShow || embed?.transport.initial;
       started = true;
       firstShow = null;
       if (target && docs.some((item) => item.docId === target.docId)) {
@@ -345,7 +350,7 @@
   }
 
   // Reload by itself when the file changes (e.g. the AI edited it), only while the page is visible.
-  setInterval(async () => {
+  async function checkFile() {
     if (!doc || busy || checking || document.visibilityState !== 'visible') return;
     checking = true;
     try {
@@ -358,7 +363,11 @@
       }
     } catch { /* plugin asleep or busy; try again on the next tick */ }
     finally { checking = false; }
-  }, 4000);
+  }
+  if (!embed) setInterval(checkFile, 4000);
+  else window.addEventListener('focus', () => {
+    if (embed.kind === 'sidebar') checkFile();
+  });
 
   // ------------------------------------------------------------------ controls
 
@@ -367,7 +376,20 @@
   els.prev.onclick = () => (deckOn() ? hooks.step(-1) : doc && go(doc.page - 1));
   els.next.onclick = () => (deckOn() ? hooks.step(1) : doc && go(doc.page + 1));
   els.pageSelect.onchange = () => (deckOn() ? hooks.select(els.pageSelect.value) : go(Number(els.pageSelect.value)));
-  els.refresh.onclick = () => (deckOn() ? hooks.reload() : doc && loadPage(doc.docId, doc.page, { refresh: true, announce: true }));
+  els.refresh.onclick = () => {
+    if (embed?.kind !== 'remote-ppt') return deckOn() ? hooks.reload() : doc && loadPage(doc.docId, doc.page, { refresh: true, announce: true });
+    guard(async () => {
+      const previous = doc?.docId;
+      setBusy(true, t.checking);
+      try {
+        const state = await refreshList();
+        if (previous && doc && deckOn()) await hooks.reload();
+        else if (state.current) await openDoc(state.current);
+        else hooks.close?.();
+      } catch (error) { setStatus(error.message || t.failed, true); }
+      finally { setBusy(false); }
+    });
+  };
   els.docs.onchange = () => {
     const target = docs.find((d) => d.docId === els.docs.value);
     if (!target) return;

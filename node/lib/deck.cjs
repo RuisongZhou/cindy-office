@@ -347,6 +347,9 @@ function undo(params) {
     const state = await readState(params.docId);
     const entry = [...state.history].reverse().find((h) => !h.undone);
     if (!entry) throw new OfficeError('NOTHING_TO_UNDO', t('nothingToUndo'));
+    if (params.undoId !== undefined && params.undoId !== entry.id) {
+      throw new OfficeError('VERSION_CONFLICT', t('undoConflict'), t('undoConflictHint'));
+    }
     const deck = await loadDeck(record);
     const slide = deck.info.slides.find((s) => s.slideId === entry.slideId);
     if (!slide || slide.version !== entry.after) {
