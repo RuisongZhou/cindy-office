@@ -14,8 +14,8 @@
     "en": "locales/en.json",
     "zh-CN": "locales/zh-CN.json"
   },
-  "version": "0.15.1",
-  "releaseNotes": "点击 Word、Excel 或 PPT 的文件卡片即可打开右侧栏，点击缩略图、段落组或工作表可以直接定位。移除任务标题栏的 Office 按钮，任务右键菜单可重新打开编辑器。修复 PPT 普通卡片展开后只显示文件摘要的问题，可直接预览和翻页。",
+  "version": "0.15.2",
+  "releaseNotes": "Word 侧栏升级为真实纸张页面视图，还原样式、列表、表格与图片（装有 LibreOffice 时支持 EMF/WMF 矢量图），支持页内直接改字并保留原有格式。Excel 侧栏升级为真实工作表视图，还原列宽行高、配色边框、数字与日期格式、合并单元格、冻结窗格、筛选表头与公式缓存结果，新增带名称框的单行公式栏与底部工作表标签，并支持大视口自动适配及跨设备样式同步。",
   "entry": "main.js",
   "launch": "on-demand",
   "command": "office",
