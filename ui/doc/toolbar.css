@@ -1,0 +1,225 @@
+
+
+/* Scoped styles for Word / Excel collaborative sidebar editor (#docEditor inside #viewer).
+ * Uses only host CSS tokens from task.html / embedCss so light, dark, and custom themes match. */
+
+#docEditor {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 100%;
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
+  background: var(--desk);
+  color: var(--fg);
+  font: inherit;
+}
+
+#docEditor[hidden] {
+  display: none !important;
+}
+
+#docEditor *,
+#docEditor *::before,
+#docEditor *::after {
+  box-sizing: border-box;
+}
+
+/* ---- Top editor toolbar ---- */
+#docEditor .de-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line-subtle);
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+#docEditor .de-toolbar-info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 120px;
+}
+
+#docEditor .de-kind-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  flex-shrink: 0;
+}
+
+#docEditor.de-word .de-kind-badge {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 13%, var(--bg));
+}
+
+#docEditor.de-excel .de-kind-badge {
+  color: var(--ok-color);
+  background: color-mix(in srgb, var(--ok-color) 14%, var(--bg));
+}
+
+#docEditor .de-unit-title {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+
+#docEditor .de-copy-pill {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--muted);
+  background: var(--hover);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+#docEditor .de-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+#docEditor .de-dirty-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 500;
+  color: color-mix(in srgb, var(--warn-color) 82%, var(--fg));
+  background: color-mix(in srgb, var(--warn-color) 14%, transparent);
+  white-space: nowrap;
+}
+
+#docEditor .de-dirty-pill::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warn-color);
+}
+
+/* ---- Buttons & inputs scoped to #docEditor ---- */
+#docEditor .de-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  transition: background-color 0.14s var(--ease), border-color 0.14s var(--ease), color 0.14s var(--ease), opacity 0.14s var(--ease);
+}
+
+#docEditor .de-btn:hover:enabled {
+  background: var(--hover);
+}
+
+#docEditor .de-btn:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+#docEditor .de-btn.de-primary {
+  background: var(--fg);
+  color: var(--bg);
+  border-color: transparent;
+}
+
+#docEditor .de-btn.de-primary:hover:enabled {
+  background: color-mix(in srgb, var(--fg) 84%, var(--bg));
+}
+
+#docEditor .de-btn.de-ghost {
+  border-color: transparent;
+  color: var(--muted);
+}
+
+#docEditor .de-btn.de-ghost:hover:enabled {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+#docEditor .de-btn.de-icon {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 7px;
+  border-color: transparent;
+  color: var(--muted);
+}
+
+#docEditor .de-btn.de-icon:hover:enabled {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+#docEditor .de-btn svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  flex-shrink: 0;
+}
+
+#docEditor input[type="text"],
+#docEditor textarea {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  min-width: 0;
+  transition: border-color 0.14s var(--ease), box-shadow 0.14s var(--ease), background-color 0.14s var(--ease);
+}
+
+#docEditor input[type="text"]:focus,
+#docEditor textarea:focus {
+  border-color: var(--accent);
+  outline: none;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+#docEditor input[type="text"]:disabled,
+#docEditor textarea:disabled {
+  opacity: 0.65;
+  cursor: default;
+}

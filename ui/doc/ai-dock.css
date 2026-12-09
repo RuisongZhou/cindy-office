@@ -1,0 +1,364 @@
+/* Word / Excel editor: AI dock, proposal diff, scrollbars and narrow sidebars. */
+
+/* ---- Bottom AI collaboration dock ---- */
+#docEditor .de-ai {
+  flex: none;
+  max-height: 46%;
+  overflow: auto;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  padding: 8px 10px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#docEditor .de-ai-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  flex-wrap: wrap;
+}
+
+#docEditor .de-ai-scope {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--muted);
+  min-width: 0;
+  flex: 1 1 110px;
+}
+
+#docEditor .de-scope-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  max-width: 100%;
+  padding: 2px 6px 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--soft);
+  color: var(--fg);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+#docEditor .de-scope-chip span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#docEditor .de-scope-chip button {
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: var(--muted);
+  display: inline-grid;
+  place-items: center;
+  cursor: pointer;
+  font-size: 13px;
+  line-height: 1;
+}
+
+#docEditor .de-scope-chip button:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+#docEditor .de-requests {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+#docEditor .de-requests:empty {
+  display: none;
+}
+
+#docEditor .de-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: var(--soft);
+}
+
+#docEditor .de-card.is-focus {
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--line));
+  background: var(--bg);
+  box-shadow: var(--shadow-sm);
+}
+
+#docEditor .de-card-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  color: var(--muted);
+  min-width: 0;
+}
+
+#docEditor .de-card-head b {
+  color: var(--fg);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#docEditor .de-card-head .de-spark {
+  width: 14px;
+  height: 14px;
+  color: var(--accent);
+  flex-shrink: 0;
+}
+
+#docEditor .de-spacer {
+  flex: 1;
+  min-width: 4px;
+}
+
+#docEditor .de-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  background: var(--hover);
+  color: var(--muted);
+}
+
+#docEditor .de-pill.ok {
+  background: color-mix(in srgb, var(--ok-color) 14%, transparent);
+  color: var(--ins-fg);
+}
+
+#docEditor .de-pill.bad {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--del-fg);
+}
+
+#docEditor .de-pill.wait {
+  background: color-mix(in srgb, var(--warn-color) 15%, transparent);
+  color: color-mix(in srgb, var(--warn-color) 82%, var(--fg));
+}
+
+#docEditor .de-summary {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--fg);
+  overflow-wrap: anywhere;
+}
+
+#docEditor .de-ask-area {
+  width: 100%;
+  min-height: 54px;
+  max-height: 140px;
+  padding: 7px 9px;
+  font-size: 12.5px;
+  line-height: 1.45;
+  resize: none;
+}
+
+#docEditor .de-info-panel {
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--muted);
+  background: var(--soft);
+  border: 1px solid var(--line-subtle);
+  border-radius: 8px;
+  padding: 7px 9px;
+}
+
+#docEditor .de-card-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+#docEditor .de-live-row {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--fg);
+}
+
+#docEditor .de-live-row.is-bad {
+  color: var(--del-fg);
+}
+
+#docEditor .de-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--accent);
+  animation: dePulse 1.6s ease-in-out infinite;
+}
+
+#docEditor .de-live-row.is-warn .de-live-dot {
+  background: var(--warn-color);
+}
+
+#docEditor .de-live-row.is-bad .de-live-dot {
+  background: var(--danger);
+  animation: none;
+}
+
+@keyframes dePulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.82); }
+}
+
+#docEditor .de-fallback-box {
+  width: 100%;
+  min-height: 72px;
+  padding: 7px 9px;
+  font-size: 12px;
+  line-height: 1.45;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  resize: vertical;
+}
+
+/* ---- Proposal diff ---- */
+#docEditor .de-diff {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+#docEditor .de-diff-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 9px;
+  border-radius: 9px;
+  border: 1px solid var(--line-subtle);
+  background: var(--bg);
+}
+
+#docEditor .de-diff-id {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  cursor: pointer;
+}
+
+#docEditor .de-diff-id:hover {
+  color: var(--accent);
+}
+
+#docEditor .de-diff-line {
+  font-size: 12.5px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+#docEditor .de-diff-line.is-gone {
+  color: var(--del-fg);
+}
+
+#docEditor .de-diff-empty {
+  font-size: 11.5px;
+  font-style: italic;
+  color: var(--faint);
+}
+
+#docEditor .de-diff ins {
+  background: var(--ins);
+  color: var(--ins-fg);
+  text-decoration: none;
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+#docEditor .de-diff del {
+  background: var(--del);
+  color: var(--del-fg);
+  border-radius: 3px;
+  padding: 0 2px;
+}
+
+/* ---- Scrollbars scoped to #docEditor ---- */
+#docEditor .de-workspace::-webkit-scrollbar,
+#docEditor .de-ai::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+#docEditor .de-workspace::-webkit-scrollbar-track,
+#docEditor .de-ai::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+#docEditor .de-workspace::-webkit-scrollbar-thumb,
+#docEditor .de-ai::-webkit-scrollbar-thumb {
+  background-color: transparent;
+  border: 2px solid transparent;
+  border-radius: 5px;
+  background-clip: content-box;
+}
+
+#docEditor .de-workspace:hover::-webkit-scrollbar-thumb,
+#docEditor .de-ai:hover::-webkit-scrollbar-thumb {
+  background-color: var(--msg-scrollbar, rgb(127 127 127 / 0.36));
+}
+
+#docEditor .de-workspace::-webkit-scrollbar-thumb:hover,
+#docEditor .de-ai::-webkit-scrollbar-thumb:hover {
+  background-color: var(--msg-scrollbar-hover, rgb(127 127 127 / 0.55));
+}
+
+/* ---- Narrow sidebar refinements ---- */
+@media (max-width: 360px) {
+  #docEditor .de-toolbar {
+    padding: 6px 8px;
+  }
+  #docEditor .de-excel-bar {
+    padding: 6px 8px;
+  }
+  #docEditor .de-word-list {
+    padding: 8px;
+  }
+  #docEditor .de-cell {
+    width: 82px;
+    min-width: 72px;
+  }
+  #docEditor .de-ai {
+    padding: 7px 8px 9px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #docEditor *,
+  #docEditor *::before,
+  #docEditor *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

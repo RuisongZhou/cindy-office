@@ -1,0 +1,348 @@
+/* Word / Excel editor: range and formula bar, banners, workspace and the Word paragraph list. */
+
+/* ---- Excel range & formula bar ---- */
+#docEditor .de-excel-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 7px 10px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line-subtle);
+  flex-shrink: 0;
+}
+
+#docEditor .de-range-row,
+#docEditor .de-formula-row {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+#docEditor .de-nav-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--soft);
+  border: 1px solid var(--line-subtle);
+  flex-shrink: 0;
+}
+
+#docEditor .de-nav-group .de-btn.de-icon {
+  width: 24px;
+  height: 22px;
+  border-radius: 6px;
+}
+
+#docEditor .de-range-form {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: 1;
+  min-width: 0;
+}
+
+#docEditor .de-range-input {
+  flex: 1;
+  min-width: 72px;
+  max-width: 150px;
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  text-transform: uppercase;
+}
+
+#docEditor .de-cell-addr {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 7px;
+  background: var(--soft);
+  border: 1px solid var(--line-subtle);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  color: var(--muted);
+  flex-shrink: 0;
+}
+
+#docEditor .de-cell-addr.is-formula {
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 32%, var(--line));
+}
+
+#docEditor .de-formula-input {
+  flex: 1;
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12.5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+#docEditor .de-lock-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ---- Banners ---- */
+#docEditor .de-banners {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px 0;
+  flex-shrink: 0;
+}
+
+#docEditor .de-banners:empty {
+  display: none;
+}
+
+#docEditor .de-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--warn-line);
+  background: var(--warn-bg);
+  color: var(--fg);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+#docEditor .de-banner.de-banner-info {
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--line));
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg));
+}
+
+#docEditor .de-banner.de-banner-error {
+  border-color: color-mix(in srgb, var(--danger) 30%, transparent);
+  background: color-mix(in srgb, var(--danger) 9%, var(--bg));
+  color: var(--del-fg);
+}
+
+#docEditor .de-banner-msg {
+  flex: 1 1 140px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#docEditor .de-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+/* ---- Main workspace ---- */
+#docEditor .de-workspace {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  position: relative;
+}
+
+#docEditor .de-empty-state {
+  display: grid;
+  place-content: center;
+  text-align: center;
+  padding: 28px 18px;
+  min-height: 140px;
+  color: var(--muted);
+  font-size: 12.5px;
+  gap: 6px;
+}
+
+#docEditor .de-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+
+#docEditor .de-skel {
+  height: 44px;
+  border-radius: 9px;
+  background: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--fg) 4%, var(--bg)) 30%,
+    color-mix(in srgb, var(--fg) 9%, var(--bg)) 50%,
+    color-mix(in srgb, var(--fg) 4%, var(--bg)) 70%
+  ) 100% 0 / 300% 100%;
+  animation: deShimmer 1.3s ease-in-out infinite;
+}
+
+@keyframes deShimmer {
+  to { background-position: 0 0; }
+}
+
+/* ---- Word paragraph list ---- */
+#docEditor .de-word-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px;
+}
+
+#docEditor .de-para {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--line-subtle);
+  background: var(--bg);
+  box-shadow: var(--shadow-sm);
+  transition: border-color 0.14s var(--ease), box-shadow 0.14s var(--ease), background-color 0.14s var(--ease);
+}
+
+#docEditor .de-para:hover {
+  border-color: var(--line);
+}
+
+#docEditor .de-para.is-selected {
+  border-color: color-mix(in srgb, var(--accent) 68%, var(--line));
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 26%, transparent), var(--shadow-sm);
+}
+
+#docEditor .de-para.is-dirty {
+  border-left: 3px solid var(--warn-color);
+}
+
+#docEditor .de-para.is-proposed {
+  border-color: color-mix(in srgb, var(--ok-color) 65%, var(--line));
+  background: color-mix(in srgb, var(--ok-color) 4%, var(--bg));
+}
+
+#docEditor .de-para.is-locked {
+  background: var(--soft);
+  box-shadow: none;
+}
+
+#docEditor .de-para-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 20px;
+}
+
+#docEditor .de-para-id {
+  font-size: 11px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  color: var(--muted);
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--soft);
+}
+
+#docEditor .de-para.is-selected .de-para-id {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+
+#docEditor .de-para-flags {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+#docEditor .de-flag {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 500;
+}
+
+#docEditor .de-flag.dirty {
+  color: color-mix(in srgb, var(--warn-color) 85%, var(--fg));
+  background: color-mix(in srgb, var(--warn-color) 15%, transparent);
+}
+
+#docEditor .de-flag.proposed {
+  color: var(--ins-fg);
+  background: color-mix(in srgb, var(--ok-color) 15%, transparent);
+}
+
+#docEditor .de-flag.locked {
+  color: var(--muted);
+  background: var(--hover);
+}
+
+#docEditor .de-para-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  opacity: 0.72;
+  transition: opacity 0.14s var(--ease);
+}
+
+#docEditor .de-para:hover .de-para-tools,
+#docEditor .de-para.is-selected .de-para-tools,
+#docEditor .de-para:focus-within .de-para-tools {
+  opacity: 1;
+}
+
+#docEditor .de-para-tools .de-btn.de-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+
+#docEditor .de-para-input {
+  width: 100%;
+  min-height: 28px;
+  padding: 4px 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 13px;
+  line-height: 1.55;
+  resize: none;
+  overflow: hidden;
+  display: block;
+}
+
+#docEditor .de-para-input:hover:enabled {
+  background: var(--soft);
+}
+
+#docEditor .de-para-input:focus {
+  background: var(--bg);
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+#docEditor .de-para-static {
+  padding: 4px 6px;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--muted);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  min-height: 26px;
+}
+
+#docEditor .de-para-static.is-empty {
+  color: var(--faint);
+  font-style: italic;
+}

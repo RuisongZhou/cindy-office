@@ -1,6 +1,7 @@
-// Slide card shell (MCP App). Inlined into ui/editor.html by scripts/build-editor.cjs after
-// task.js and deck.js. It connects the standard App SDK, reads the deck from the card's tool
-// result, and gives task.js a transport that turns every request into a presentation_ui call.
+// Slide card shell (MCP App). Inlined into ui/editor.html by scripts/build.cjs after task.js and
+// the editors (ui/deck/, ui/doc/). It connects the standard App SDK, reads the deck from the
+// card's tool result, and gives task.js a transport that turns every request into a
+// presentation_ui call.
 //
 // The card only finds slides: it shows the deck as a sideways strip of small slides, and clicking
 // one opens the deck in the task's right sidebar at that slide (an open sidebar scrolls there).

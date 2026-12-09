@@ -83,4 +83,4 @@ GitHub：[RuisongZhou/cindy-office](https://github.com/RuisongZhou/cindy-office)
 - 由 Excel 渲染的工作簿按各工作表的打印版式分页；由 LibreOffice 渲染时每个可见工作表算一页。
 - `document_recalculate` 会重新保存工作簿；替换原文件前请检查图表、数据透视表和宏。
 - 启用宏的演示文稿（`.pptm`）一律交给 LibreOffice，因为 Mac 版 PowerPoint 不能用脚本保证宏处于关闭状态。
-- 编辑卡片（`ui/editor.html`）由侧栏页面生成；改动 `ui/task.html`、`ui/task.js`、`ui/deck.js` 或 `ui/embed-shell.js` 后，运行 `node scripts/build-editor.cjs`。
+- `main.js` 和编辑卡片（`ui/editor.html`）是生成文件。请修改 `logic/` 和 `ui/` 下的源文件，再运行 `node scripts/build.cjs`；目录结构见 `docs/architecture.md`。`node test/smoke.cjs` 用 `test/fixtures/` 里的示例文件跑一遍核心编辑流程。

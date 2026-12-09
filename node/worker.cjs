@@ -5,10 +5,10 @@
 // Cindy's interface language (params.locale), which the messages it produces follow.
 
 const readline = require('node:readline');
-const ops = require('./lib/ops.cjs');
+const ops = { ...require('./lib/ops/tools.cjs'), ...require('./lib/ops/preview.cjs') };
 const officecli = require('./lib/officecli.cjs');
-const deck = require('./lib/deck.cjs');
-const documentEditor = require('./lib/document-editor.cjs');
+const deck = require('./lib/deck/index.cjs');
+const documentEditor = require('./lib/document/editor.cjs');
 const { OfficeError } = require('./lib/util.cjs');
 const { t, withLocale } = require('./lib/i18n.cjs');
 

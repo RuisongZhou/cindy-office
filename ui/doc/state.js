@@ -1,0 +1,254 @@
+// DOM helpers, the editor's state, diff, status and dialog helpers, drafts and progress labels.
+// Part of the Word and Excel editor: scripts/build.cjs joins ui/doc/*.js into one function, so
+// these files share their variables.
+
+// ------------------------------------------------------------------ DOM helpers
+const undoBtn = document.getElementById('undo');
+const exportBtn = document.getElementById('export');
+const editorPane = document.getElementById('editor');
+const modal = document.getElementById('modal');
+const dialog = document.getElementById('dialog');
+
+const { h } = window.OfficeEditorKit;
+
+const iconEl = (name) => {
+  const span = document.createElement('span');
+  span.innerHTML = ICONS[name] || '';
+  return span.firstElementChild;
+};
+
+const autoGrow = (area, maxH) => {
+  if (!area) return;
+  area.style.height = 'auto';
+  const next = Math.max(area.scrollHeight, 26);
+  area.style.height = `${maxH ? Math.min(next, maxH) : next}px`;
+};
+
+// Root container inside #viewer (all CSS is scoped to #docEditor).
+const root = h('div', { id: 'docEditor', hidden: true });
+const toolbarEl = h('div', { class: 'de-toolbar' });
+const excelBarEl = h('div', { class: 'de-excel-bar', hidden: true });
+const bannersEl = h('div', { class: 'de-banners' });
+const workspaceEl = h('div', { class: 'de-workspace' });
+const aiEl = h('div', { class: 'de-ai' });
+root.append(toolbarEl, excelBarEl, bannersEl, workspaceEl, aiEl);
+els.viewer.append(root);
+
+// ------------------------------------------------------------------ state
+let active = false;
+let docState = null;       // latest doc-state response
+let currentUnit = null;    // latest doc-unit response
+let currentUnitId = null;
+let currentRange = DEFAULT_RANGE;
+const sheetRanges = new Map(); // unitId -> last range string
+const drafts = new Map();      // itemId -> draft string value
+let selectedId = null;         // currently focused/selected paragraph or cell id
+let editingCellId = null;      // Excel inline editing cell id
+let cellPreEditVal = '';
+let composer = null;           // { text, targetId, infoOpen }
+const fallbacks = new Map();   // requestId -> { text, reason }
+let focusRequestId = null;
+let externalChanged = false;
+let loadError = null;
+let loadingUnit = false;
+let saving = false;
+let undoing = false;
+let exporting = false;
+let asking = false;
+const resolvingIds = new Set();
+let pollTimer = 0;
+let openSeq = 0;
+let unitSeq = 0;
+let modalOpenByUs = false;
+
+// Saved original visibility of host elements we temporarily hide while open.
+let savedStageHidden = false;
+let savedZoomHidden = [false, false, false];
+
+// References to live Excel formula bar elements to avoid clobbering focus on updates.
+let rangeInputEl = null;
+let cellAddrEl = null;
+let formulaInputEl = null;
+let lockTagEl = null;
+let navButtons = {};
+
+// ------------------------------------------------------------------ Diff helpers (the diff itself is in ui/shared/editor-kit.js)
+const diffTokens = (a, b) => window.OfficeEditorKit.diffTokens(a, b, 360000);
+
+function renderDiffContent(before, after) {
+  const wrap = h('div', { class: 'de-diff-body' });
+  if (!before && after) {
+    wrap.append(
+      h('div', { class: 'de-diff-line' }, h('span', { class: 'de-diff-empty', text: T.emptyVal }), ' → ', h('ins', { text: after })),
+    );
+    return wrap;
+  }
+  if (before && !after) {
+    wrap.append(
+      h('div', { class: 'de-diff-line is-gone' }, h('del', { text: before }), ' ', h('span', { class: 'de-diff-empty', text: T.clearedVal })),
+    );
+    return wrap;
+  }
+  // For formulas or heavy rewrites, stacked before/after is far easier to read than fragmented tokens.
+  const isFormula = before.startsWith('=') || after.startsWith('=');
+  const parts = isFormula ? null : diffTokens(before, after);
+  const kept = parts ? parts.filter(([k]) => k === 'eq').reduce((sum, [, s]) => sum + s.trim().length, 0) : 0;
+  if (isFormula || kept < 0.4 * Math.max(before.trim().length, after.trim().length)) {
+    wrap.append(
+      h('div', { class: 'de-diff-line is-gone' }, h('del', { text: before })),
+      h('div', { class: 'de-diff-line' }, h('ins', { text: after })),
+    );
+    return wrap;
+  }
+  const line = h('div', { class: 'de-diff-line' });
+  for (const [kind, text] of parts) {
+    line.append(kind === 'eq' ? text : h(kind, { text }));
+  }
+  wrap.append(line);
+  return wrap;
+}
+
+// ------------------------------------------------------------------ Status & Dialog helpers
+function status(text, error, action, ttlMs) {
+  const ttl = ttlMs !== undefined ? ttlMs : (!error && text ? (action ? 8000 : 4000) : 0);
+  P.setStatus(text, error, ttl);
+  if (action && els.status) {
+    els.status.append(h('button', { type: 'button', onclick: action.run, text: action.label }));
+  }
+}
+
+function closeModal() {
+  modalOpenByUs = false;
+  modal.hidden = true;
+  dialog.classList.remove('wide');
+  dialog.replaceChildren();
+}
+
+function dialogAsk(title, body, buttons) {
+  return new Promise((resolve) => {
+    modalOpenByUs = true;
+    dialog.classList.remove('wide');
+    dialog.replaceChildren(
+      h('p', { class: 't', text: title }),
+      h('p', { text: body }),
+      h('div', { class: 'actions' }, buttons.map((b) => h('button', {
+        type: 'button',
+        class: b.primary ? 'primary' : '',
+        'data-cancel': b.cancel ? '' : undefined,
+        text: b.label,
+        onclick: () => { closeModal(); resolve(b.value); },
+      }))),
+    );
+    modal.hidden = false;
+    const focusTarget = dialog.querySelector('button.primary') || dialog.querySelector('button');
+    if (focusTarget) focusTarget.focus();
+  });
+}
+
+async function copyText(text) {
+  try {
+    await navigator.clipboard.writeText(text);
+    status(T.copied);
+    return true;
+  } catch {
+    status(T.copyFailed);
+    return false;
+  }
+}
+
+// ------------------------------------------------------------------ Model & Draft helpers
+const docIdOf = () => (docState && docState.docId) || (P.doc && P.doc.docId);
+const isWord = () => (docState && docState.kind === 'word') || (currentUnit && currentUnit.kind === 'word');
+const isExcel = () => (docState && docState.kind === 'excel') || (currentUnit && currentUnit.kind === 'excel');
+const isWritable = () => Boolean(docState && !docState.readOnly);
+
+function unitById(id) {
+  return docState && docState.units ? docState.units.find((u) => u.id === id) || null : null;
+}
+
+function itemById(id) {
+  return currentUnit && currentUnit.items ? currentUnit.items.find((it) => it.id === id) || null : null;
+}
+
+function valueOf(id) {
+  if (drafts.has(id)) return drafts.get(id);
+  const it = itemById(id);
+  return it ? it.value : '';
+}
+
+function setDraft(id, nextValue) {
+  const it = itemById(id);
+  if (!it || !it.editable) return;
+  const normalized = String(nextValue ?? '');
+  if (normalized === it.value) drafts.delete(id);
+  else drafts.set(id, normalized);
+  renderToolbar();
+  syncWorkspaceMarks();
+  syncAiDraftHint();
+}
+
+function scopeText(unitId, range) {
+  const u = unitById(unitId || currentUnitId);
+  const label = (u && u.label) || (currentUnit && currentUnit.label) || unitId || '';
+  if (isExcel() && (range || (currentUnit && currentUnit.range))) {
+    return `${label} · ${range || currentUnit.range}`;
+  }
+  return label;
+}
+
+function activeTargetId() {
+  if (!selectedId) return null;
+  const it = itemById(selectedId);
+  return it && it.editable ? it.id : null;
+}
+
+function proposedItemIds() {
+  const set = new Set();
+  if (!docState || !currentUnit) return set;
+  for (const r of docState.requests || []) {
+    if (r.status !== 'proposed' || !r.proposal) continue;
+    if (r.unitId !== currentUnit.id) continue;
+    if (isExcel() && r.range && currentUnit.range && r.range.toUpperCase() !== currentUnit.range.toUpperCase()) continue;
+    for (const ch of r.proposal.changes || []) set.add(ch.id);
+  }
+  return set;
+}
+
+function requestMatchesCurrent(r) {
+  if (!currentUnit) return false;
+  if (r.unitId !== currentUnit.id) return false;
+  if (isExcel() && r.range && currentUnit.range) {
+    return r.range.toUpperCase() === currentUnit.range.toUpperCase();
+  }
+  return true;
+}
+
+// ------------------------------------------------------------------ Progress helpers (aligned with ui/deck/slides.js)
+function phaseOf(r) {
+  const p = r.progress;
+  if (!p) return null;
+  if (p.phase === 'ended') {
+    if (p.outcome === 'failed') return 'failed';
+    if (p.outcome === 'interrupted' || p.outcome === 'cancelled') return 'interrupted';
+    return 'ended';
+  }
+  return p.phase;
+}
+
+const isStuckPhase = (phase) => ['ended', 'failed', 'interrupted', 'withdrawn'].includes(phase);
+
+function progressText(r) {
+  const phase = phaseOf(r);
+  if (!phase || !T.prog[phase]) return T.waitingNote;
+  const key = phase === 'working' && r.progress && r.progress.read ? 'read' : phase;
+  const seconds = r.progress && r.progress.since ? Math.max(0, Math.round((Date.now() - r.progress.since) / 1000)) : 0;
+  const text = T.prog[key](T.elapsed(seconds));
+  return ['sent', 'queued', 'working'].includes(phase) && seconds > 600 ? `${text} ${T.progLong}` : text;
+}
+
+function refreshProgressLabels() {
+  for (const el of root.querySelectorAll('[data-doc-progress]')) {
+    const request = docState.requests.find((r) => r.requestId === el.dataset.docProgress);
+    if (request) el.textContent = progressText(request);
+  }
+}

@@ -1,10 +1,10 @@
 'use strict';
 
 const path = require('node:path').posix;
-const xml = require('./xml.cjs');
-const zip = require('./zip.cjs');
-const { OfficeError } = require('./util.cjs');
-const { t } = require('./i18n.cjs');
+const xml = require('../xml.cjs');
+const zip = require('../zip.cjs');
+const { OfficeError } = require('../util.cjs');
+const { t } = require('../i18n.cjs');
 
 const WORD = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const SHEETS = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';

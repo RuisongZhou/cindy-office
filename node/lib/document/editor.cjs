@@ -1,16 +1,19 @@
 'use strict';
+// The Word (.docx) and Excel (.xlsx) editor behind the sidebar: units (paragraph runs or sheet
+// ranges) with a package version, the user's edits, AI requests and proposals, undo and download.
+// Changes go to "<name>.edited.<ext>" next to the original, which is never changed.
 
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const zip = require('./zip.cjs');
-const content = require('./document-content.cjs');
-const util = require('./util.cjs');
-const { lang, t } = require('./i18n.cjs');
-const { dirs, realpath, isInside, resolveInput, MAX_INPUT_BYTES } = require('./paths.cjs');
-const { internal } = require('./ops.cjs');
-const { withIndex, checkSession, sessionRecord, MAX_DOCS_PER_SESSION } = internal;
+const zip = require('../zip.cjs');
+const content = require('./content.cjs');
+const util = require('../util.cjs');
+const { lang, t } = require('../i18n.cjs');
+const { dirs, realpath, isInside, resolveInput, MAX_INPUT_BYTES } = require('../paths.cjs');
+const { housekeeping } = require('../ops/shared.cjs');
+const { withIndex, checkSession, sessionRecord, MAX_DOCS_PER_SESSION } = require('../ops/preview.cjs');
 
 const kinds = { '.docx': 'word', '.xlsx': 'excel' };
 const queues = new Map();
@@ -129,7 +132,7 @@ function requireTaskFolder(record, ctx) {
 }
 
 async function open(params) {
-  await internal.housekeeping();
+  await housekeeping();
   const sessionId = checkSession(params.sessionId);
   const source = resolveInput(params.input, params.ctx);
   const editor = kindOf(source.path);

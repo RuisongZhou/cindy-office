@@ -83,4 +83,4 @@ The plugin does not download or install anything. The settings page and `documen
 - Workbooks rendered by Excel follow each sheet's print layout; with LibreOffice each visible sheet renders as one page.
 - `document_recalculate` re-saves the workbook; check charts, pivot tables and macros before replacing the original.
 - Macro-enabled presentations (`.pptm`) always go to LibreOffice, because PowerPoint for Mac cannot be told by script to keep macros off.
-- The editor card (`ui/editor.html`) is generated from the sidebar page. Run `node scripts/build-editor.cjs` after changing the editor sources in `ui/`.
+- `main.js` and the editor card (`ui/editor.html`) are generated. Edit the sources in `logic/` and `ui/` and run `node scripts/build.cjs`; `docs/architecture.md` describes the layout. `node test/smoke.cjs` runs the core editing flows against the sample files in `test/fixtures/`.
