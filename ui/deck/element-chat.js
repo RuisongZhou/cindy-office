@@ -3,7 +3,7 @@
 // these files share their variables.
 
 // ------------------------------------------------------------------ element menu and chat
-// Click an element on the slide: a small menu offers "Ask for a change" and "Edit text".
+// A point can hit several text boxes. The picker lists them in front-to-back order.
 // "Ask for a change" opens a chat anchored to the element: what was asked about it, the AI's
 // proposals (apply / discard), and a box for the next request. Follow-ups continue the thread.
 
@@ -12,7 +12,7 @@ const shapeText = (shape, n) => {
   const text = shape.paragraphs.map((p) => p.text).join(' ').replace(/\s+/g, ' ').trim();
   return text.length > n ? `${text.slice(0, n)}…` : text;
 };
-let pop = null; // { slideId, shapeId, mode: 'menu' | 'chat', draft }
+let pop = null; // { slideId, mode, shapeId?, draft?, shapeIds?, point? }
 
 function closePop() {
   if (!pop) return;
@@ -35,6 +35,52 @@ async function openPop(slideId, shapeId, mode) {
     const area = list.querySelector('.elchat textarea');
     if (area) area.focus();
   }
+}
+
+function openTextBox(slideId, shape) {
+  if (deck.readOnly) { closePop(); status(T.readOnly); return; }
+  if (!shape.editable) { openPop(slideId, shape.id, 'menu'); return; }
+  closePop();
+  editShape(shape.id);
+}
+
+function pickTextBox(slideId, shapes, point) {
+  closePop();
+  pop = { slideId, mode: 'pick', shapeIds: shapes.map((shape) => shape.id), point };
+  renderPop();
+}
+
+function renderPicker(layer, model) {
+  const { slideId, shapeIds, point } = pop;
+  const shapes = shapeIds.map((id) => model.shapes.find((shape) => shape.id === id)).filter((shape) => shape?.editable);
+  if (shapes.length < 2) { closePop(); return; }
+  const menu = h('div', { class: 'elmenu box-picker', role: 'group', 'aria-label': T.chooseBox },
+    h('b', { class: 'pick-title', text: T.chooseBox }),
+    shapes.map((shape) => {
+      const name = shape.name || T.roles[shape.role] || T.roles.text;
+      const text = shapeText(shape, 60);
+      return h('button', { type: 'button', class: 'mi', title: `${name} · ${text}`, 'data-shape-id': shape.id,
+        onclick: () => openTextBox(slideId, shape),
+      }, h('span', {}, h('b', { text: name }), h('small', { text })));
+    }));
+  menu.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    closePop();
+    list.querySelector(`.slide.current .box[data-shape-id="${CSS.escape(shapeIds[0])}"]`)?.focus();
+  });
+  layer.replaceChildren(menu);
+  const view = els.viewer.getBoundingClientRect();
+  const frame = layer.getBoundingClientRect();
+  menu.style.maxWidth = `${Math.max(0, view.width - 8)}px`;
+  menu.style.maxHeight = `${Math.max(0, Math.min(240, view.height - 8))}px`;
+  const x = frame.left + frame.width * point.x;
+  const y = frame.top + frame.height * point.y;
+  const left = Math.max(view.left + 4, Math.min(x, view.right - menu.offsetWidth - 4));
+  const top = y + 6 + menu.offsetHeight <= view.bottom - 4 ? y + 6 : y - 6 - menu.offsetHeight;
+  menu.style.left = `${left - frame.left}px`;
+  menu.style.top = `${Math.max(view.top + 4, top) - frame.top}px`;
+  menu.querySelector('button')?.focus({ preventScroll: true });
 }
 
 /** Requests about one element, oldest first: closed ones as history, open ones as cards. */
@@ -84,6 +130,7 @@ function renderPop() {
     modelOf(pop.slideId, false).then(() => { if (pop === want) renderPop(); }).catch(() => {});
     return;
   }
+  if (pop.mode === 'pick') { renderPicker(layer, model); return; }
   if (!shape) { closePop(); return; }
   const b = shape.box || { x: 0, y: 0, w: 1, h: 0 };
   const below = pop.mode === 'chat' || b.y + b.h < 0.62;
@@ -189,6 +236,7 @@ async function setCurrent(slideId, opts) {
   if (!slideId || !active) return;
   const changed = slideId !== currentId;
   const previous = currentId;
+  if (changed && pop?.mode === 'pick') closePop();
   currentId = slideId;
   if (changed) { selectedShape = null; selection = null; }
   if (previous) renderSlide(previous);

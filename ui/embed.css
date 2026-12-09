@@ -43,7 +43,7 @@ body.document-card #status{padding-inline:12px}
 /* inline card grows with content and shows only the horizontal slide strip */
 html:has(body.inline),body.inline{height:auto}
 body.inline{display:block;overflow:visible}
-body.inline .bar.top,body.inline .meta,body.inline #zoomOut,body.inline #zoomIn,body.inline #zoomFit{display:none}
+body.inline .bar.top,body.inline .meta,body.inline.deck .bar:not(.top),body.inline #zoomOut,body.inline #zoomIn,body.inline #zoomFit{display:none}
 body.inline #viewer{max-height:none;min-height:112px;overflow:visible;border-top:0;border-bottom:0}
 body.inline #stage{padding:10px}
 body.inline #editor,body.inline.deck #editor,body.inline.deck #slides{display:none}

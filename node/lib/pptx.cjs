@@ -88,6 +88,8 @@ function findSlide(info, slideId) {
 // --------------------------------------------------------------------------- reading
 
 function num(v) { const n = Number(v); return Number.isFinite(n) ? n : 0; }
+const xmlBool = (v) => v === '1' || v === 'true';
+const fraction = (v) => Math.round(v * 1e6) / 1e6;
 
 function xfrmOf(el) {
   const sp = xml.kid(el, 'p:spPr') || xml.kid(el, 'p:grpSpPr') || el;
@@ -96,11 +98,73 @@ function xfrmOf(el) {
   const off = xml.kid(x, 'a:off');
   const ext = xml.kid(x, 'a:ext');
   if (!off || !ext) return null;
-  const box = { x: num(off.attrs.x), y: num(off.attrs.y), w: num(ext.attrs.cx), h: num(ext.attrs.cy) };
+  const box = {
+    x: num(off.attrs.x), y: num(off.attrs.y), w: num(ext.attrs.cx), h: num(ext.attrs.cy),
+    angle: (num(x.attrs.rot) % 21600000) * Math.PI / 10800000,
+    flipH: xmlBool(x.attrs.flipH), flipV: xmlBool(x.attrs.flipV),
+  };
   const chOff = xml.kid(x, 'a:chOff');
   const chExt = xml.kid(x, 'a:chExt');
   if (chOff && chExt) box.child = { x: num(chOff.attrs.x), y: num(chOff.attrs.y), w: num(chExt.attrs.cx), h: num(chExt.attrs.cy) };
   return box;
+}
+
+/** DrawingML flips and rotates about the center, in screen coordinates (positive y is down). */
+function orient(box) {
+  const cx = box.x + box.w / 2;
+  const cy = box.y + box.h / 2;
+  const cos = Math.cos(box.angle);
+  const sin = Math.sin(box.angle);
+  return ([x, y]) => {
+    const dx = (x - cx) * (box.flipH ? -1 : 1);
+    const dy = (y - cy) * (box.flipV ? -1 : 1);
+    return [cx + dx * cos - dy * sin, cy + dx * sin + dy * cos];
+  };
+}
+
+function groupPlacement(group, parent) {
+  const child = group?.child;
+  if (!parent || !child) return null;
+  const transform = orient(group);
+  const sx = child.w > 0 ? group.w / child.w : 1;
+  const sy = child.h > 0 ? group.h / child.h : 1;
+  return {
+    center: ([x, y]) => parent.center(transform([group.x + (x - child.x) * sx, group.y + (y - child.y) * sy])),
+    sx: parent.sx * sx, sy: parent.sy * sy,
+    angle: parent.angle + (parent.flipH !== parent.flipV ? -group.angle : group.angle),
+    flipH: parent.flipH !== group.flipH, flipV: parent.flipV !== group.flipV,
+  };
+}
+
+function shapeGeometry(box, parent, { width, height }) {
+  if (!parent || !box || box.w <= 0 || box.h <= 0) return { box: null };
+  // DrawingML maps the center through the group chain, but scales a rotated box along its
+  // own edges. Transforming the corners through anisotropically scaled groups would shear it.
+  const [cx, cy] = parent.center([box.x + box.w / 2, box.y + box.h / 2]);
+  const w = box.w * parent.sx;
+  const h = box.h * parent.sy;
+  const x = cx - w / 2;
+  const y = cy - h / 2;
+  const transform = orient({
+    x, y, w, h,
+    angle: parent.angle + (parent.flipH !== parent.flipV ? -box.angle : box.angle),
+    flipH: parent.flipH !== box.flipH, flipV: parent.flipV !== box.flipV,
+  });
+  const corners = [[x, y], [x + w, y], [x + w, y + h], [x, y + h]].map((point) => {
+    const [sx, sy] = transform(point);
+    return [fraction(sx / width), fraction(sy / height)];
+  });
+  const xs = corners.map(([px]) => px);
+  const ys = corners.map(([, py]) => py);
+  const left = Math.min(...xs);
+  const top = Math.min(...ys);
+  const bounds = { x: left, y: top, w: fraction(Math.max(...xs) - left), h: fraction(Math.max(...ys) - top) };
+  if (bounds.w <= 0 || bounds.h <= 0) return { box: null };
+  const axisAligned = corners.every(([px, py], i) => {
+    const [nx, ny] = corners[(i + 1) % corners.length];
+    return px === nx || py === ny;
+  });
+  return axisAligned ? { box: bounds } : { box: bounds, quad: corners };
 }
 
 function placeholderOf(el) {
@@ -205,7 +269,8 @@ function roleOf(ph) {
  * The editable model of one slide:
  * { slideId, number, hidden, version, title, shapes:[{ id, name, role, editable, reason?, paragraphs:[{text, level}], box }],
  *   unsupported:[{ kind, name }], animations }
- * box is { x, y, w, h } as fractions of the slide, or null when the position is unknown.
+ * box is the bounding rectangle as fractions of the slide, or null when the position is unknown.
+ * An oblique rectangle also carries its four transformed corners as quad.
  */
 function slideModel(files, info, slide) {
   const src = files.get(slide.part);
@@ -216,27 +281,20 @@ function slideModel(files, info, slide) {
   const animated = paragraphAnimated(root);
   const shapes = [];
   const unsupported = [];
-  const toFraction = (b) => b && b.w > 0 && b.h > 0
-    ? { x: b.x / info.width, y: b.y / info.height, w: b.w / info.width, h: b.h / info.height } : null;
-
-  // map turns a box in the current group's child coordinates into slide coordinates (EMU).
-  const walk = (parent, map, special) => {
+  // The shape tree is walked in paint order, back to front.
+  const walk = (parent, placement, special) => {
     for (const el of parent.children) {
       if (!xml.isEl(el)) continue;
       if (el.name === 'mc:AlternateContent') {
         const choice = xml.kid(el, 'mc:Choice') || xml.kid(el, 'mc:Fallback');
-        if (choice) walk(choice, map, true);
+        if (choice) walk(choice, placement, true);
         continue;
       }
       const c = cNvPrOf(el);
       const name = (c && c.attrs.name) || '';
       const id = c ? String(c.attrs.id) : '';
       if (el.name === 'p:grpSp') {
-        const g = xfrmOf(el);
-        const inner = g && g.child && g.child.w && g.child.h
-          ? (b) => (b ? map({ x: g.x + (b.x - g.child.x) * (g.w / g.child.w), y: g.y + (b.y - g.child.y) * (g.h / g.child.h), w: b.w * (g.w / g.child.w), h: b.h * (g.h / g.child.h) }) : null)
-          : () => null;
-        walk(el, inner, special);
+        walk(el, groupPlacement(xfrmOf(el), placement), special);
         continue;
       }
       if (el.name === 'p:graphicFrame') { unsupported.push({ kind: graphicKind(el), name }); continue; }
@@ -252,18 +310,18 @@ function slideModel(files, info, slide) {
       const ph = placeholderOf(el);
       const own = xfrmOf(el);
       const raw = own || (ph ? inheritedBox(files, slide.part, ph) : null);
-      const box = toFraction(raw ? map(raw) : null);
+      const geometry = shapeGeometry(raw, placement, info);
       const paragraphs = paragraphsOf(src, txBody).map(({ text, level }) => ({ text, level }));
       const role = roleOf(ph);
       const locked = special || hasInlineSpecial(txBody);
-      const shape = { id, name, role, editable: !locked && !!id && role !== 'footer', paragraphs, box };
+      const shape = { id, name, role, editable: !locked && !!id && role !== 'footer', paragraphs, ...geometry };
       if (locked) shape.reason = 'special';
       else if (role === 'footer') shape.reason = 'footer';
       if (animated.has(id)) shape.fixedParagraphs = true;
       if (shapes.length < MAX_SHAPES) shapes.push(shape);
     }
   };
-  walk(tree, (b) => b, false);
+  walk(tree, { center: (point) => point, sx: 1, sy: 1, angle: 0, flipH: false, flipV: false }, false);
   const titled = shapes.find((s) => s.role === 'title' && s.paragraphs.some((p) => p.text.trim()))
     || shapes.filter((s) => s.role !== 'footer' && s.paragraphs.some((p) => p.text.trim()))
       .sort((a, b) => (a.box ? a.box.y : 1) - (b.box ? b.box.y : 1))[0];

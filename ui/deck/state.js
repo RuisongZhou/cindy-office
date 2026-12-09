@@ -71,7 +71,7 @@ function status(text, error, action, ttlMs) {
 
 function showDialog(nodes) {
   dialog.classList.remove('wide');
-  dialog.replaceChildren(...nodes);
+  dialog.replaceChildren(...nodes.filter((node) => node != null));
   modal.hidden = false;
 }
 function closeDialog() { modal.hidden = true; dialog.classList.remove('wide'); dialog.replaceChildren(); }

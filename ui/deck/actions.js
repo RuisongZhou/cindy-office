@@ -10,6 +10,7 @@ async function editShape(shapeId) {
   const shape = model && model.shapes.find((s) => s.id === shapeId);
   if (!shape) return;
   selectedShape = shapeId;
+  selection = null;
   renderSlide(meta.slideId);
   const name = `${T.roles[shape.role] || T.roles.text}${shape.name ? ` · ${shape.name}` : ''}`;
   if (!shape.editable || deck.readOnly) {
@@ -25,6 +26,11 @@ async function editShape(shapeId) {
   });
   const saveBtn = h('button', { type: 'button', class: 'primary', text: T.save });
   const cancelBtn = h('button', { type: 'button', text: T.cancel, 'data-cancel': '', onclick: closeDialog });
+  const askBtn = !deck.remote ? h('button', {
+    type: 'button', class: 'ghost', text: T.menuAsk,
+    onclick: () => { closeDialog(); openPop(meta.slideId, shapeId, 'chat'); },
+  }) : null;
+  if (askBtn) body.addEventListener('input', () => { askBtn.disabled = !same(readBody(body), original(shape)); });
   body.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && (e.key === 'Enter' || e.key.toLowerCase() === 's')) { e.preventDefault(); saveBtn.click(); }
   });
@@ -39,7 +45,7 @@ async function editShape(shapeId) {
     h('p', { class: 't', text: T.editTitle(meta.number, name) }),
     body,
     shape.fixedParagraphs ? h('p', { class: 'scope', text: T.fixedParas }) : null,
-    h('div', { class: 'actions' }, cancelBtn, saveBtn),
+    h('div', { class: 'actions' }, askBtn, cancelBtn, saveBtn),
   ]);
   dialog.classList.add('wide');
   body.focus();

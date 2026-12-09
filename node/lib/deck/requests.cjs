@@ -189,7 +189,7 @@ async function proposalPreview(params, tick) {
     const pdfDoc = await documentPdf(eng, { path: file, family: 'impress', root: scratch, display: 'proposal.pptx' }, 'render', tick);
     const info = await pdf.inspect(pdfDoc.file);
     if (!slide.page || slide.page > info.pageCount) throw new OfficeError('RENDER_FAILED', t('noPages'));
-    const image = await previewImage(eng, pdfDoc, info, slide.page, tick);
+    const image = await previewImage(eng, pdfDoc, info, slide.page, tick, 'impress');
     return { requestId: request.requestId, slideId: slide.slideId, image };
   } finally {
     await util.removeQuietly(scratch);

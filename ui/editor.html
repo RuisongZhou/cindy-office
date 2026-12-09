@@ -107,11 +107,11 @@ button:focus-visible,select:focus-visible,#viewer:focus-visible,textarea:focus-v
   outline:none;
 }
 body:not(.deck) #viewer{border-bottom:1px solid var(--line-subtle)}
-body.deck #stage,body.deck .bar:not(.top),body.deck #thumbs{display:none}
+body.deck #stage,body.deck #thumbs,body.deck #prev,body.deck #next,body.deck #pageSelect{display:none}
 
 /* ---- slide column ---- */
 #slides{display:none}
-body.deck #slides{display:flex;flex-direction:column;gap:12px;padding:12px}
+body.deck #slides{display:flex;flex-direction:column;gap:12px;padding:12px;width:var(--slide-preview-width,100%)}
 .slide{position:relative}
 .slide.current,.slide:has(.spop:not(:empty)){z-index:2}
 .slide:has(.spop:not(:empty)){z-index:4}
@@ -164,6 +164,12 @@ body.deck #slides{display:flex;flex-direction:column;gap:12px;padding:12px}
 .box.changed{border:2px solid var(--ok-color)!important;background:color-mix(in srgb,var(--ok-color) 7%,transparent)}
 .box.locked{cursor:default}
 .box:active:enabled{transform:none}
+.box.box-transformed{border:0!important;border-radius:0;background:transparent!important;box-shadow:none!important}
+.box-transformed svg{width:100%;height:100%;pointer-events:none;overflow:visible}
+.box-transformed polygon{fill:transparent;stroke:transparent;stroke-width:3}
+.slide.current:hover .box-transformed:not(.locked) polygon{stroke:color-mix(in srgb,var(--accent) 24%,transparent)}
+.box-transformed.changed polygon{fill:color-mix(in srgb,var(--ok-color) 7%,transparent);stroke:var(--ok-color)}
+.box-transformed:is(:hover,:focus-visible,.selected) polygon{fill:color-mix(in srgb,var(--accent) 9%,transparent);stroke:var(--accent)}
 
 /* ---- floating element menu & chat popover ---- */
 .spop{position:absolute;inset:0;pointer-events:none}
@@ -184,6 +190,12 @@ body.deck #slides{display:flex;flex-direction:column;gap:12px;padding:12px}
 .elmenu .mi svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:var(--accent);flex-shrink:0}
 .elmenu .mi.secondary svg{color:var(--muted)}
 .elmenu .scope{padding:6px 10px;max-width:230px}
+.box-picker{min-width:0;width:230px;overflow:auto}
+.box-picker .pick-title{padding:5px 8px;font-size:12px;color:var(--muted)}
+.box-picker .mi{height:auto;min-height:36px;padding-block:5px;text-align:left}
+.box-picker .mi span{min-width:0;display:grid;gap:2px}
+.box-picker .mi :is(b,small){overflow:hidden;text-overflow:ellipsis}
+.box-picker .mi small{font-size:12px;color:var(--muted)}
 
 .elchat{
   width:min(372px,calc(100% - 8px));max-height:min(66vh,520px);
@@ -398,6 +410,7 @@ del{background:var(--del);color:var(--del-fg);border-radius:3px;padding:0 2px}
   display:grid;place-items:center;padding:16px;z-index:20;
   animation:fadeIn .15s var(--ease);
 }
+.modal:has(.sbody){backdrop-filter:none;-webkit-backdrop-filter:none}
 .dialog{
   background:var(--bg);color:var(--fg);
   border-radius:14px;box-shadow:var(--shadow-lg);
@@ -428,7 +441,7 @@ del{background:var(--del);color:var(--del-fg);border-radius:3px;padding:0 2px}
   background-color:var(--msg-scrollbar-hover,rgb(127 127 127 / .55));
 }
 
-@media (max-width:340px){#zoomOut,#zoomIn{display:none}}
+@media (max-width:340px){body:not(.deck) #zoomOut,body:not(.deck) #zoomIn{display:none}}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
@@ -478,7 +491,7 @@ body.document-card #status{padding-inline:12px}
 /* inline card grows with content and shows only the horizontal slide strip */
 html:has(body.inline),body.inline{height:auto}
 body.inline{display:block;overflow:visible}
-body.inline .bar.top,body.inline .meta,body.inline #zoomOut,body.inline #zoomIn,body.inline #zoomFit{display:none}
+body.inline .bar.top,body.inline .meta,body.inline.deck .bar:not(.top),body.inline #zoomOut,body.inline #zoomIn,body.inline #zoomFit{display:none}
 body.inline #viewer{max-height:none;min-height:112px;overflow:visible;border-top:0;border-bottom:0}
 body.inline #stage{padding:10px}
 body.inline #editor,body.inline.deck #editor,body.inline.deck #slides{display:none}
@@ -1930,7 +1943,12 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
   }
 
   function applyZoom() {
-    els.stage.style.width = `${ZOOMS[zoom] * 100}%`;
+    const width = `${ZOOMS[zoom] * 100}%`;
+    const slide = els.viewer.querySelector('.slide.current');
+    const top = slide?.getBoundingClientRect().top;
+    els.stage.style.width = width;
+    els.viewer.style.setProperty('--slide-preview-width', width);
+    if (slide) els.viewer.scrollTop += slide.getBoundingClientRect().top - top;
     renderChrome();
   }
 
@@ -2266,6 +2284,7 @@ const TEXT = {
     send: 'Send', cancel: 'Cancel', sending: 'Sending…',
     selected: 'Selected', clearSel: 'Clear selection',
     boxSel: (name) => name,
+    chooseBox: 'Choose a text box',
     waiting: (n) => `Slide ${n} · waiting for AI`, requestFor: (n) => `Slide ${n}`,
     waitingNote: 'Waiting for AI proposal…',
     waitingStale: 'Slide edited since sending; proposal will show as a conflict.',
@@ -2335,6 +2354,7 @@ const TEXT = {
     send: '发送', cancel: '取消', sending: '正在发送…',
     selected: '已选', clearSel: '清除选择',
     boxSel: (name) => name,
+    chooseBox: '选择文本框',
     waiting: (n) => `第 ${n} 页 · 等待 AI`, requestFor: (n) => `第 ${n} 页`,
     waitingNote: '等待 AI 返回建议…',
     waitingStale: '发送后本页有新改动，建议回来时会提示冲突。',
@@ -2468,7 +2488,7 @@ function status(text, error, action, ttlMs) {
 
 function showDialog(nodes) {
   dialog.classList.remove('wide');
-  dialog.replaceChildren(...nodes);
+  dialog.replaceChildren(...nodes.filter((node) => node != null));
   modal.hidden = false;
 }
 function closeDialog() { modal.hidden = true; dialog.classList.remove('wide'); dialog.replaceChildren(); }
@@ -2945,18 +2965,57 @@ function renderBoxes(el, slideId) {
     return;
   }
   layer.classList.remove('chips');
-  // Empty decorative shapes are not offered; smaller boxes sit on top so labels inside panels stay reachable.
-  const shapes = model.shapes.filter((x) => x.box && hasText(x)).sort((a, b) => b.box.w * b.box.h - a.box.w * a.box.h);
+  const shapes = model.shapes.filter((x) => x.box && hasText(x));
   for (const shape of shapes) {
     const b = shape.box;
     const label = `${T.roles[shape.role] || T.roles.text}${shape.name ? ` · ${shape.name}` : ''}`;
     const box = h('button', {
       type: 'button', class: `box${shape.editable ? '' : ' locked'}${selectedShape === shape.id ? ' selected' : ''}${proposed.has(shape.id) ? ' changed' : ''}`,
-      title: shapeText(shape, 80) || label, 'aria-label': label, onclick: (e) => { e.stopPropagation(); openPop(slideId, shape.id, 'menu'); },
+      title: shapeText(shape, 80) || label, 'aria-label': label, 'data-shape-id': shape.id,
+      onclick: (event) => {
+        event.stopPropagation();
+        if (event.detail > 0) {
+          const frame = layer.getBoundingClientRect();
+          const point = { x: (event.clientX - frame.left) / frame.width, y: (event.clientY - frame.top) / frame.height };
+          const hits = shapes.filter((candidate) => candidate.editable && hitsTextBox(candidate, point)).reverse();
+          if (hits.length > 1) { pickTextBox(slideId, hits, point); return; }
+          if (hits.length === 1) { openTextBox(slideId, hits[0]); return; }
+        }
+        openTextBox(slideId, shape);
+      },
+      oncontextmenu: (event) => { event.preventDefault(); if (!deck.readOnly) openPop(slideId, shape.id, 'menu'); },
     });
     box.style.left = `${b.x * 100}%`; box.style.top = `${b.y * 100}%`; box.style.width = `${b.w * 100}%`; box.style.height = `${b.h * 100}%`;
+    if (shape.quad) drawTransformedBox(box, shape);
     layer.append(box);
   }
+}
+
+function hitsTextBox({ box, quad }, { x, y }) {
+  const epsilon = 1e-6;
+  if (x < box.x - epsilon || x > box.x + box.w + epsilon || y < box.y - epsilon || y > box.y + box.h + epsilon) return false;
+  if (!quad) return true;
+  const sides = quad.map(([ax, ay], i) => {
+    const [bx, by] = quad[(i + 1) % quad.length];
+    return (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+  });
+  return sides.every((side) => side >= -epsilon) || sides.every((side) => side <= epsilon);
+}
+
+function drawTransformedBox(button, { box, quad }) {
+  const points = quad.map(([x, y]) => [(x - box.x) / box.w * 100, (y - box.y) / box.h * 100]);
+  button.classList.add('box-transformed');
+  button.style.clipPath = `polygon(${points.map(([x, y]) => `${x}% ${y}%`).join(',')})`;
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 100 100');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+  const polygon = document.createElementNS(ns, 'polygon');
+  polygon.setAttribute('points', points.map((point) => point.join(',')).join(' '));
+  polygon.setAttribute('vector-effect', 'non-scaling-stroke');
+  svg.append(polygon);
+  button.append(svg);
 }
 
 // ---- ui/deck/element-chat.js
@@ -2966,7 +3025,7 @@ function renderBoxes(el, slideId) {
 // these files share their variables.
 
 // ------------------------------------------------------------------ element menu and chat
-// Click an element on the slide: a small menu offers "Ask for a change" and "Edit text".
+// A point can hit several text boxes. The picker lists them in front-to-back order.
 // "Ask for a change" opens a chat anchored to the element: what was asked about it, the AI's
 // proposals (apply / discard), and a box for the next request. Follow-ups continue the thread.
 
@@ -2975,7 +3034,7 @@ const shapeText = (shape, n) => {
   const text = shape.paragraphs.map((p) => p.text).join(' ').replace(/\s+/g, ' ').trim();
   return text.length > n ? `${text.slice(0, n)}…` : text;
 };
-let pop = null; // { slideId, shapeId, mode: 'menu' | 'chat', draft }
+let pop = null; // { slideId, mode, shapeId?, draft?, shapeIds?, point? }
 
 function closePop() {
   if (!pop) return;
@@ -2998,6 +3057,52 @@ async function openPop(slideId, shapeId, mode) {
     const area = list.querySelector('.elchat textarea');
     if (area) area.focus();
   }
+}
+
+function openTextBox(slideId, shape) {
+  if (deck.readOnly) { closePop(); status(T.readOnly); return; }
+  if (!shape.editable) { openPop(slideId, shape.id, 'menu'); return; }
+  closePop();
+  editShape(shape.id);
+}
+
+function pickTextBox(slideId, shapes, point) {
+  closePop();
+  pop = { slideId, mode: 'pick', shapeIds: shapes.map((shape) => shape.id), point };
+  renderPop();
+}
+
+function renderPicker(layer, model) {
+  const { slideId, shapeIds, point } = pop;
+  const shapes = shapeIds.map((id) => model.shapes.find((shape) => shape.id === id)).filter((shape) => shape?.editable);
+  if (shapes.length < 2) { closePop(); return; }
+  const menu = h('div', { class: 'elmenu box-picker', role: 'group', 'aria-label': T.chooseBox },
+    h('b', { class: 'pick-title', text: T.chooseBox }),
+    shapes.map((shape) => {
+      const name = shape.name || T.roles[shape.role] || T.roles.text;
+      const text = shapeText(shape, 60);
+      return h('button', { type: 'button', class: 'mi', title: `${name} · ${text}`, 'data-shape-id': shape.id,
+        onclick: () => openTextBox(slideId, shape),
+      }, h('span', {}, h('b', { text: name }), h('small', { text })));
+    }));
+  menu.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    e.preventDefault();
+    closePop();
+    list.querySelector(`.slide.current .box[data-shape-id="${CSS.escape(shapeIds[0])}"]`)?.focus();
+  });
+  layer.replaceChildren(menu);
+  const view = els.viewer.getBoundingClientRect();
+  const frame = layer.getBoundingClientRect();
+  menu.style.maxWidth = `${Math.max(0, view.width - 8)}px`;
+  menu.style.maxHeight = `${Math.max(0, Math.min(240, view.height - 8))}px`;
+  const x = frame.left + frame.width * point.x;
+  const y = frame.top + frame.height * point.y;
+  const left = Math.max(view.left + 4, Math.min(x, view.right - menu.offsetWidth - 4));
+  const top = y + 6 + menu.offsetHeight <= view.bottom - 4 ? y + 6 : y - 6 - menu.offsetHeight;
+  menu.style.left = `${left - frame.left}px`;
+  menu.style.top = `${Math.max(view.top + 4, top) - frame.top}px`;
+  menu.querySelector('button')?.focus({ preventScroll: true });
 }
 
 /** Requests about one element, oldest first: closed ones as history, open ones as cards. */
@@ -3047,6 +3152,7 @@ function renderPop() {
     modelOf(pop.slideId, false).then(() => { if (pop === want) renderPop(); }).catch(() => {});
     return;
   }
+  if (pop.mode === 'pick') { renderPicker(layer, model); return; }
   if (!shape) { closePop(); return; }
   const b = shape.box || { x: 0, y: 0, w: 1, h: 0 };
   const below = pop.mode === 'chat' || b.y + b.h < 0.62;
@@ -3152,6 +3258,7 @@ async function setCurrent(slideId, opts) {
   if (!slideId || !active) return;
   const changed = slideId !== currentId;
   const previous = currentId;
+  if (changed && pop?.mode === 'pick') closePop();
   currentId = slideId;
   if (changed) { selectedShape = null; selection = null; }
   if (previous) renderSlide(previous);
@@ -3250,6 +3357,7 @@ async function editShape(shapeId) {
   const shape = model && model.shapes.find((s) => s.id === shapeId);
   if (!shape) return;
   selectedShape = shapeId;
+  selection = null;
   renderSlide(meta.slideId);
   const name = `${T.roles[shape.role] || T.roles.text}${shape.name ? ` · ${shape.name}` : ''}`;
   if (!shape.editable || deck.readOnly) {
@@ -3265,6 +3373,11 @@ async function editShape(shapeId) {
   });
   const saveBtn = h('button', { type: 'button', class: 'primary', text: T.save });
   const cancelBtn = h('button', { type: 'button', text: T.cancel, 'data-cancel': '', onclick: closeDialog });
+  const askBtn = !deck.remote ? h('button', {
+    type: 'button', class: 'ghost', text: T.menuAsk,
+    onclick: () => { closeDialog(); openPop(meta.slideId, shapeId, 'chat'); },
+  }) : null;
+  if (askBtn) body.addEventListener('input', () => { askBtn.disabled = !same(readBody(body), original(shape)); });
   body.addEventListener('keydown', (e) => {
     if ((e.metaKey || e.ctrlKey) && (e.key === 'Enter' || e.key.toLowerCase() === 's')) { e.preventDefault(); saveBtn.click(); }
   });
@@ -3279,7 +3392,7 @@ async function editShape(shapeId) {
     h('p', { class: 't', text: T.editTitle(meta.number, name) }),
     body,
     shape.fixedParagraphs ? h('p', { class: 'scope', text: T.fixedParas }) : null,
-    h('div', { class: 'actions' }, cancelBtn, saveBtn),
+    h('div', { class: 'actions' }, askBtn, cancelBtn, saveBtn),
   ]);
   dialog.classList.add('wide');
   body.focus();

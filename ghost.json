@@ -14,8 +14,8 @@
     "en": "locales/en.json",
     "zh-CN": "locales/zh-CN.json"
   },
-  "version": "0.14.5",
-  "releaseNotes": "加入实验性的 Office 设备同步通道，支持在明确授权后读取和保存 Word 段落或 Excel 单元格。提供仅限原任务的单机环回测试。",
+  "version": "0.15.0",
+  "releaseNotes": "PPT 侧栏按原始层级定位经过旋转、翻转和群组变换的文本框，重叠时可以选择要编辑的元素。支持 PDF 矢量预览和侧栏缩放，Word 和 Excel 的版式预览优先使用高清无损图。修复 PPT 编辑弹窗出现空值文字和背景过度模糊的问题。",
   "entry": "main.js",
   "launch": "on-demand",
   "command": "office",

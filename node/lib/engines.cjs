@@ -146,7 +146,7 @@ async function detectEngines(force = false) {
   const pdftoppm = popplerCandidates('pdftoppm')[0] || null;
   const pdfinfo = popplerCandidates('pdfinfo')[0] || null;
   const poppler = pdftoppm
-    ? { pdftoppm, pdfinfo, version: await programVersion(pdftoppm, ['-v'], /pdftoppm version ([0-9.]+)/i) }
+    ? { pdftoppm, pdfinfo, pdftocairo: popplerCandidates('pdftocairo')[0] || null, version: await programVersion(pdftoppm, ['-v'], /pdftoppm version ([0-9.]+)/i) }
     : null;
   const quicklook = platform === 'darwin' && isExecutable('/usr/bin/qlmanage') && isExecutable('/usr/bin/sips')
     ? { qlmanage: '/usr/bin/qlmanage', sips: '/usr/bin/sips' }

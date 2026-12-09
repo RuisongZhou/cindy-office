@@ -370,16 +370,55 @@ function renderBoxes(el, slideId) {
     return;
   }
   layer.classList.remove('chips');
-  // Empty decorative shapes are not offered; smaller boxes sit on top so labels inside panels stay reachable.
-  const shapes = model.shapes.filter((x) => x.box && hasText(x)).sort((a, b) => b.box.w * b.box.h - a.box.w * a.box.h);
+  const shapes = model.shapes.filter((x) => x.box && hasText(x));
   for (const shape of shapes) {
     const b = shape.box;
     const label = `${T.roles[shape.role] || T.roles.text}${shape.name ? ` · ${shape.name}` : ''}`;
     const box = h('button', {
       type: 'button', class: `box${shape.editable ? '' : ' locked'}${selectedShape === shape.id ? ' selected' : ''}${proposed.has(shape.id) ? ' changed' : ''}`,
-      title: shapeText(shape, 80) || label, 'aria-label': label, onclick: (e) => { e.stopPropagation(); openPop(slideId, shape.id, 'menu'); },
+      title: shapeText(shape, 80) || label, 'aria-label': label, 'data-shape-id': shape.id,
+      onclick: (event) => {
+        event.stopPropagation();
+        if (event.detail > 0) {
+          const frame = layer.getBoundingClientRect();
+          const point = { x: (event.clientX - frame.left) / frame.width, y: (event.clientY - frame.top) / frame.height };
+          const hits = shapes.filter((candidate) => candidate.editable && hitsTextBox(candidate, point)).reverse();
+          if (hits.length > 1) { pickTextBox(slideId, hits, point); return; }
+          if (hits.length === 1) { openTextBox(slideId, hits[0]); return; }
+        }
+        openTextBox(slideId, shape);
+      },
+      oncontextmenu: (event) => { event.preventDefault(); if (!deck.readOnly) openPop(slideId, shape.id, 'menu'); },
     });
     box.style.left = `${b.x * 100}%`; box.style.top = `${b.y * 100}%`; box.style.width = `${b.w * 100}%`; box.style.height = `${b.h * 100}%`;
+    if (shape.quad) drawTransformedBox(box, shape);
     layer.append(box);
   }
+}
+
+function hitsTextBox({ box, quad }, { x, y }) {
+  const epsilon = 1e-6;
+  if (x < box.x - epsilon || x > box.x + box.w + epsilon || y < box.y - epsilon || y > box.y + box.h + epsilon) return false;
+  if (!quad) return true;
+  const sides = quad.map(([ax, ay], i) => {
+    const [bx, by] = quad[(i + 1) % quad.length];
+    return (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+  });
+  return sides.every((side) => side >= -epsilon) || sides.every((side) => side <= epsilon);
+}
+
+function drawTransformedBox(button, { box, quad }) {
+  const points = quad.map(([x, y]) => [(x - box.x) / box.w * 100, (y - box.y) / box.h * 100]);
+  button.classList.add('box-transformed');
+  button.style.clipPath = `polygon(${points.map(([x, y]) => `${x}% ${y}%`).join(',')})`;
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 100 100');
+  svg.setAttribute('preserveAspectRatio', 'none');
+  svg.setAttribute('aria-hidden', 'true');
+  const polygon = document.createElementNS(ns, 'polygon');
+  polygon.setAttribute('points', points.map((point) => point.join(',')).join(' '));
+  polygon.setAttribute('vector-effect', 'non-scaling-stroke');
+  svg.append(polygon);
+  button.append(svg);
 }

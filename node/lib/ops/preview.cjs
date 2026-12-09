@@ -17,6 +17,13 @@ const { housekeeping, documentPdf, pageLabels, PREVIEW_LONG_SIDE, MAX_PREVIEW_BA
 const MAX_DOCS_PER_SESSION = 12;
 const SESSION_RE = /^[A-Za-z0-9._:-]{1,128}$/;
 const DOC_RE = /^[0-9a-f]{32}$/;
+const MAX_SVG_BYTES = Math.floor(MAX_PREVIEW_BASE64 / 4) * 3;
+const PREVIEW_VARIANTS = [PREVIEW_LONG_SIDE, 1200, 900].map((longSide) => ({ longSide, format: 'jpeg', quality: 80 }));
+const OFFICE_PREVIEW_VARIANTS = [
+  { longSide: 2400, format: 'png', cacheSuffix: '-png' },
+  { longSide: 2400, format: 'jpeg', quality: 90, cacheSuffix: '-jpeg90' },
+  ...PREVIEW_VARIANTS,
+];
 
 function previewIndexFile() {
   return path.join(dirs().cache, 'previews.json');
@@ -56,19 +63,59 @@ function sessionRecord(index, docId, sessionId) {
   return record;
 }
 
-async function previewImage(eng, pdfDoc, info, page, tick) {
+async function previewVector(pdftocairo, pdfDoc, info, page, pagesDir, tick) {
+  const file = path.join(pagesDir, `${pdfDoc.key}-p${page}-pdf.svg`);
+  let svg = await fsp.readFile(file, 'utf8').catch(() => null);
+  if (svg === null) {
+    const pageNumber = String(page);
+    tick(t('tickRendering', page));
+    const reply = await util.run(pdftocairo, ['-f', pageNumber, '-l', pageNumber, '-svg', pdfDoc.file, '-'], {
+      timeoutMs: 15000, maxCapture: MAX_SVG_BYTES + 1,
+    });
+    if (reply.timedOut || reply.code !== 0) return null;
+    // Cache an empty result for oversized pages to avoid regenerating them on every open.
+    svg = reply.truncated || Buffer.byteLength(reply.stdout) > MAX_SVG_BYTES ? '' : reply.stdout;
+    if (svg && !svg.trimEnd().endsWith('</svg>')) return null;
+    const staging = `${file}.${util.randomId(4)}.tmp`;
+    try {
+      await fsp.writeFile(staging, svg);
+      await fsp.rename(staging, file);
+    } finally { await util.removeQuietly(staging); }
+  }
+  if (!svg) return null;
+  const data = Buffer.from(svg).toString('base64');
+  if (data.length > MAX_PREVIEW_BASE64) return null;
+  const { width, height } = pdf.pixelSize(info.pages[page - 1], 96, Infinity);
+  return { data, mimeType: 'image/svg+xml', width, height };
+}
+
+async function previewImage(eng, pdfDoc, info, page, tick, family) {
   const pagesDir = dirs().pages;
   await fsp.mkdir(pagesDir, { recursive: true });
-  for (const longSide of [PREVIEW_LONG_SIDE, 1200, 900]) {
-    const base = path.join(pagesDir, `${pdfDoc.key}-p${page}-${longSide}`);
-    let file = [`${base}.jpg`, `${base}.png`].find(util.isFile);
+  if (family === 'impress' && eng.poppler?.pdftocairo) {
+    const vector = await previewVector(eng.poppler.pdftocairo, pdfDoc, info, page, pagesDir, tick).catch(() => null);
+    if (vector) return vector;
+  }
+  const variants = ['writer', 'calc', 'impress'].includes(family) ? OFFICE_PREVIEW_VARIANTS : PREVIEW_VARIANTS;
+  for (const { longSide, format, quality, cacheSuffix = '' } of variants) {
+    const base = path.join(pagesDir, `${pdfDoc.key}-p${page}-${longSide}${cacheSuffix}`);
+    const outFile = format === 'png' ? `${base}.png` : `${base}.jpg`;
+    const candidates = format === 'png' ? [outFile] : [outFile, `${base}.png`];
+    let file = candidates.find(util.isFile);
     if (!file) {
       tick(t('tickRendering', page));
-      const r = await pdf.renderPage(eng, info, pdfDoc.file, page, { dpi: 600, maxSide: longSide, format: 'jpeg', quality: 80, outFile: `${base}.jpg`, renderer: 'auto', onTick: () => tick(t('tickRendering', page)) });
-      file = r.file;
+      try {
+        const rendered = await pdf.renderPage(eng, info, pdfDoc.file, page, { dpi: 600, maxSide: longSide, format, quality, outFile, renderer: 'auto', onTick: () => tick(t('tickRendering', page)) });
+        file = rendered.file;
+      } catch (error) {
+        if (longSide <= PREVIEW_LONG_SIDE) throw error;
+        continue;
+      }
     }
-    const { width, height } = pdf.pixelSize(info.pages[page - 1], 600, longSide);
+    const { size } = await fsp.stat(file);
+    if (Math.ceil(size / 3) * 4 > MAX_PREVIEW_BASE64) continue;
     const data = (await fsp.readFile(file)).toString('base64');
+    const { width, height } = pdf.pixelSize(info.pages[page - 1], 600, longSide);
     if (data.length <= MAX_PREVIEW_BASE64) {
       return { data, mimeType: file.endsWith('.png') ? 'image/png' : 'image/jpeg', width, height };
     }
@@ -101,7 +148,7 @@ async function renderRecord(record, page, tick, withImage) {
     modifiedAt: new Date(stat.mtimeMs).toISOString(),
     renderer: pdfDoc.renderer,
   };
-  if (withImage) view.image = await previewImage(eng, pdfDoc, info, current, tick);
+  if (withImage) view.image = await previewImage(eng, pdfDoc, info, current, tick, record.family);
   return { view, stat: { mtimeMs: stat.mtimeMs, size: stat.size } };
 }
 

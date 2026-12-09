@@ -204,7 +204,12 @@
   }
 
   function applyZoom() {
-    els.stage.style.width = `${ZOOMS[zoom] * 100}%`;
+    const width = `${ZOOMS[zoom] * 100}%`;
+    const slide = els.viewer.querySelector('.slide.current');
+    const top = slide?.getBoundingClientRect().top;
+    els.stage.style.width = width;
+    els.viewer.style.setProperty('--slide-preview-width', width);
+    if (slide) els.viewer.scrollTop += slide.getBoundingClientRect().top - top;
     renderChrome();
   }
 
