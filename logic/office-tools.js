@@ -1,5 +1,5 @@
 // The plugin tools that read, render, convert and edit files: document_* tools backed by
-// LibreOffice / Microsoft Office and by OfficeCLI. Part of main.js (see core.js).
+// Microsoft Office (when installed) and bundled OfficeCLI. Part of main.js (see core.js).
 
 // ----------------------------------------------------------------------- model tools
 
@@ -25,10 +25,9 @@ const MODEL_TOOLS = {
     requireString(args, 'input');
     requireString(args, 'format');
     optional(args, 'output', 'string');
-    optional(args, 'sheet', 'string');
     optional(args, 'overwrite', 'boolean');
     const out = await callWorker(msg, 'office/convert', {
-      input: args.input, format: args.format, output: args.output, sheet: args.sheet, overwrite: args.overwrite === true, ctx,
+      input: args.input, format: args.format, output: args.output, overwrite: args.overwrite === true, ctx,
     });
     return { result: out.result };
   },

@@ -1,12 +1,10 @@
 'use strict';
-// PDF inspection (pdf-lib, MIT) and page rasterization with the best renderer available:
-// Poppler pdftoppm, then macOS QuickLook, then LibreOffice Draw.
+// PDF inspection (pdf-lib, MIT) and page rasterization with Poppler pdftoppm or macOS QuickLook.
 
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { run, OfficeError, isFile, makeTempDir, removeQuietly } = require('./util.cjs');
-const soffice = require('./soffice.cjs');
-const { pluginDirs } = require('./engines.cjs');
+const { pluginDirs, installHints } = require('./engines.cjs');
 const { t } = require('./i18n.cjs');
 
 let pdfLib = null;
@@ -69,7 +67,7 @@ async function splitPage(doc, index, file) {
 }
 
 /**
- * Rasterize one page. format is 'png' or 'jpeg'; JPEG falls back to PNG where no encoder exists.
+ * Rasterize one PDF page using Poppler pdftoppm or macOS QuickLook.
  * Returns { file, width, height, renderer, mimeType }.
  */
 async function renderPage(engines, info, pdfFile, pageNumber, options) {
@@ -79,7 +77,7 @@ async function renderPage(engines, info, pdfFile, pageNumber, options) {
   const wantJpeg = format === 'jpeg';
   const prefer = options.renderer;
 
-  if (engines.poppler && prefer !== 'libreoffice') {
+  if (engines.poppler) {
     const stem = outFile.replace(/\.(png|jpe?g)$/i, '');
     const args = ['-f', String(pageNumber), '-l', String(pageNumber), '-singlefile'];
     args.push('-scale-to', String(size.longSide));
@@ -92,42 +90,28 @@ async function renderPage(engines, info, pdfFile, pageNumber, options) {
       return { file, width: size.width, height: size.height, renderer: 'poppler', mimeType: wantJpeg ? 'image/jpeg' : 'image/png' };
     }
     if (prefer === 'poppler') {
-      throw new OfficeError('RENDER_FAILED', t('popplerRenderFailed', pageNumber), t('tryLibreofficeRenderer'));
+      throw new OfficeError('RENDER_FAILED', t('popplerRenderFailed', pageNumber));
     }
   } else if (prefer === 'poppler') {
-    throw new OfficeError('ENGINE_UNAVAILABLE', t('popplerMissing'), require('./engines.cjs').installHints().poppler);
+    throw new OfficeError('ENGINE_UNAVAILABLE', t('popplerMissing'), installHints().poppler);
   }
 
-  const scratch = await makeTempDir(path.join(pluginDirs().temp, 'work'), 'page-');
-  try {
-    const single = path.join(scratch, 'page.pdf');
-    await splitPage(info.doc, pageNumber - 1, single);
-
-    if (engines.quicklook && prefer !== 'libreoffice') {
+  if (engines.quicklook) {
+    const scratch = await makeTempDir(path.join(pluginDirs().temp, 'work'), 'page-');
+    try {
+      const single = path.join(scratch, 'page.pdf');
+      await splitPage(info.doc, pageNumber - 1, single);
       const result = await run(engines.quicklook.qlmanage, ['-t', '-s', String(size.longSide), '-o', scratch, single], { timeoutMs: 60000, onTick });
       const png = path.join(scratch, 'page.pdf.png');
       if (!result.timedOut && isFile(png)) {
         return await finishMacImage(engines, png, outFile, wantJpeg, options.quality, 'quicklook');
       }
-    }
-
-    const filter = `png:draw_png_Export:{"PixelWidth":{"type":"long","value":"${size.width}"},"PixelHeight":{"type":"long","value":"${size.height}"}}`;
-    const converted = await soffice.convert(engines, { input: single, filter, onTick });
-    try {
-      const png = converted.files.find((f) => f.toLowerCase().endsWith('.png'));
-      if (!png) throw new OfficeError('RENDER_FAILED', t('loRenderFailed', pageNumber));
-      if (engines.quicklook && wantJpeg) {
-        return await finishMacImage(engines, png, outFile, true, options.quality, 'libreoffice');
-      }
-      const file = outFile.replace(/\.(png|jpe?g)$/i, '.png');
-      await fsp.copyFile(png, file);
-      return { file, width: size.width, height: size.height, renderer: 'libreoffice', mimeType: 'image/png' };
     } finally {
-      await removeQuietly(converted.work);
+      await removeQuietly(scratch);
     }
-  } finally {
-    await removeQuietly(scratch);
   }
+
+  throw new OfficeError('ENGINE_UNAVAILABLE', t('noPdfRenderer'), installHints().poppler);
 }
 
 /** macOS: copy or re-encode with sips (built in), reading the real pixel size back. */

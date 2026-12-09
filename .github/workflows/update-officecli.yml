@@ -1,0 +1,142 @@
+name: Update Bundled OfficeCLI
+
+on:
+  schedule:
+    # Check upstream iOfficeAI/OfficeCLI releases daily at 02:00 UTC.
+    - cron: '0 2 * * *'
+  workflow_dispatch:
+    inputs:
+      target_version:
+        description: 'Optional exact OfficeCLI version (e.g. 1.0.165); leave empty for latest'
+        required: false
+        default: ''
+      bump_patch:
+        description: 'Bump patch version and releaseNotes in ghost.json when OfficeCLI updates'
+        type: boolean
+        default: true
+      force_pack:
+        description: 'Build and upload .cindy artifact even if OfficeCLI is already up to date'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: update-officecli
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Check upstream OfficeCLI version
+        id: check
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          args=(--check --github-output "$GITHUB_OUTPUT")
+          if [ -n "${{ inputs.target_version }}" ]; then
+            args+=(--version "${{ inputs.target_version }}")
+          fi
+          node scripts/update-officecli.cjs "${args[@]}"
+
+      - name: Update OfficeCLI lockfile and binaries
+        id: apply
+        if: steps.check.outputs.update_available == 'true'
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          args=(--apply --github-output "$GITHUB_OUTPUT")
+          if [ -n "${{ inputs.target_version }}" ]; then
+            args+=(--version "${{ inputs.target_version }}")
+          fi
+          if [ "${{ inputs.bump_patch }}" != "false" ]; then
+            args+=(--bump-patch)
+          fi
+          node scripts/update-officecli.cjs "${args[@]}"
+
+      - name: Prepare existing bundled OfficeCLI binaries (force pack)
+        if: steps.check.outputs.update_available != 'true' && inputs.force_pack == true
+        run: node scripts/prepare-officecli.cjs
+
+      - name: Build and verify plugin
+        if: steps.check.outputs.update_available == 'true' || inputs.force_pack == true
+        run: |
+          node scripts/build.cjs
+          node test/pptx-overlap.cjs
+          node test/sync.cjs
+          OFFICE_KIT_NO_MSOFFICE=1 node test/smoke.cjs --no-render
+
+      - name: Pack .cindy release artifact
+        id: pack
+        if: steps.check.outputs.update_available == 'true' || inputs.force_pack == true
+        run: |
+          mkdir -p dist
+          PLUGIN_VER=$(node -p "require('./ghost.json').version")
+          ARCHIVE="dist/office-kit-${PLUGIN_VER}.cindy"
+          node scripts/pack-cindy.cjs --out "$ARCHIVE"
+          echo "archive=$ARCHIVE" >> "$GITHUB_OUTPUT"
+          echo "plugin_version=$PLUGIN_VER" >> "$GITHUB_OUTPUT"
+
+      - name: Upload .cindy artifact
+        if: steps.check.outputs.update_available == 'true' || inputs.force_pack == true
+        uses: actions/upload-artifact@v4
+        with:
+          name: office-kit-${{ steps.pack.outputs.plugin_version }}
+          path: |
+            ${{ steps.pack.outputs.archive }}
+            ${{ steps.pack.outputs.archive }}.sha256
+          retention-days: 30
+
+      - name: Open or update pull request
+        if: steps.apply.outputs.updated == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          LATEST="${{ steps.apply.outputs.latest_version }}"
+          PREV="${{ steps.apply.outputs.current_version }}"
+          PLUGIN_VER="${{ steps.pack.outputs.plugin_version }}"
+          RELEASE_URL="${{ steps.apply.outputs.release_url }}"
+          BRANCH="chore/officecli-${LATEST}"
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git checkout -B "$BRANCH"
+          git add node/vendor/officecli.lock.json ghost.json main.js ui/editor.html ui/remote-panel.html ui/remote-panel.bundle.js ui/remote-panel.css
+          if git diff --cached --quiet; then
+            echo "No tracked changes to commit."
+            exit 0
+          fi
+
+          git commit -m "chore: update bundled OfficeCLI to ${LATEST} (plugin ${PLUGIN_VER})"
+          git push -u origin "$BRANCH" --force-with-lease
+
+          TITLE="chore: update bundled OfficeCLI to ${LATEST} (v${PLUGIN_VER})"
+          BODY=$(cat <<EOF
+          Automated OfficeCLI update detected from upstream release: ${RELEASE_URL}
+
+          - **OfficeCLI**: \`${PREV}\` -> \`${LATEST}\`
+          - **Plugin version**: \`${PLUGIN_VER}\`
+          - **Verification**:
+            - Verified all 6 platform binaries against upstream \`SHA256SUMS\` and GitHub API digests
+            - Ran \`node scripts/build.cjs\`, \`test/pptx-overlap.cjs\`, \`test/sync.cjs\`, and \`OFFICE_KIT_NO_MSOFFICE=1 node test/smoke.cjs --no-render\`
+            - Built \`.cindy\` artifact attached to the workflow run (\`office-kit-${PLUGIN_VER}\`)
+          EOF
+          )
+
+          if gh pr view "$BRANCH" --json url >/dev/null 2>&1; then
+            gh pr edit "$BRANCH" --title "$TITLE" --body "$BODY"
+          else
+            gh pr create --base "${GITHUB_REF_NAME}" --head "$BRANCH" --title "$TITLE" --body "$BODY"
+          fi

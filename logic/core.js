@@ -1,7 +1,7 @@
 // Shared by every part of the logic page: the worker channel, tool errors, argument checks and
 // small helpers. Part of main.js, which scripts/build.cjs assembles from the files in logic/.
 
-const NODE_TIMEOUT_MS = 120000; // silence window: the worker reports progress while Office or LibreOffice runs
+const NODE_TIMEOUT_MS = 120000; // silence window: the worker reports progress while Office or OfficeCLI runs
 const NODE_MAX_TOTAL_MS = 900000;
 const progressTokens = new Map(); // token -> { callId } for tool calls, { reqId } for sidebar requests
 

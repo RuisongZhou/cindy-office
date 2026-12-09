@@ -27,7 +27,7 @@ GitHub: [RuisongZhou/cindy-office](https://github.com/RuisongZhou/cindy-office).
 
 ### Editing Word and Excel together with the AI
 
-Click the `.docx` or `.xlsx` file name in the reply card to open the **Office 文件** sidebar. Click a paragraph group or worksheet in the card to go straight to it. Word opens as a page view with its own styles, headings, lists, tables and pictures (including EMF/WMF when LibreOffice is installed), and you edit text directly on the page while keeping existing formatting. Excel opens as a formatted spreadsheet with column widths, row heights, merged cells, colors, borders, number/date formats, frozen panes, cached formula results, a formula bar with a jumpable Name Box, and bottom worksheet tabs; you can edit values and enter ordinary formulas beginning with `=`. Use an apostrophe to enter literal text such as `'=1+1`. Signed files, protected content and specialized elements such as Word fields and Excel array formulas are read-only in this editor.
+Click the `.docx` or `.xlsx` file name in the reply card to open the **Office 文件** sidebar. Click a paragraph group or worksheet in the card to go straight to it. Word opens as a page view with its own styles, headings, lists, tables and pictures, and you edit text directly on the page while keeping existing formatting. Excel opens as a formatted spreadsheet with column widths, row heights, merged cells, colors, borders, number/date formats, frozen panes, cached formula results, a formula bar with a jumpable Name Box, and bottom worksheet tabs; you can edit values and enter ordinary formulas beginning with `=`. Use an apostrophe to enter literal text such as `'=1+1`. Signed files, protected content and specialized elements such as Word fields and Excel array formulas are read-only in this editor.
 
 Select a paragraph or a cell and describe what to change. The current task or its Cindy companion receives the request. Review the original and proposed text in the sidebar and choose **Apply** or **Discard**. If the file changes while a request is pending, reload it and ask again. Manual saves and applied proposals go to a sibling `<name>.edited.docx` or `<name>.edited.xlsx` and can be undone or downloaded. Plan mode permits viewing only. Excel recalculates on opening the saved workbook. Use `document_recalculate` if you need stored results beforehand.
 
@@ -57,14 +57,11 @@ To edit a shared file by hand on the other computer, install Office from the sam
 
 ## Requirements
 
-- **Microsoft Office** (macOS) or **LibreOffice**, for Office files.
-  - With Microsoft Word, Excel and PowerPoint installed on a Mac, they render pages, previews and PDFs, convert doc/xls/ppt and recalculate formulas, so what the AI and you see is what Office shows. The first time each app is used, macOS asks whether Cindy may control it.
-  - LibreOffice is used without Microsoft Office (and on Windows and Linux), for OpenDocument and CSV files, and whenever an Office app does not respond. macOS: `brew install --cask libreoffice` or <https://www.libreoffice.org/download/>. Windows: `winget install TheDocumentFoundation.LibreOffice`. Linux: your distribution's `libreoffice` packages.
-  - WPS Office cannot be used: on macOS it offers no automation interface.
-- **Poppler** (optional) for faster, sharper PDF pages. Without it the plugin uses macOS QuickLook or LibreOffice.
-- **OfficeCLI** (optional) for reading, editing, checking and filling documents. Install it yourself: `brew install officecli` (macOS / Linux), `scoop install officecli` (Windows) or `npm install -g @officecli/officecli`. See the [install guide](https://github.com/RuisongZhou/cindy-office/blob/main/docs/officecli-install.md). Without it, only the OfficeCLI-based tools are unavailable.
+- **Bundled OfficeCLI** (included with the plugin — no separate installation needed): handles modern `.docx`, `.xlsx`, and `.pptx` reading, editing, checking, template filling, HTML/SVG export, Excel `.xlsx` formula recalculation, and fallback rendering/previews when Microsoft Office is not installed.
+- **Microsoft Office** (optional, macOS & Windows): preferred when installed for native rendering, previews, PDF/format conversion, legacy `.doc/.xls/.ppt` conversion, and Excel recalculation. On macOS, the first time each app is used macOS asks whether Cindy may control it.
+- **Poppler** (optional): faster, sharper PDF page rendering (`brew install poppler` on macOS). On macOS, QuickLook is used automatically when Poppler is absent.
 
-The plugin does not download or install anything. The settings page and `document_status` show what was found.
+The plugin never downloads or installs external tools at runtime. The settings page and `document_status` show detected engines.
 
 ## Files and privacy
 
@@ -72,15 +69,13 @@ The plugin does not download or install anything. The settings page and `documen
 - When you send a Word or Excel change request, the current task or companion receives your instruction. Its AI can read the pinned paragraph group or cell range, including text outside the selection. If you use a cloud model, that content may leave the device for processing.
 - When you send a slide change request or follow-up, the current task's AI receives your instructions, text from that slide (including text outside the selection), the file path, and relevant earlier requests and suggestions. If the task uses a cloud model, this information may leave the device for processing.
 - The tools only read files inside the task's working folder. Converted files are written next to the source and never replace an existing file unless you ask. In plan mode, outputs go to a temporary folder.
-- Microsoft Office works on a copy of the file inside Office's own container folder, in the background, with alerts suppressed and macros disabled; your Office settings are restored afterwards, and apps the plugin opened quit after two idle minutes when no document is open in them. LibreOffice runs with its own private profile with macros disabled, so your LibreOffice settings are untouched. OfficeCLI runs without background processes or self-updates, with its settings kept in the plugin's folder.
+- Microsoft Office works on a copy of the file in the background, with alerts suppressed and macros disabled; apps the plugin opened on macOS quit after two idle minutes when no document is open, and Windows COM instances are released in `finally`. Bundled OfficeCLI runs offline without background processes or self-updates, with its settings kept in the plugin's folder.
 - Slide edits and AI requests are kept per task and per presentation; another task cannot see or apply them. Undo snapshots of the last 30 changes are kept in the user cache folder.
 - Rendered pages are kept in a temporary folder for a day; converted PDFs and preview pages are cached in the user cache folder (`cindy-office-kit`) with size limits.
 
 ## Good to know
 
-- Results name the program that made them (`converter`, `convertedWith`, `recalculatedWith`), and the sidebar shows it under the file name. When an Office app was not usable, the result says why and that LibreOffice stood in.
-- LibreOffice's layout can differ from Microsoft Office (line breaks, row heights, page breaks), especially when a document uses fonts that are not installed. On macOS the plugin then also uses fonts that Microsoft Office installed, and maps common Chinese, Japanese and Korean Windows fonts to their macOS counterparts.
-- Workbooks rendered by Excel follow each sheet's print layout; with LibreOffice each visible sheet renders as one page.
+- Results name the program that made them (`converter`, `convertedWith`, `recalculatedWith`), and the sidebar shows it under the file name. When Microsoft Office is not installed or unavailable, modern `.docx/.xlsx/.pptx` files automatically use bundled OfficeCLI.
+- OfficeCLI's HTML/screenshot layout can differ slightly from Microsoft Office (line breaks, page breaks).
 - `document_recalculate` re-saves the workbook; check charts, pivot tables and macros before replacing the original.
-- Macro-enabled presentations (`.pptm`) always go to LibreOffice, because PowerPoint for Mac cannot be told by script to keep macros off.
-- `main.js` and the editor card (`ui/editor.html`) are generated. Edit the sources in `logic/` and `ui/` and run `node scripts/build.cjs`; `docs/architecture.md` describes the layout. `node test/smoke.cjs` runs the core editing flows against the sample files in `test/fixtures/`.
+- `main.js` and the editor card (`ui/editor.html`) are generated. Edit the sources in `logic/` and `ui/` and run `node scripts/build.cjs`; `docs/architecture.md` describes the layout. `node scripts/prepare-officecli.cjs` verifies/prepares the bundled OfficeCLI binaries from `node/vendor/officecli.lock.json`. `node test/smoke.cjs` runs the core editing flows against the sample files in `test/fixtures/`.

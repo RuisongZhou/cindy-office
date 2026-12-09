@@ -1,6 +1,6 @@
 'use strict';
-// Finds the LibreOffice, Poppler and QuickLook programs installed on this computer.
-// Nothing is downloaded or installed: missing engines are reported with install hints.
+// Finds Poppler and macOS QuickLook installed on this computer for PDF rasterization,
+// plus shared cache/version helpers for Microsoft Office and bundled OfficeCLI.
 
 const fs = require('node:fs');
 const os = require('node:os');
@@ -46,35 +46,6 @@ function globProgramDirs(root, prefix, tail) {
   } catch { return []; }
 }
 
-function sofficeCandidates() {
-  if (platform === 'darwin') {
-    return [
-      '/Applications/LibreOffice.app/Contents/MacOS/soffice',
-      path.join(home, 'Applications', 'LibreOffice.app', 'Contents', 'MacOS', 'soffice'),
-      '/Applications/LibreOffice Still.app/Contents/MacOS/soffice',
-      '/Applications/Collabora Office.app/Contents/MacOS/soffice',
-    ];
-  }
-  if (platform === 'win32') {
-    const roots = [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.ProgramW6432,
-      process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Programs')].filter(Boolean);
-    return [...new Set(roots)].flatMap((root) => [
-      path.join(root, 'LibreOffice', 'program', 'soffice.exe'),
-      ...globProgramDirs(root, 'libreoffice', ['program', 'soffice.exe']),
-      path.join(root, 'Collabora Office', 'program', 'soffice.exe'),
-    ]);
-  }
-  return [
-    '/usr/lib/libreoffice/program/soffice',
-    '/usr/lib64/libreoffice/program/soffice',
-    ...globProgramDirs('/opt', 'libreoffice', ['program', 'soffice']),
-    '/usr/bin/soffice',
-    '/usr/bin/libreoffice',
-    '/snap/bin/libreoffice',
-    '/usr/local/bin/soffice',
-  ];
-}
-
 function popplerCandidates(name) {
   const exe = platform === 'win32' ? `${name}.exe` : name;
   if (platform !== 'win32') return [findOnPath([exe])].filter(Boolean);
@@ -83,9 +54,7 @@ function popplerCandidates(name) {
     ...roots.flatMap((root) => globProgramDirs(root, 'poppler', ['Library', 'bin', exe]))].filter(Boolean);
 }
 
-// Program versions, probed once per binary (path, size, modification time) and kept on disk:
-// starting LibreOffice or OfficeCLI only to print a version can take seconds on a cold start,
-// and the settings page and document_status ask for it every time they open.
+// Program versions, probed once per binary (path, size, modification time) and kept on disk.
 let versions = null;
 const versionsFile = () => path.join(pluginDirs().cache, 'versions.json');
 
@@ -134,15 +103,11 @@ function programVersion(file, args, pattern) {
 let detected = null;
 let detectedAt = 0;
 
-/** Detect engines; results are reused for a minute so a burst of calls does not respawn probes. */
+/** Detect PDF rasterization engines; reused for a minute to avoid repeated probes. */
 async function detectEngines(force = false) {
-  if (!force && detected && Date.now() - detectedAt < 60000 && (!detected.soffice || isExecutable(detected.soffice.path))) {
+  if (!force && detected && Date.now() - detectedAt < 60000) {
     return detected;
   }
-  const sofficePath = sofficeCandidates().find(isExecutable) || findOnPath(platform === 'win32' ? ['soffice.exe'] : ['soffice', 'libreoffice']);
-  const soffice = sofficePath
-    ? { path: sofficePath, version: await programVersion(sofficePath, ['--version'], /(?:LibreOffice|Collabora Office|OpenOffice)\S*\s+([0-9][0-9.]*)/i) }
-    : null;
   const pdftoppm = popplerCandidates('pdftoppm')[0] || null;
   const pdfinfo = popplerCandidates('pdfinfo')[0] || null;
   const poppler = pdftoppm
@@ -151,22 +116,18 @@ async function detectEngines(force = false) {
   const quicklook = platform === 'darwin' && isExecutable('/usr/bin/qlmanage') && isExecutable('/usr/bin/sips')
     ? { qlmanage: '/usr/bin/qlmanage', sips: '/usr/bin/sips' }
     : null;
-  detected = { platform, soffice, poppler, quicklook };
+  detected = { platform, poppler, quicklook };
   detectedAt = Date.now();
   return detected;
 }
 
 function installHints() {
-  if (platform === 'darwin') {
-    return { libreoffice: t('loInstallMac'), poppler: t('popplerInstallMac') };
-  }
-  if (platform === 'win32') {
-    return { libreoffice: t('loInstallWin'), poppler: t('popplerInstallWin') };
-  }
-  return { libreoffice: t('loInstallLinux'), poppler: t('popplerInstallLinux') };
+  if (platform === 'darwin') return { poppler: t('popplerInstallMac') };
+  if (platform === 'win32') return { poppler: t('popplerInstallWin') };
+  return { poppler: t('popplerInstallLinux') };
 }
 
-/** Folders with fonts that Microsoft Office installs privately (macOS), used as extra fallbacks. */
+/** Folders with fonts that Microsoft Office installs privately (macOS). */
 function officeFontDirs() {
   if (platform !== 'darwin') return [];
   const apps = ['Microsoft Word', 'Microsoft Excel', 'Microsoft PowerPoint', 'Microsoft Outlook'];

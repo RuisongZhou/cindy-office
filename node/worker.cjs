@@ -38,7 +38,7 @@ function progress(token) {
 }
 
 const METHODS = {
-  'office/status': async (params) => ({ result: { ...(await ops.status(params)), officecli: await officecli.status() } }),
+  'office/status': async (params) => ({ result: await ops.status(params) }),
   'office/render': ops.render,
   'office/convert': ops.convert,
   'office/recalculate': ops.recalculate,

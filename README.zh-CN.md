@@ -27,7 +27,7 @@ GitHub：[RuisongZhou/cindy-office](https://github.com/RuisongZhou/cindy-office)
 
 ### 和 AI 一起修改 Word 与 Excel
 
-点击卡片上的 `.docx` 或 `.xlsx` 文件名即可打开右侧栏。点击卡片中的段落组或工作表，会直接定位到该处。Word 按纸张页面显示原文样式、标题、列表、表格和图片（装有 LibreOffice 时也支持显示 EMF/WMF 矢量图），可以直接在页面上改字并保留原有格式。Excel 按真实工作表样式显示列宽行高、合并单元格、配色边框、数字与日期格式、冻结窗格、公式缓存结果、带名称框的公式栏以及底部工作表标签，支持直接修改单元格和输入以 `=` 开头的普通公式。以单引号开头可以输入字面文本，例如 `'=1+1`。带签名的文件、受保护内容、Word 域和 Excel 数组公式等特殊对象以只读方式呈现。
+点击卡片上的 `.docx` 或 `.xlsx` 文件名即可打开右侧栏。点击卡片中的段落组或工作表，会直接定位到该处。Word 按纸张页面显示原文样式、标题、列表、表格和图片，可以直接在页面上改字并保留原有格式。Excel 按真实工作表样式显示列宽行高、合并单元格、配色边框、数字与日期格式、冻结窗格、公式缓存结果、带名称框的公式栏以及底部工作表标签，支持直接修改单元格和输入以 `=` 开头的普通公式。以单引号开头可以输入字面文本，例如 `'=1+1`。带签名的文件、受保护内容、Word 域和 Excel 数组公式等特殊对象以只读方式呈现。
 
 选中段落或单元格后，可以向当前任务或 Cindy 伙伴提出修改要求，在侧栏比较修改前后的内容并选择应用或放弃。文件版本变化时，重新载入后可再提请求。手动保存和应用建议都会写到原文件旁的 `<文件名>.edited.docx` 或 `<文件名>.edited.xlsx`，支持撤销和下载。计划模式下可以浏览。Excel 在打开副本时重新计算公式，需要提前写入计算结果时可以调用 `document_recalculate`。
 
@@ -57,14 +57,11 @@ GitHub：[RuisongZhou/cindy-office](https://github.com/RuisongZhou/cindy-office)
 
 ## 需要什么
 
-- 本机装有 **Microsoft Office**（macOS）或 **LibreOffice**，用来处理 Office 文件。
-  - Mac 上装了 Microsoft Word、Excel、PowerPoint 时，渲染页面、侧栏预览、导出 PDF、转换 doc/xls/ppt 和重算公式都由它们完成，AI 和你看到的就是 Office 里的样子。每个应用第一次使用时，macOS 会询问是否允许 Cindy 控制它。
-  - 没有 Microsoft Office（以及 Windows、Linux 上）、处理 OpenDocument 和 CSV 文件，或 Office 应用没有响应时，改用 LibreOffice。macOS：`brew install --cask libreoffice` 或到 <https://www.libreoffice.org/download/> 下载；Windows：`winget install TheDocumentFoundation.LibreOffice`；Linux：用发行版的 `libreoffice` 软件包。
-  - WPS Office 用不了：它在 macOS 上没有提供自动化接口。
-- **Poppler**（可选），PDF 页面渲染更快更清晰。没有时会改用 macOS QuickLook 或 LibreOffice。
-- **OfficeCLI**（可选），用于读取、编辑、检查和填充文档。请自行安装：`brew install officecli`（macOS / Linux）、`scoop install officecli`（Windows）或 `npm install -g @officecli/officecli`，详见[安装说明](https://github.com/RuisongZhou/cindy-office/blob/main/docs/officecli-install.zh-CN.md)。不装的话，只有基于 OfficeCLI 的工具不可用。
+- **内置 OfficeCLI**（已随插件打包，无需额外安装）：负责现代 `.docx`、`.xlsx`、`.pptx` 的结构读写、精确编辑、文档体检、模板填充、HTML/SVG 导出、`.xlsx` 公式重算，以及未安装 Microsoft Office 时的渲染与预览。
+- **Microsoft Office**（可选，支持 macOS 与 Windows）：本机已安装时优先用于原生渲染、预览、PDF 与原生格式转换、旧版 `.doc/.xls/.ppt` 转换和 Excel 重算。macOS 上每个应用首次使用时系统会询问是否允许 Cindy 控制它。
+- **Poppler**（可选）：用于更清晰的 PDF 页面渲染（macOS 可通过 `brew install poppler` 安装）；macOS 未装 Poppler 时自动使用 QuickLook。
 
-插件不会下载或安装任何东西。设置页和 `document_status` 都能看到检测结果。
+插件运行时不会下载或安装任何外部程序。设置页和 `document_status` 都能看到检测结果。
 
 ## 文件与隐私
 
@@ -72,15 +69,13 @@ GitHub：[RuisongZhou/cindy-office](https://github.com/RuisongZhou/cindy-office)
 - 文件转换、渲染、预览和手动编辑在运行任务的设备上处理。这些操作不会把文档发送给 AI 模型。
 - 发送幻灯片修改请求或追问时，当前任务的 AI 会收到你输入的要求、该页文字（包括选区以外的文字）、文件路径，以及相关的历史请求和建议。任务使用云端模型时，这些内容可能离开设备进行处理。
 - 只读写任务工作目录里的文件。转换结果写在原文件旁边，除非你要求，否则不会覆盖已有文件；计划模式下输出放在临时文件夹。
-- Microsoft Office 处理的是放在 Office 自己容器文件夹里的文件副本，在后台进行，期间关闭提示框、禁用宏，结束后恢复你原来的设置；插件打开的应用在没有打开文档时空闲两分钟后自动退出。LibreOffice 使用插件自己的独立配置并禁用宏，不会改动你自己的 LibreOffice 设置。OfficeCLI 不留后台进程、不自动更新，配置放在插件自己的文件夹里。
+- Microsoft Office 在后台处理文件副本，期间关闭提示框、禁用宏；macOS 上插件打开的应用空闲两分钟后自动退出，Windows 上 COM 实例在任务结束后立即释放。内置 OfficeCLI 离线运行、不留后台进程、不自动更新，配置放在插件自己的文件夹里。
 - 幻灯片修改和 AI 请求按任务、按演示文稿分开保存，别的任务看不到也无法应用。最近 30 次修改的撤销快照保存在用户缓存目录。
 - 渲染出的页面在临时文件夹保留一天；转换出的 PDF 和预览图缓存在用户缓存目录（`cindy-office-kit`）里，有容量上限。
 
 ## 注意
 
-- 结果里会写明是哪个程序处理的（`converter`、`convertedWith`、`recalculatedWith`），侧栏文件名下方也会显示。某个 Office 应用这次用不了时，结果会说明原因，并注明改用了 LibreOffice。
-- LibreOffice 的排版和 Microsoft Office 可能不同（换行、行高、分页），文档用到本机没有的字体时更明显。macOS 上插件这时会顺带使用 Microsoft Office 自带的字体，并把常见的中日韩 Windows 字体对应到 macOS 上的同类字体。
-- 由 Excel 渲染的工作簿按各工作表的打印版式分页；由 LibreOffice 渲染时每个可见工作表算一页。
+- 结果里会写明是哪个程序处理的（`converter`、`convertedWith`、`recalculatedWith`），侧栏文件名下方也会显示。未安装 Microsoft Office 或 Office 暂不可用时，现代 `.docx/.xlsx/.pptx` 自动使用内置 OfficeCLI。
+- 内置 OfficeCLI 的渲染排版（换行、分页）可能与 Microsoft Office 略有差异。
 - `document_recalculate` 会重新保存工作簿；替换原文件前请检查图表、数据透视表和宏。
-- 启用宏的演示文稿（`.pptm`）一律交给 LibreOffice，因为 Mac 版 PowerPoint 不能用脚本保证宏处于关闭状态。
-- `main.js` 和编辑卡片（`ui/editor.html`）是生成文件。请修改 `logic/` 和 `ui/` 下的源文件，再运行 `node scripts/build.cjs`；目录结构见 `docs/architecture.md`。`node test/smoke.cjs` 用 `test/fixtures/` 里的示例文件跑一遍核心编辑流程。
+- `main.js` 和编辑卡片（`ui/editor.html`）是生成文件。请修改 `logic/` 和 `ui/` 下的源文件，再运行 `node scripts/build.cjs`；`node scripts/prepare-officecli.cjs` 会按 `node/vendor/officecli.lock.json` 校验并准备内置 OfficeCLI 二进制；目录结构见 `docs/architecture.md`。`node test/smoke.cjs` 用 `test/fixtures/` 里的示例文件跑一遍核心编辑流程。

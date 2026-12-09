@@ -7,11 +7,12 @@ const path = require('node:path');
 const util = require('../util.cjs');
 const { OfficeError } = util;
 const engines = require('../engines.cjs');
+const officecli = require('../officecli.cjs');
 const pdf = require('../pdf.cjs');
 const zip = require('../zip.cjs');
 const pptx = require('../pptx.cjs');
-const { documentPdf } = require('../ops/shared.cjs');
-const { withIndex, checkSession, previewImage } = require('../ops/preview.cjs');
+const { tryOfficePdf } = require('../ops/shared.cjs');
+const { withIndex, checkSession, previewImage, previewOfficeCliImage } = require('../ops/preview.cjs');
 const { dirs } = require('../paths.cjs');
 const { t } = require('../i18n.cjs');
 const {
@@ -186,10 +187,18 @@ async function proposalPreview(params, tick) {
     const file = path.join(scratch, 'proposal.pptx');
     await fsp.writeFile(file, zip.build(deck.entries, new Map([[slide.part, Buffer.from(after, 'utf8')]])));
     const eng = await engines.detectEngines();
-    const pdfDoc = await documentPdf(eng, { path: file, family: 'impress', root: scratch, display: 'proposal.pptx' }, 'render', tick);
-    const info = await pdf.inspect(pdfDoc.file);
-    if (!slide.page || slide.page > info.pageCount) throw new OfficeError('RENDER_FAILED', t('noPages'));
-    const image = await previewImage(eng, pdfDoc, info, slide.page, tick, 'impress');
+    const source = { path: file, family: 'impress', root: scratch, display: 'proposal.pptx' };
+    const pdfDoc = await tryOfficePdf(eng, source, 'render', tick);
+    let image;
+    if (pdfDoc.fallback) {
+      const info = await officecli.documentInfo(file, 'impress', { cwd: scratch, tick });
+      if (!slide.page || slide.page > info.pageCount) throw new OfficeError('RENDER_FAILED', t('noPages'));
+      image = await previewOfficeCliImage(eng, source, slide.page, null, info.version, tick);
+    } else {
+      const info = await pdf.inspect(pdfDoc.file);
+      if (!slide.page || slide.page > info.pageCount) throw new OfficeError('RENDER_FAILED', t('noPages'));
+      image = await previewImage(eng, pdfDoc, info, slide.page, tick, 'impress');
+    }
     return { requestId: request.requestId, slideId: slide.slideId, image };
   } finally {
     await util.removeQuietly(scratch);

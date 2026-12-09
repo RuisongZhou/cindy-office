@@ -1,7 +1,6 @@
 'use strict';
-// Helpers shared by the operations and the previews: cache housekeeping, the PDF made from a
-// document (by Microsoft Office or LibreOffice, cached by content), page labels, font reports
-// and inline page images.
+// Helpers shared by the operations and the previews: cache housekeeping, the PDF made by
+// Microsoft Office (cached by content), page labels, font reports and inline page images.
 
 const fsp = require('node:fs/promises');
 const path = require('node:path');
@@ -9,8 +8,6 @@ const crypto = require('node:crypto');
 const util = require('../util.cjs');
 const { OfficeError } = util;
 const formats = require('../formats.cjs');
-const engines = require('../engines.cjs');
-const soffice = require('../soffice.cjs');
 const msoffice = require('../msoffice.cjs');
 const pdf = require('../pdf.cjs');
 const ooxml = require('../ooxml.cjs');
@@ -36,86 +33,73 @@ async function housekeeping() {
   await util.pruneOlderThan(path.join(d.cache, 'document-editor'), 30 * 24 * 3600 * 1000);
 }
 
-// ------------------------------------------------------------------------- PDF cache
+// ------------------------------------------------------------------------- PDF cache (MS Office)
 
-/**
- * The document as a PDF, made by Microsoft Office when it is installed and can open the file,
- * otherwise by LibreOffice. Cached by content and by the engine that made it.
- * Returns { file, cached, key, engine: 'office' | 'libreoffice', renderer, notes }.
- */
-async function documentPdf(eng, source, mode, tick) {
-  if (source.family === 'pdf') return { file: source.path, cached: true, key: await util.sha256File(source.path), notes: [] };
-  const contentHash = await util.sha256File(source.path);
-  const notes = [];
-  const office = await msoffice.pick(source.path, 'pdf');
-  const attempts = [];
-  // A recently failing Office app is skipped while LibreOffice can stand in; never when it cannot.
-  if (office && (!office.skipped || !eng.soffice)) attempts.push('office');
-  else if (office) notes.push(t('noteOfficeFallback', office.label, office.skipped.message));
-  if (eng.soffice) attempts.push('libreoffice');
-  if (!attempts.length) throw new OfficeError('ENGINE_UNAVAILABLE', t('loMissing'), engines.installHints().libreoffice);
-  for (const engine of attempts) {
-    const id = engine === 'office' ? `ms|${office.key}|${office.version}` : `lo|${eng.soffice.path}|${eng.soffice.version}`;
-    const key = crypto.createHash('sha256').update(`${contentHash}|${path.extname(source.path).toLowerCase()}|${mode}|${id}|v2`).digest('hex');
-    const renderer = engine === 'office' ? `Microsoft ${office.label} ${office.version || ''}`.trim() : `LibreOffice ${eng.soffice.version || ''}`.trim();
-    const cached = path.join(dirs().pdf, `${key}.pdf`);
-    if (util.isFile(cached)) {
-      const now = new Date();
-      await fsp.utimes(cached, now, now).catch(() => {});
-      return { file: cached, cached: true, key, engine, renderer, notes };
-    }
-    let result;
-    try {
-      if (engine === 'office') {
-        result = await msoffice.save(office.key, source.path, 'pdf', { tick });
-      } else {
-        tick(t('tickConverting'));
-        const filter = mode === 'render' ? formats.renderPdfFilter(source.family) : formats.CONVERT_FILTERS[source.family].pdf;
-        result = await soffice.convert(eng, { input: source.path, filter, onTick: () => tick(t('tickStillConverting')) });
-      }
-    } catch (error) {
-      if (engine === 'office' && attempts.length > 1 && error instanceof OfficeError) {
-        notes.push(t('noteOfficeFallback', office.label, error.message));
-        continue;
-      }
-      throw error;
-    }
-    try {
-      const produced = result.files.find((f) => f.toLowerCase().endsWith('.pdf'));
-      if (!produced) throw new OfficeError('CONVERSION_FAILED', t('noPdfProduced'));
-      await fsp.mkdir(dirs().pdf, { recursive: true });
-      await fsp.rename(produced, cached).catch(async () => { await fsp.copyFile(produced, cached); });
-    } finally {
-      await util.removeQuietly(result.work);
-    }
-    util.trimDirectory(dirs().pdf, 1024 * 1024 * 1024, 300).catch(() => {});
-    return { file: cached, cached: false, key, engine, renderer, notes };
-  }
-  throw new OfficeError('ENGINE_UNAVAILABLE', t('loMissing'), engines.installHints().libreoffice);
+function hasPdfRasterizer(eng) {
+  return Boolean(eng && (eng.poppler || eng.quicklook));
 }
 
 /**
- * Save `source` as `format` with Microsoft Office when it can, otherwise with LibreOffice
- * (`loFilter`). Returns { result: { work, files }, by, notes }.
+ * Produce a cached PDF for `source`:
+ * - PDF inputs return themselves immediately.
+ * - Office inputs use Microsoft Office when installed and a PDF rasterizer is available.
+ * - When Microsoft Office is unavailable (or fails on a modern .docx/.xlsx/.pptx), returns
+ *   `{ fallback: true, notes }` so callers render directly via bundled OfficeCLI.
  */
-async function saveWith(eng, source, format, loFilter, options) {
-  const { tick, recalc = false, profile = 'default', tickKey = 'tickConverting', stillKey = 'tickStillConverting' } = options;
-  const notes = [];
-  const office = await msoffice.pick(source.path, format);
-  if (office && (!office.skipped || !eng.soffice)) {
-    try {
-      const result = await msoffice.save(office.key, source.path, format, { tick, recalc });
-      return { result, by: `Microsoft ${office.label} ${office.version || ''}`.trim(), engine: 'office', notes };
-    } catch (error) {
-      if (!eng.soffice || !(error instanceof OfficeError)) throw error;
-      notes.push(t('noteOfficeFallback', office.label, error.message));
-    }
-  } else if (office) {
-    notes.push(t('noteOfficeFallback', office.label, office.skipped.message));
+async function tryOfficePdf(eng, source, mode, tick, { requireRasterizer = true } = {}) {
+  if (source.family === 'pdf') {
+    return { file: source.path, cached: true, key: await util.sha256File(source.path), engine: 'pdf', notes: [] };
   }
-  tick(t(tickKey));
-  const result = await soffice.convert(eng, { input: source.path, filter: loFilter, profile, onTick: () => tick(t(stillKey)) });
-  return { result, by: `LibreOffice ${(eng.soffice && eng.soffice.version) || ''}`.trim(), engine: 'libreoffice', notes };
+  const canFallback = formats.isModernOffice(source.path);
+  const notes = [];
+  if (requireRasterizer && !hasPdfRasterizer(eng)) {
+    if (canFallback) return { fallback: true, notes };
+    throw new OfficeError('ENGINE_UNAVAILABLE', t('noPdfRenderer'), require('../engines.cjs').installHints().poppler);
+  }
+  const office = await msoffice.pick(source.path, 'pdf');
+  if (!office) {
+    if (canFallback) return { fallback: true, notes };
+    throw new OfficeError('ENGINE_UNAVAILABLE', t('msRequiredForFormat', formats.extOf(source.path)), t('msRequiredHint'));
+  }
+  if (office.skipped) {
+    if (canFallback) {
+      notes.push(t('noteOfficeFallback', office.label, office.skipped.message));
+      return { fallback: true, notes };
+    }
+    throw new OfficeError(office.skipped.code || 'OFFICE_NOT_RESPONDING', office.skipped.message);
+  }
+
+  const contentHash = await util.sha256File(source.path);
+  const id = `ms|${office.key}|${office.version}`;
+  const key = crypto.createHash('sha256').update(`${contentHash}|${formats.extOf(source.path)}|${mode}|${id}|v2`).digest('hex');
+  const renderer = `Microsoft ${office.label} ${office.version || ''}`.trim();
+  const cached = path.join(dirs().pdf, `${key}.pdf`);
+  if (util.isFile(cached)) {
+    const now = new Date();
+    await fsp.utimes(cached, now, now).catch(() => {});
+    return { file: cached, cached: true, key, engine: 'office', renderer, notes };
+  }
+
+  let result;
+  try {
+    result = await msoffice.save(office.key, source.path, 'pdf', { tick });
+  } catch (error) {
+    if (canFallback && error instanceof OfficeError) {
+      notes.push(t('noteOfficeFallback', office.label, error.message));
+      return { fallback: true, notes };
+    }
+    throw error;
+  }
+  try {
+    const produced = result.files.find((f) => f.toLowerCase().endsWith('.pdf'));
+    if (!produced) throw new OfficeError('CONVERSION_FAILED', t('noPdfProduced'));
+    await fsp.mkdir(dirs().pdf, { recursive: true });
+    await fsp.rename(produced, cached).catch(async () => { await fsp.copyFile(produced, cached); });
+  } finally {
+    await util.removeQuietly(result.work);
+  }
+  util.trimDirectory(dirs().pdf, 1024 * 1024 * 1024, 300).catch(() => {});
+  return { file: cached, cached: false, key, engine: 'office', renderer, notes };
 }
 
 /** Page labels: sheet names for workbooks when they line up with the exported pages. */
@@ -133,7 +117,7 @@ function normalizeFont(name) {
 }
 
 async function fontReport(source, doc) {
-  if (source.family === 'pdf') return null;
+  if (source.family === 'pdf' || !doc) return null;
   const requested = await ooxml.requestedFonts(source.path).catch(() => []);
   const used = pdf.embeddedFonts(doc);
   const usedNorm = used.map(normalizeFont);
@@ -164,26 +148,43 @@ function clampDpi(dpi) {
 
 function checkRenderer(renderer) {
   if (renderer === undefined || renderer === null || renderer === 'auto') return 'auto';
-  if (renderer === 'poppler' || renderer === 'libreoffice') return renderer;
+  if (renderer === 'poppler') return renderer;
   throw new OfficeError('INVALID_ARGS', t('rendererValues'));
 }
 
 async function encodeInline(eng, info, pdfFile, page, rendered, scratch, renderer) {
-  if (eng.poppler && renderer !== 'libreoffice') {
+  if (eng.poppler) {
     const r = await pdf.renderPage(eng, info, pdfFile, page, { dpi: 144, maxSide: INLINE_LONG_SIDE, format: 'jpeg', quality: 70, outFile: path.join(scratch, `inline-${page}.jpg`), renderer: 'poppler' });
     return { data: (await fsp.readFile(r.file)).toString('base64') };
   }
-  if (eng.quicklook) {
+  return encodeInlineImage(eng, rendered.file, scratch, page);
+}
+
+/** Encode an already-rendered PNG (e.g. from OfficeCLI screenshot) for inline model display. */
+async function encodeInlineImage(eng, pngFile, scratch, page) {
+  if (eng && eng.quicklook) {
     const out = path.join(scratch, `inline-${page}.jpg`);
-    await util.run(eng.quicklook.sips, ['-Z', String(INLINE_LONG_SIDE), '-s', 'format', 'jpeg', '-s', 'formatOptions', '70', rendered.file, '--out', out], { timeoutMs: 60000 });
+    await util.run(eng.quicklook.sips, ['-Z', String(INLINE_LONG_SIDE), '-s', 'format', 'jpeg', '-s', 'formatOptions', '70', pngFile, '--out', out], { timeoutMs: 60000 });
     if (util.isFile(out)) return { data: (await fsp.readFile(out)).toString('base64') };
   }
-  const stat = await fsp.stat(rendered.file);
+  const stat = await fsp.stat(pngFile);
   if (stat.size > 6 * 1024 * 1024) return null;
-  return { data: (await fsp.readFile(rendered.file)).toString('base64') };
+  return { data: (await fsp.readFile(pngFile)).toString('base64') };
 }
 
 module.exports = {
-  housekeeping, documentPdf, saveWith, pageLabels, fontReport, parsePages, clampDpi, checkRenderer, encodeInline,
-  MAX_RENDER_PAGES, INLINE_LONG_SIDE, PREVIEW_LONG_SIDE, MAX_PREVIEW_BASE64,
+  housekeeping,
+  hasPdfRasterizer,
+  tryOfficePdf,
+  pageLabels,
+  fontReport,
+  parsePages,
+  clampDpi,
+  checkRenderer,
+  encodeInline,
+  encodeInlineImage,
+  MAX_RENDER_PAGES,
+  INLINE_LONG_SIDE,
+  PREVIEW_LONG_SIDE,
+  MAX_PREVIEW_BASE64,
 };

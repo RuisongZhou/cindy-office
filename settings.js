@@ -1,32 +1,28 @@
 'use strict';
-// Office plugin settings: shows which engines the plugin found on this computer.
-// The OfficeCLI setup action copies instructions for the user's Agent.
-// The page shows the last known state at once and asks the plugin for a fresh one.
+// Office plugin settings: shows Microsoft Office, bundled OfficeCLI, and PDF engine status.
 
 (() => {
   const TEXT = {
     en: {
       lead: 'Local engines',
-      ocDesc: 'Structured reading, editing, checks, and templates.',
-      version: 'Version', path: 'Location',
-      notInstalled: 'Not installed', installed: (v) => (v ? `Installed · ${v}` : 'Installed'),
-      refresh: 'Check again',
-      howtoLead: 'Paste into an Agent chat on this computer to install, then check again.',
-      copyPrompt: 'Copy install prompt',
-      copied: 'Copied.',
-      copyFailed: 'Select and copy the prompt below.',
-      installPrompt: 'Please install OfficeCLI for the current user on the computer running my Cindy Office plugin. Read the official installation instructions at https://officecli.ai/SKILL.md (for example, curl -fsSL https://officecli.ai/SKILL.md), then follow the Install section for this OS. Use the default per-user location so Cindy can find it after installation (~/.local/bin on macOS or Linux, or %LOCALAPPDATA%\\OfficeCLI on Windows). Verify with officecli --version or by calling the executable at its full path, and tell me its version and location. I will then click Check again in the Office settings.',
-      guide: 'Install guide',
-      project: 'Project page',
-      loDesc: 'Fallback rendering and conversion (OpenDocument, CSV).',
-      loMissing: 'Install LibreOffice: ',
-      loMissingOptional: 'Optional: ',
-      msDesc: 'Preferred for rendering, preview, conversion, and formula recalculation.',
-      msMissing: 'Not installed — using LibreOffice.',
-      msOtherOs: 'macOS only — using LibreOffice.',
+      msDesc: 'Preferred on macOS and Windows for native rendering, conversion, and Excel recalculation.',
+      msMissing: 'Not installed — using bundled OfficeCLI for modern .docx, .xlsx and .pptx.',
+      msOtherOs: 'macOS and Windows only — using bundled OfficeCLI.',
       appMissing: 'Not installed',
       appBusy: (version, reason) => `${version} · unavailable: ${reason}`,
-      loLink: 'Download LibreOffice',
+      ocDesc: 'Bundled engine for reading, editing, checking, templates, and fallback rendering.',
+      ocBundled: 'Bundled with plugin',
+      ocSystem: 'System binary',
+      ocMissing: 'Bundled OfficeCLI binary is missing for this platform. Reinstall the Office plugin.',
+      version: 'Version', source: 'Source',
+      notInstalled: 'Not installed',
+      unavailable: 'Unavailable',
+      installed: (v) => (v ? `Installed · ${v}` : 'Installed'),
+      ready: (v) => (v ? `Ready · ${v}` : 'Ready'),
+      refresh: 'Check again',
+      project: 'OfficeCLI project',
+      pdfDesc: 'Optional Poppler or macOS QuickLook for rasterizing PDF pages.',
+      pdfReady: (name) => `Ready · ${name}`,
       popplerOk: (v) => `Installed · ${v || 'unknown'}`,
       popplerMissing: 'Not installed (optional)',
       failed: 'Operation failed.',
@@ -35,26 +31,24 @@
     },
     zh: {
       lead: '本地引擎',
-      ocDesc: '结构读取、精确编辑、文档检查与模板填充。',
-      version: '版本', path: '路径',
-      notInstalled: '未安装', installed: (v) => (v ? `已安装 · ${v}` : '已安装'),
-      refresh: '重新检测',
-      howtoLead: '复制提示词发给本机 Agent 安装，完成后点击重新检测。',
-      copyPrompt: '复制安装提示词',
-      copied: '已复制。',
-      copyFailed: '请选中并复制下方提示词。',
-      installPrompt: '请在运行我的 Cindy Office 插件的这台电脑上，为当前用户安装 OfficeCLI。先读取官方安装说明 https://officecli.ai/SKILL.md（例如执行 curl -fsSL https://officecli.ai/SKILL.md），再按 Install 小节中适用于当前系统的步骤安装。请使用官方默认的用户安装位置，方便 Cindy 检测（macOS 或 Linux 为 ~/.local/bin，Windows 为 %LOCALAPPDATA%\\OfficeCLI）。安装后运行 officecli --version，或通过可执行文件的完整路径验证，并告诉我版本和安装位置。完成后我会回 Office 设置页点「重新检测」。',
-      guide: '安装说明',
-      project: '项目主页',
-      loDesc: '备用渲染与转换（支持 OpenDocument、CSV）。',
-      loMissing: '安装 LibreOffice：',
-      loMissingOptional: '可选：',
-      msDesc: '优先用于渲染、预览、格式转换与公式重算。',
-      msMissing: '未安装，当前使用 LibreOffice。',
-      msOtherOs: '仅支持 macOS，当前使用 LibreOffice。',
+      msDesc: '在 macOS 与 Windows 上优先用于原生渲染、格式转换与 Excel 公式重算。',
+      msMissing: '未安装，现代 .docx/.xlsx/.pptx 将自动使用内置 OfficeCLI。',
+      msOtherOs: '仅支持 macOS 与 Windows，当前使用内置 OfficeCLI。',
       appMissing: '未安装',
       appBusy: (version, reason) => `${version} · 暂不可用：${reason}`,
-      loLink: '下载 LibreOffice',
+      ocDesc: '随插件内置，提供结构读写、精确编辑、文档检查、模板填充及无 Office 时的渲染与重算。',
+      ocBundled: '随插件内置',
+      ocSystem: '系统已安装',
+      ocMissing: '当前平台缺少内置 OfficeCLI，请重新安装 Office 插件。',
+      version: '版本', source: '来源',
+      notInstalled: '未安装',
+      unavailable: '不可用',
+      installed: (v) => (v ? `已安装 · ${v}` : '已安装'),
+      ready: (v) => (v ? `已就绪 · ${v}` : '已就绪'),
+      refresh: '重新检测',
+      project: 'OfficeCLI 项目主页',
+      pdfDesc: '用于 PDF 页面渲染（优先 Poppler，macOS 自动回退 QuickLook）。',
+      pdfReady: (name) => `已就绪 · ${name}`,
       popplerOk: (v) => `已安装 · ${v || '版本未知'}`,
       popplerMissing: '未安装（可选）',
       failed: '操作失败。',
@@ -68,17 +62,14 @@
   const pending = new Map();
   let t = TEXT.en;
   let lang = 'en';
-  let engines = null;        // LibreOffice and Poppler
-  let fresh = false;         // engines came from the plugin in this visit (not from the cache)
+  let engines = null;
+  let fresh = false;
   let refreshing = false;
-  let connecting = false;    // the plugin is slow to answer the first request
+  let connecting = false;
   let statusText = '';
   let statusTone = '';
-  let copyFeedback = '';
 
-  const GUIDE_EN = 'https://github.com/RuisongZhou/cindy-office/blob/main/docs/officecli-install.md';
-  const GUIDE_ZH = 'https://github.com/RuisongZhou/cindy-office/blob/main/docs/officecli-install.zh-CN.md';
-  const CACHE_KEY = 'office-kit-settings-v3';
+  const CACHE_KEY = 'office-kit-settings-v4';
   function readCache() {
     try {
       const cached = JSON.parse(localStorage.getItem(CACHE_KEY) || 'null');
@@ -124,82 +115,13 @@
     try {
       const reply = await (await fetch('/app-context')).json();
       const locale = String((reply.context && (reply.context.uiLocale || reply.context.locale)) || 'en');
-      lang = locale === 'zh-CN' ? 'zh' : 'en'; // only Simplified Chinese is translated
+      lang = locale === 'zh-CN' ? 'zh' : 'en';
     } catch { lang = 'en'; }
     t = TEXT[lang];
     document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
   }
 
   const setBadge = (el, text, tone) => { el.textContent = text; if (tone) el.dataset.tone = tone; else delete el.dataset.tone; };
-
-  function renderInstallPrompt() {
-    $('oc-howto-lead').textContent = t.howtoLead;
-    $('oc-copy').textContent = t.copyPrompt;
-    $('oc-refresh').textContent = t.refresh;
-    $('oc-refresh').disabled = refreshing;
-    $('oc-copy-status').textContent = t[copyFeedback] || '';
-    const prompt = $('oc-prompt');
-    prompt.setAttribute('aria-label', t.copyPrompt);
-    prompt.value = t.installPrompt;
-    prompt.hidden = copyFeedback !== 'copyFailed';
-  }
-
-  async function copyInstallPrompt() {
-    const prompt = $('oc-prompt');
-    try {
-      await navigator.clipboard.writeText(t.installPrompt);
-      copyFeedback = 'copied';
-    } catch {
-      prompt.hidden = false;
-      prompt.focus();
-      prompt.select();
-      let copied = false;
-      try { copied = document.execCommand('copy'); } catch { /* offer the selected text */ }
-      copyFeedback = copied ? 'copied' : 'copyFailed';
-      if (copied) $('oc-copy').focus();
-    }
-    renderInstallPrompt();
-  }
-
-  function render() {
-    $('lead').textContent = t.lead;
-    $('refresh').title = t.refresh;
-    $('refresh').setAttribute('aria-label', t.refresh);
-    $('oc-desc').textContent = t.ocDesc;
-    $('oc-label-version').textContent = t.version;
-    $('oc-label-path').textContent = t.path;
-    $('lo-label-version').textContent = t.version;
-    $('lo-label-path').textContent = t.path;
-    $('lo-desc').textContent = t.loDesc;
-    $('ms-desc').textContent = t.msDesc;
-    const foot = $('oc-foot');
-    foot.replaceChildren();
-    for (const [label, href] of [[t.guide, lang === 'zh' ? GUIDE_ZH : GUIDE_EN], [t.project, 'https://github.com/iOfficeAI/OfficeCLI']]) {
-      const link = document.createElement('a');
-      link.href = href;
-      link.textContent = `${label} ↗`;
-      if (foot.childNodes.length) foot.append(document.createTextNode(' · '));
-      foot.append(link);
-    }
-
-    const oc = engines && engines.officecli;
-    const installed = Boolean(oc && oc.available);
-    if (!engines) setBadge($('oc-badge'), t.loading);
-    else if (installed) setBadge($('oc-badge'), t.installed(oc.version || ''), 'success');
-    else setBadge($('oc-badge'), t.notInstalled);
-    $('oc-facts').hidden = !installed;
-    if (installed) {
-      $('oc-version').textContent = oc.version || '—';
-      $('oc-path').textContent = oc.path || '—';
-    }
-    $('oc-howto').hidden = !engines || installed;
-    renderInstallPrompt();
-    $('refresh').disabled = refreshing;
-    $('refresh').classList.toggle('spinning', refreshing);
-    $('oc-status').textContent = statusText || (connecting ? t.connecting : '');
-    if (statusTone) $('oc-status').dataset.tone = statusTone; else delete $('oc-status').dataset.tone;
-    renderEngines();
-  }
 
   function renderOffice() {
     const office = engines && engines.office;
@@ -214,28 +136,56 @@
       $(`ms-${key}`).textContent = !app.installed ? t.appMissing : app.notResponding ? t.appBusy(app.version || '', app.notResponding) : (app.version || '—');
     }
     hint.hidden = Boolean(first);
-    hint.textContent = engines.platform && engines.platform !== 'darwin' ? t.msOtherOs : t.msMissing;
+    const supportedOs = !engines.platform || engines.platform === 'darwin' || engines.platform === 'win32';
+    hint.textContent = supportedOs ? t.msMissing : t.msOtherOs;
   }
 
-  function renderEngines() {
+  function render() {
+    $('lead').textContent = t.lead;
+    $('refresh').title = t.refresh;
+    $('refresh').setAttribute('aria-label', t.refresh);
+    $('ms-desc').textContent = t.msDesc;
+    $('oc-desc').textContent = t.ocDesc;
+    $('oc-label-version').textContent = t.version;
+    $('oc-label-source').textContent = t.source;
+    $('pdf-desc').textContent = t.pdfDesc;
+
+    const foot = $('oc-foot');
+    foot.replaceChildren();
+    const link = document.createElement('a');
+    link.href = 'https://github.com/iOfficeAI/OfficeCLI';
+    link.textContent = `${t.project} ↗`;
+    foot.append(link);
+
+    const oc = engines && engines.officecli;
+    const available = Boolean(oc && oc.available);
+    if (!engines) setBadge($('oc-badge'), t.loading);
+    else if (available) setBadge($('oc-badge'), t.ready(oc.version || ''), 'success');
+    else setBadge($('oc-badge'), t.unavailable, 'error');
+    $('oc-facts').hidden = !available;
+    if (available) {
+      $('oc-version').textContent = oc.version || '—';
+      $('oc-source').textContent = oc.source === 'bundled' ? t.ocBundled : t.ocSystem;
+    }
+    $('oc-hint').hidden = !engines || available;
+    $('oc-hint').textContent = t.ocMissing;
+
+    $('refresh').disabled = refreshing;
+    $('refresh').classList.toggle('spinning', refreshing);
+    $('oc-status').textContent = statusText || (connecting ? t.connecting : '');
+    if (statusTone) $('oc-status').dataset.tone = statusTone; else delete $('oc-status').dataset.tone;
+
     renderOffice();
-    if (!engines) { setBadge($('lo-badge'), t.loading); $('pp-state').textContent = t.loading; return; }
-    const lo = engines.libreoffice || {};
-    const officeReady = Boolean(engines.office && engines.office.available);
-    setBadge($('lo-badge'), lo.available ? t.installed(lo.version || '') : t.notInstalled, lo.available ? 'success' : officeReady ? '' : 'error');
-    $('lo-facts').hidden = !lo.available;
-    if (lo.available) { $('lo-version').textContent = lo.version || '—'; $('lo-path').textContent = lo.path || '—'; }
-    const hint = $('lo-hint');
-    hint.hidden = Boolean(lo.available);
-    if (!lo.available) {
-      hint.replaceChildren(document.createTextNode(officeReady ? t.loMissingOptional : t.loMissing));
-      const a = document.createElement('a');
-      a.href = 'https://www.libreoffice.org/download/download-libreoffice/';
-      a.textContent = `${t.loLink} ↗`;
-      hint.append(a);
-      if (lo.install) hint.append(document.createTextNode(` · ${lo.install}`));
+    if (!engines) {
+      setBadge($('pdf-badge'), t.loading);
+      $('pp-state').textContent = t.loading;
+      return;
     }
     const pp = engines.poppler || {};
+    const ql = Boolean(engines.quicklook);
+    if (pp.available) setBadge($('pdf-badge'), t.pdfReady('Poppler'), 'success');
+    else if (ql) setBadge($('pdf-badge'), t.pdfReady('QuickLook'), 'success');
+    else setBadge($('pdf-badge'), t.notInstalled);
     $('pp-state').textContent = pp.available ? t.popplerOk(pp.version) : t.popplerMissing;
   }
 
@@ -243,11 +193,16 @@
     if (refreshing) return;
     refreshing = true;
     $('refresh').disabled = true;
-    $('oc-refresh').disabled = true;
     $('refresh').classList.add('spinning');
     try {
       const status = await ask('engines', { refresh: force });
-      engines = { platform: status.platform, office: status.microsoftOffice, libreoffice: status.libreoffice, poppler: status.poppler, officecli: status.officecli };
+      engines = {
+        platform: status.platform,
+        office: status.microsoftOffice,
+        officecli: status.officecli,
+        poppler: status.poppler,
+        quicklook: status.quicklook,
+      };
       fresh = true;
       statusText = ''; statusTone = '';
       writeCache();
@@ -261,15 +216,12 @@
     render();
   }
 
-  $('refresh').onclick = $('oc-refresh').onclick = () => {
+  $('refresh').onclick = () => {
     statusText = '';
     statusTone = '';
-    copyFeedback = '';
     loadEngines(true);
   };
-  $('oc-copy').onclick = copyInstallPrompt;
 
-  // Show the last known state at once; the plugin may need a few seconds to start.
   readCache();
   const localeLoaded = loadLocale().then(render);
   loadEngines(false);
