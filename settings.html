@@ -123,12 +123,19 @@
   @keyframes spin { to { transform: rotate(360deg); } }
 
   .status {
-    margin: 10px 0 0;
+    margin: 0 0 10px;
     font-size: 12.5px;
+    line-height: 1.5;
     color: var(--text-secondary, #5c5c58);
   }
   .status:empty { display: none; }
-  .status[data-tone="error"] { color: var(--error-fg, #b42318); }
+  .status[data-tone="error"] {
+    padding: 8px 12px;
+    border-radius: 10px;
+    border: 1px solid color-mix(in srgb, var(--error-fg, #b42318) 28%, transparent);
+    background: color-mix(in srgb, var(--error-fg, #b42318) 8%, transparent);
+    color: var(--error-fg, #b42318);
+  }
 
   .foot {
     margin: 10px 0 0;
@@ -166,6 +173,8 @@
     </button>
   </div>
 
+  <p class="status" id="global-status" role="status" aria-live="polite"></p>
+
   <section class="card" aria-labelledby="ms-title">
     <div class="head">
       <span class="title" id="ms-title">Microsoft Office</span>
@@ -191,7 +200,6 @@
       <dt id="oc-label-source"></dt><dd id="oc-source"></dd>
     </dl>
     <p class="hint" id="oc-hint" hidden></p>
-    <p class="status" id="oc-status" role="status" aria-live="polite"></p>
     <p class="foot" id="oc-foot"></p>
   </section>
 

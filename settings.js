@@ -17,6 +17,7 @@
       version: 'Version', source: 'Source',
       notInstalled: 'Not installed',
       unavailable: 'Unavailable',
+      checkFailed: 'Check failed',
       installed: (v) => (v ? `Installed · ${v}` : 'Installed'),
       ready: (v) => (v ? `Ready · ${v}` : 'Ready'),
       refresh: 'Check again',
@@ -43,6 +44,7 @@
       version: '版本', source: '来源',
       notInstalled: '未安装',
       unavailable: '不可用',
+      checkFailed: '检测失败',
       installed: (v) => (v ? `已安装 · ${v}` : '已安装'),
       ready: (v) => (v ? `已就绪 · ${v}` : '已就绪'),
       refresh: '重新检测',
@@ -66,6 +68,7 @@
   let fresh = false;
   let refreshing = false;
   let connecting = false;
+  let loadFailed = false;
   let statusText = '';
   let statusTone = '';
 
@@ -107,7 +110,7 @@
         if (!entry.acked && age > 20000) { clearInterval(entry.timer); pending.delete(reqId); reject(new Error(t.unreachable)); }
         else if (entry.acked && age > 120000) { clearInterval(entry.timer); pending.delete(reqId); reject(new Error(t.failed)); }
         else if (!entry.acked) fetch('/wake').catch(() => null).then(post);
-      }, 800);
+      }, 1500);
     });
   }
 
@@ -126,16 +129,23 @@
   function renderOffice() {
     const office = engines && engines.office;
     const hint = $('ms-hint');
-    if (!office) { setBadge($('ms-badge'), t.loading); $('ms-facts').hidden = true; hint.hidden = true; return; }
+    if (!office) {
+      if (loadFailed && !refreshing) setBadge($('ms-badge'), t.checkFailed, 'error');
+      else setBadge($('ms-badge'), t.loading);
+      $('ms-facts').hidden = true;
+      hint.hidden = true;
+      return;
+    }
     const apps = office.apps || {};
-    const first = ['word', 'excel', 'powerpoint'].map((k) => apps[k]).find((a) => a && a.installed);
-    setBadge($('ms-badge'), first ? t.installed(first.version || '') : t.notInstalled, first ? 'success' : '');
-    $('ms-facts').hidden = !first;
+    const installedApps = ['word', 'excel', 'powerpoint'].map((k) => apps[k]).filter((a) => a && a.installed);
+    const featured = installedApps.find((a) => a.version) || installedApps[0] || null;
+    setBadge($('ms-badge'), featured ? t.installed(featured.version || '') : t.notInstalled, featured ? 'success' : '');
+    $('ms-facts').hidden = !featured;
     for (const key of ['word', 'excel', 'powerpoint']) {
       const app = apps[key] || {};
       $(`ms-${key}`).textContent = !app.installed ? t.appMissing : app.notResponding ? t.appBusy(app.version || '', app.notResponding) : (app.version || '—');
     }
-    hint.hidden = Boolean(first);
+    hint.hidden = Boolean(featured);
     const supportedOs = !engines.platform || engines.platform === 'darwin' || engines.platform === 'win32';
     hint.textContent = supportedOs ? t.msMissing : t.msOtherOs;
   }
@@ -159,8 +169,10 @@
 
     const oc = engines && engines.officecli;
     const available = Boolean(oc && oc.available);
-    if (!engines) setBadge($('oc-badge'), t.loading);
-    else if (available) setBadge($('oc-badge'), t.ready(oc.version || ''), 'success');
+    if (!engines) {
+      if (loadFailed && !refreshing) setBadge($('oc-badge'), t.checkFailed, 'error');
+      else setBadge($('oc-badge'), t.loading);
+    } else if (available) setBadge($('oc-badge'), t.ready(oc.version || ''), 'success');
     else setBadge($('oc-badge'), t.unavailable, 'error');
     $('oc-facts').hidden = !available;
     if (available) {
@@ -172,13 +184,18 @@
 
     $('refresh').disabled = refreshing;
     $('refresh').classList.toggle('spinning', refreshing);
-    $('oc-status').textContent = statusText || (connecting ? t.connecting : '');
-    if (statusTone) $('oc-status').dataset.tone = statusTone; else delete $('oc-status').dataset.tone;
+    $('global-status').textContent = statusText || (connecting ? t.connecting : '');
+    if (statusTone) $('global-status').dataset.tone = statusTone; else delete $('global-status').dataset.tone;
 
     renderOffice();
     if (!engines) {
-      setBadge($('pdf-badge'), t.loading);
-      $('pp-state').textContent = t.loading;
+      if (loadFailed && !refreshing) {
+        setBadge($('pdf-badge'), t.checkFailed, 'error');
+        $('pp-state').textContent = '—';
+      } else {
+        setBadge($('pdf-badge'), t.loading);
+        $('pp-state').textContent = t.loading;
+      }
       return;
     }
     const pp = engines.poppler || {};
@@ -189,25 +206,44 @@
     $('pp-state').textContent = pp.available ? t.popplerOk(pp.version) : t.popplerMissing;
   }
 
+  const isTransientSwitch = (err) => /切换版本|switching version|WORKER_UNAVAILABLE/i.test(String(err && err.message || ''));
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
   async function loadEngines(force) {
     if (refreshing) return;
     refreshing = true;
+    loadFailed = false;
     $('refresh').disabled = true;
     $('refresh').classList.add('spinning');
-    try {
-      const status = await ask('engines', { refresh: force });
-      engines = {
-        platform: status.platform,
-        office: status.microsoftOffice,
-        officecli: status.officecli,
-        poppler: status.poppler,
-        quicklook: status.quicklook,
-      };
-      fresh = true;
-      statusText = ''; statusTone = '';
-      writeCache();
-    } catch (error) {
-      statusText = error.message;
+    let lastError = null;
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        const status = await ask('engines', { refresh: force });
+        engines = {
+          platform: status.platform,
+          office: status.microsoftOffice,
+          officecli: status.officecli,
+          poppler: status.poppler,
+          quicklook: status.quicklook,
+        };
+        fresh = true;
+        loadFailed = false;
+        statusText = ''; statusTone = '';
+        writeCache();
+        lastError = null;
+        break;
+      } catch (error) {
+        lastError = error;
+        if (attempt < 2 && isTransientSwitch(error)) {
+          await sleep(1500 * (attempt + 1));
+          continue;
+        }
+        break;
+      }
+    }
+    if (lastError) {
+      loadFailed = true;
+      statusText = lastError.message;
       statusTone = 'error';
     }
     refreshing = false;

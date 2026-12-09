@@ -14,8 +14,8 @@
     "en": "locales/en.json",
     "zh-CN": "locales/zh-CN.json"
   },
-  "version": "0.15.3",
-  "releaseNotes": "修复 macOS 未开启完全磁盘访问权限时调用 Microsoft Office 渲染在 Group Containers 建目录报 EPERM 的问题：优先回退到对应 Office 应用沙盒容器及插件缓存目录，仍受限时自动切换 LibreOffice 渲染；若无替代引擎，在侧栏和工具结果中直接提示开启完全磁盘访问权限或安装 LibreOffice。同时包含 Word 真实纸张页面视图与 Excel 真实工作表视图（还原列宽行高、配色边框、数字日期格式、合并单元格、冻结窗格、公式缓存值、名称框公式栏及底部工作表标签）。",
+  "version": "0.16.0",
+  "releaseNotes": "相较已上架的 0.15.3：随包内置全平台 OfficeCLI（1.0.164，覆盖 macOS / Windows / Linux 的 arm64 与 x64），无需手动安装即可开箱使用文档读取、编辑、模板填充、检查、预览与公式重算；新增 Windows 本机 Microsoft Office（Word / Excel / PowerPoint）COM 自动化支持，与 macOS 统一为优先使用已装 Microsoft Office、未安装时自动回退内置 OfficeCLI；彻底移除 LibreOffice 依赖并聚焦现代格式（.docx / .xlsx / .pptx），无 Microsoft Office 时由内置 OfficeCLI 完成 PPT 矢量预览、页面截图渲染与 Excel 公式重算；精简设置页与状态诊断面板。",
   "entry": "main.js",
   "launch": "on-demand",
   "command": "office",
@@ -1015,7 +1015,7 @@
     "entry": "node/worker.cjs",
     "protocol": "json-rpc-stdio",
     "lifecycle": "on-demand",
-    "idleTimeoutSeconds": 600
+    "idleTimeoutSeconds": 120
   },
   "skill": {
     "items": [

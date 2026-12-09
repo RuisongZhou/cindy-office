@@ -65,14 +65,30 @@ function appDir(key) {
   return null;
 }
 
+function extractVersionToken(text) {
+  const m = String(text || '').trim().match(/^(\d+(?:\.\d+)+)/);
+  return m ? m[1] : null;
+}
+
 function appVersion(dir) {
   const plist = path.join(dir, 'Contents', 'Info.plist');
   return rememberedVersion(plist, async () => {
+    for (const key of ['CFBundleShortVersionString', 'CFBundleVersion']) {
+      try {
+        const r = await util.run('/usr/bin/plutil', ['-extract', key, 'raw', '-o', '-', plist], { timeoutMs: 10000 });
+        const version = r.code === 0 ? extractVersionToken(r.stdout) : null;
+        if (version) return version;
+      } catch { /* try next */ }
+    }
     try {
-      const r = await util.run('/usr/bin/plutil', ['-extract', 'CFBundleShortVersionString', 'raw', '-o', '-', plist], { timeoutMs: 10000 });
-      const version = r.stdout.trim();
-      return r.code === 0 && /^\d+(\.\d+)*$/.test(version) ? version : null;
-    } catch { return null; }
+      const xml = await fsp.readFile(plist, 'utf8');
+      for (const key of ['CFBundleShortVersionString', 'CFBundleVersion']) {
+        const m = new RegExp(`<key>${key}</key>\\s*<string>([^<]+)</string>`).exec(xml);
+        const version = m ? extractVersionToken(m[1]) : null;
+        if (version) return version;
+      }
+    } catch { /* binary plist or unreadable */ }
+    return null;
   });
 }
 
@@ -105,7 +121,13 @@ function winDetectScript() {
     '    if ($val) { $clean = $val.Trim(\'"\'); if (Test-Path $clean) { $exePath = $clean; break } }',
     '  }',
     '  $ver = $null',
-    '  if ($exePath) { $ver = (Get-Item $exePath).VersionInfo.ProductVersion }',
+    '  if ($exePath) {',
+    '    $vi = (Get-Item $exePath).VersionInfo',
+    '    $ver = if ($vi.ProductVersion) { $vi.ProductVersion } else { $vi.FileVersion }',
+    '  }',
+    '  if (-not $ver) {',
+    '    $ver = (Get-ItemProperty -Path "HKLM:\\SOFTWARE\\Microsoft\\Office\\ClickToRun\\Configuration" -Name "VersionToReport").VersionToReport',
+    '  }',
     '  if (-not $ver) {',
     '    $cur = (Get-ItemProperty -Path ("Registry::HKEY_CLASSES_ROOT\\" + $s.prog + "\\CurVer") -Name "(default)")."(default)"',
     '    if ($cur -match "\\.(\\d+)$") { $ver = $Matches[1] + ".0" }',
