@@ -5,29 +5,29 @@
 (() => {
   const TEXT = {
     en: {
-      emptyTitle: 'No document open',
-      emptyHint: 'Ask the AI to open or preview an Office file.',
+      emptyTitle: 'No file open',
+      emptyHint: '',
       rendering: (n) => `Rendering page ${n}…`, loading: 'Loading…', checking: 'Reloading…',
       page: 'page', slide: 'slide', sheet: 'sheet',
       count: (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'}`, of: (i, n) => `${i} / ${n}`, by: (name) => `rendered by ${name}`,
       modified: (d) => `modified ${d}`, fit: 'Fit',
       prev: 'Previous', next: 'Next', refresh: 'Reload', zoomIn: 'Zoom in', zoomOut: 'Zoom out', zoomFit: 'Fit to width',
       docs: 'Documents', pages: 'Go to page',
-      updated: 'Updated to latest version.', missing: 'File was moved or deleted.',
-      notRunning: 'Office plugin is not responding.', failed: 'Could not load this page.',
+      updated: 'Updated', missing: 'File not found.',
+      notRunning: 'Office plugin unavailable.', failed: 'Could not load this page.',
       alt: (name, unit, i) => `${name}, ${unit} ${i}`,
     },
     zh: {
-      emptyTitle: '暂无打开的文档',
-      emptyHint: '让 AI 打开或预览 Office 文件即可在此查看。',
-      rendering: (n) => `正在渲染第 ${n} 页…`, loading: '正在加载…', checking: '正在刷新…',
+      emptyTitle: '未打开文件',
+      emptyHint: '',
+      rendering: (n) => `渲染第 ${n} 页…`, loading: '加载中…', checking: '刷新中…',
       page: '页', slide: '页', sheet: '个工作表',
       count: (n, unit) => `${n} ${unit}`, of: (i, n) => `${i} / ${n}`, by: (name) => `${name} 渲染`,
       modified: (d) => `修改于 ${d}`, fit: '适合',
       prev: '上一页', next: '下一页', refresh: '刷新', zoomIn: '放大', zoomOut: '缩小', zoomFit: '适合宽度',
       docs: '文档列表', pages: '跳转页面',
-      updated: '已刷新为最新版本。', missing: '文件已被移动或删除。',
-      notRunning: 'Office 插件无响应，请确认已启用。', failed: '页面加载失败。',
+      updated: '已更新', missing: '文件不存在。',
+      notRunning: 'Office 插件无响应。', failed: '加载失败。',
       alt: (name, unit, i) => `${name} 第 ${i} ${unit}`,
     },
   };
@@ -36,8 +36,9 @@
   // Inside the editor card (MCP App) the page has no channel to the logic page: OfficeEmbed
   // (set up by ui/embed-shell.js) carries every request as a presentation_ui tool call instead.
   const embed = window.OfficeEmbed || null;
+  const panel = embed?.panel === true;
   let session = embed ? '' : new URLSearchParams(location.search).get('session') || '';
-  const channel = embed ? null : new BroadcastChannel('office-kit-preview');
+  const channel = panel ? new BroadcastChannel('office-kit-remote-ppt') : embed ? null : new BroadcastChannel('office-kit-preview');
   const $ = (id) => document.getElementById(id);
   const els = {
     docs: $('docs'), refresh: $('refresh'), meta: $('meta'), viewer: $('viewer'), stage: $('stage'), img: $('page'),
@@ -81,8 +82,6 @@
       else firstShow = m;
       return;
     }
-    if (m.type === 'proposal' && m.session === session) { if (hooks.proposal) hooks.proposal(m); return; }
-    if (m.type === 'requests-changed' && m.session === session) { if (hooks.requestsChanged) hooks.requestsChanged(); return; }
     if (m.type === 'locale') loadLocale().then(() => { renderChrome(); if (hooks.locale) hooks.locale(); });
   };
 
@@ -93,6 +92,10 @@
   /** Ask main.js; resend (waking it) until it acknowledges, then wait for the result. */
   function ask(op, fields, onProgress) {
     if (embed) return embed.transport.ask(op, fields || {}, onProgress);
+    return channelRequest(op, fields, onProgress);
+  }
+
+  function channelRequest(op, fields, onProgress) {
     const reqId = (crypto.randomUUID && crypto.randomUUID()) || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const message = Object.assign({ to: 'brain', reqId, session, op }, fields || {});
     return new Promise((resolve, reject) => {
@@ -157,7 +160,8 @@
         const option = document.createElement('option');
         option.value = d.docId;
         // Two previewed files can share a name (e.g. a/deck.pptx and b/deck.pptx): show their paths then.
-        option.textContent = docs.some((o) => o !== d && o.name === d.name) ? d.path : d.name;
+        // Shared files always name the computer they come from.
+        option.textContent = d.remote || docs.some((o) => o !== d && o.name === d.name) ? d.path : d.name;
         option.title = d.path;
         return option;
       }));
@@ -190,9 +194,10 @@
       els.meta.textContent = '';
       els.pageSelect.replaceChildren();
     }
+    document.body.classList.toggle('single-page', Boolean(doc && doc.pageCount <= 1));
     const ready = Boolean(doc) && !busy;
     els.docs.disabled = busy || docs.length <= 1;
-    els.refresh.disabled = !ready;
+    els.refresh.disabled = embed?.kind === 'remote-ppt' ? busy : !ready;
     if (!(hooks.active && hooks.active())) {
       els.prev.disabled = !ready || doc.page <= 1;
       els.next.disabled = !ready || doc.page >= doc.pageCount;
@@ -204,7 +209,12 @@
   }
 
   function applyZoom() {
-    els.stage.style.width = `${ZOOMS[zoom] * 100}%`;
+    const width = `${ZOOMS[zoom] * 100}%`;
+    const slide = els.viewer.querySelector('.slide.current');
+    const top = slide?.getBoundingClientRect().top;
+    els.stage.style.width = width;
+    els.viewer.style.setProperty('--slide-preview-width', width);
+    if (slide) els.viewer.scrollTop += slide.getBoundingClientRect().top - top;
     renderChrome();
   }
 
@@ -219,7 +229,7 @@
       });
       if (mine !== seq) return;
       const previous = doc;
-      doc = { docId: data.docId, name: data.name, path: data.path, kind: data.kind, family: data.family, pageCount: data.pageCount, page: data.page, labels: data.labels || null, modifiedAt: data.modifiedAt, renderer: data.renderer || null };
+      doc = { docId: data.docId, name: data.name, path: data.path, kind: data.kind, family: data.family, pageCount: data.pageCount, page: data.page, labels: data.labels || null, modifiedAt: data.modifiedAt, revision: data.revision, renderer: data.renderer || null };
       if (!previous || previous.docId !== doc.docId) els.viewer.scrollTo(0, 0);
       els.img.src = `data:${data.image.mimeType};base64,${data.image.data}`;
       els.img.width = data.image.width;
@@ -263,7 +273,10 @@
       return;
     }
     const listed = docs.find((d) => d.docId === docId);
-    if (hooks.open && listed && listed.editable) { await hooks.open(listed, { fromAi, slideId }); return; }
+    if (embed?.kind !== 'card-preview' && hooks.open && listed?.editable) {
+      await hooks.open(listed, { fromAi, slideId });
+      return;
+    }
     if (hooks.close) hooks.close();
     await loadPage(docId, page, { refresh: fromAi, announce: false });
   }
@@ -274,7 +287,7 @@
     const slides = { ...hooks };
     let editor = slides;
     for (const name of ['active', 'close', 'chrome', 'step', 'select', 'reload', 'fileChanged',
-      'leave', 'requestsChanged', 'locale', 'relayout']) {
+      'leave', 'locale', 'relayout']) {
       hooks[name] = (...args) => editor[name]?.(...args);
     }
     hooks.open = async (summary, options) => {
@@ -295,19 +308,25 @@
     };
   }
 
+  let startup;
   async function start() {
-    installEditors();
     if (embed) {
       await embed.ready;
-      if (embed.kind === 'document-card') return;
+      if (embed.kind === 'summary-card') return;
       session = embed.transport.session;
     }
+    return startup ||= startView();
+  }
+
+  async function startView() {
+    if (embed && embed.kind !== 'card-preview') installEditors();
     await loadLocale();
     renderChrome();
+    window.OfficeFileBrowser?.setup();
     if (!session) return;
     try {
       const state = await refreshList();
-      const target = firstShow || (embed ? embed.transport.initial : state.target);
+      const target = firstShow || embed?.transport.initial;
       started = true;
       firstShow = null;
       if (target && docs.some((item) => item.docId === target.docId)) {
@@ -315,11 +334,9 @@
         if (target.requestId && hooks.proposal) await hooks.proposal(target);
         return;
       }
-      if (state.current) {
-        const current = docs.find((d) => d.docId === state.current);
-        if (hooks.open && current && current.editable) await hooks.open(current, {});
-        else await loadPage(state.current, current ? current.lastPage : 1);
-      }
+      // Opened without a file to show (from the tab or the task menu): let the user pick one.
+      if ((embed?.kind === 'sidebar' || embed?.kind === 'remote-ppt') && window.OfficeFileBrowser) { window.OfficeFileBrowser.open(); return; }
+      if (state.current) await openDoc(state.current, docs.find((d) => d.docId === state.current)?.lastPage);
     } catch (error) {
       setStatus(error.message || t.failed, true);
       started = true;
@@ -345,7 +362,7 @@
   }
 
   // Reload by itself when the file changes (e.g. the AI edited it), only while the page is visible.
-  setInterval(async () => {
+  async function checkFile() {
     if (!doc || busy || checking || document.visibilityState !== 'visible') return;
     checking = true;
     try {
@@ -358,7 +375,11 @@
       }
     } catch { /* plugin asleep or busy; try again on the next tick */ }
     finally { checking = false; }
-  }, 4000);
+  }
+  if (!embed) setInterval(checkFile, 4000);
+  else window.addEventListener('focus', () => {
+    if (embed.kind === 'sidebar') checkFile();
+  });
 
   // ------------------------------------------------------------------ controls
 
@@ -367,7 +388,20 @@
   els.prev.onclick = () => (deckOn() ? hooks.step(-1) : doc && go(doc.page - 1));
   els.next.onclick = () => (deckOn() ? hooks.step(1) : doc && go(doc.page + 1));
   els.pageSelect.onchange = () => (deckOn() ? hooks.select(els.pageSelect.value) : go(Number(els.pageSelect.value)));
-  els.refresh.onclick = () => (deckOn() ? hooks.reload() : doc && loadPage(doc.docId, doc.page, { refresh: true, announce: true }));
+  els.refresh.onclick = () => {
+    if (embed?.kind !== 'remote-ppt') return deckOn() ? hooks.reload() : doc && loadPage(doc.docId, doc.page, { refresh: true, announce: true });
+    guard(async () => {
+      const previous = doc?.docId;
+      setBusy(true, t.checking);
+      try {
+        const state = await refreshList();
+        if (previous && doc && deckOn()) await hooks.reload();
+        else if (state.current) await openDoc(state.current);
+        else hooks.close?.();
+      } catch (error) { setStatus(error.message || t.failed, true); }
+      finally { setBusy(false); }
+    });
+  };
   els.docs.onchange = () => {
     const target = docs.find((d) => d.docId === els.docs.value);
     if (!target) return;
@@ -402,7 +436,7 @@
   }, { passive: true });
 
   window.OfficePreview = {
-    hooks, session, els, ask, loadPage, openDoc, setStatus, setBusy, renderChrome, refreshList,
+    hooks, session, els, ask, channelRequest, loadPage, openDoc, setStatus, setBusy, renderChrome, refreshList,
     get t() { return t; }, get lang() { return lang; }, get doc() { return doc; }, get docs() { return docs; },
     get busy() { return busy; }, clearDoc() { doc = null; els.img.hidden = true; renderChrome(); },
     embed, loadLocale, start,

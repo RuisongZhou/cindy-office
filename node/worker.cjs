@@ -5,10 +5,10 @@
 // Cindy's interface language (params.locale), which the messages it produces follow.
 
 const readline = require('node:readline');
-const ops = require('./lib/ops.cjs');
+const ops = { ...require('./lib/ops/tools.cjs'), ...require('./lib/ops/preview.cjs'), ...require('./lib/ops/files.cjs') };
 const officecli = require('./lib/officecli.cjs');
-const deck = require('./lib/deck.cjs');
-const documentEditor = require('./lib/document-editor.cjs');
+const deck = require('./lib/deck/index.cjs');
+const documentEditor = require('./lib/document/editor.cjs');
 const { OfficeError } = require('./lib/util.cjs');
 const { t, withLocale } = require('./lib/i18n.cjs');
 
@@ -47,6 +47,9 @@ const METHODS = {
   'office/preview-page': ops.previewPage,
   'office/preview-check': ops.previewCheck,
   'office/preview-forget': ops.previewForget,
+  'office/list-dir': ops.listDir,
+  'office/home': ops.home,
+  'office/reveal': ops.reveal,
   'office/inspect': officecli.inspect,
   'office/edit': officecli.edit,
   'office/check': officecli.check,
@@ -70,6 +73,7 @@ const METHODS = {
   'doc/open': async (params) => ({ result: await documentEditor.open(params) }),
   'doc/state': async (params) => ({ result: await documentEditor.state(params) }),
   'doc/unit': async (params) => ({ result: await documentEditor.unit(params) }),
+  'doc/media': async (params) => ({ result: await documentEditor.media(params) }),
   'doc/save': async (params) => ({ result: await documentEditor.save(params) }),
   'doc/undo': async (params) => ({ result: await documentEditor.undo(params) }),
   'doc/request': async (params) => ({ result: await documentEditor.createRequest(params) }),

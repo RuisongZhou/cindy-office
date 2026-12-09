@@ -272,6 +272,9 @@
     }
   },
   "taskView": {
-    "title": "Office"
+    "title": "Office 预览"
+  },
+  "panel": {
+    "title": "Office 文件"
   }
 }

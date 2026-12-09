@@ -1,0 +1,312 @@
+// The pages that talk to the logic page: the task sidebar (BroadcastChannel), the Office page and
+// slide card (MCP Apps, through presentation_ui) and the settings page. Part of main.js (see core.js).
+
+// ---------------------------------------------- pages: task sidebar and settings page
+// Both pages wake this logic page with /wake and resend each request until it is acknowledged.
+
+const seenRequests = new Map(); // reqId -> time, so a page's resends are answered once
+
+function servePage(pageChannel, handlers, needsSession) {
+  const reply = (message) => pageChannel.postMessage(Object.assign({ to: 'page' }, message));
+  pageChannel.onmessage = async (event) => {
+    const m = event.data;
+    if (!m || m.to !== 'brain' || typeof m.reqId !== 'string' || m.reqId.length > 80) return;
+    if (needsSession && typeof m.session !== 'string') return;
+    reply({ type: 'ack', reqId: m.reqId });
+    if (seenRequests.has(m.reqId)) return;
+    const now = Date.now();
+    seenRequests.set(m.reqId, now);
+    for (const [id, at] of seenRequests) if (now - at > 10 * 60 * 1000) seenRequests.delete(id);
+    const handler = Object.hasOwn(handlers, m.op) && handlers[m.op];
+    if (!handler) {
+      reply({ type: 'result', reqId: m.reqId, ok: false, message: t('unknownRequest') });
+      return;
+    }
+    try {
+      reply({ type: 'result', reqId: m.reqId, ok: true, data: await handler(m) });
+    } catch (error) {
+      reply({ type: 'result', reqId: m.reqId, ok: false, code: error.code, message: (error && error.message) || t('requestFailed') });
+    }
+  };
+}
+
+// The task sidebar (ui/task.html) reaches these operations over BroadcastChannel.
+const PAGE_OPS = {
+  state: (m) => worker('office/preview-state', { sessionId: m.session }, m.reqId),
+  page: (m) => worker('office/preview-page', Object.assign({ sessionId: m.session, docId: m.docId, page: m.page },
+    m.refresh === true ? { refresh: true } : {}, m.remember === false ? { remember: false } : {}), m.reqId),
+  check: (m) => worker('office/preview-check', { sessionId: m.session, docId: m.docId, revision: m.revision }, m.reqId),
+  forget: (m) => worker('office/preview-forget', { sessionId: m.session, docId: m.docId }, m.reqId),
+};
+
+// ------------------------------------------- Office page and slide card (MCP Apps pages)
+// Both pages reach the plugin only through presentation_ui calls. Cindy adds the task's current
+// session_context to every such call, so each operation knows which task it serves and whether
+// that task may write files right now (plan mode or a read-only task may not).
+//
+// Navigation is retained so a newly mounted editor and an already open editor use the same target.
+const navTargets = new Map(); // sessionId -> { seq, at, docId, slideId, requestId? }
+let navSeq = 0;
+function navigate(sessionId, target) {
+  const navigation = { seq: ++navSeq, at: Date.now(), ...target };
+  navTargets.set(sessionId, navigation);
+  void offerEditor(sessionId, navigation);
+  return navigation;
+}
+
+// ------------------------------------------- "Edit" buttons above the input box and under the reply
+// After the AI opens or changes a Word, Excel or PowerPoint file through this plugin, a short
+// button above the input box ("Edit PPT") and a button at the end of that AI reply ("Edit
+// deck.pptx") appear. Either opens the native editor view, which asks `nav` where to go and lands
+// on that file and slide. Cindy shows these buttons in local desktop tasks only.
+const EDIT_BUTTON = 'edit-office-file';
+const TURN_BUTTON = 'edit-office-file-turn';
+const MAX_OFFERS = 50;
+const MAX_SEEN_FOOTERS = 512;
+const editorOffers = new Map(); // sessionId -> { target, name }
+// The reply a button belongs to is not named by Cindy. A reply's footer is first reported once
+// the reply has finished, so the first new footer after an offer is the reply that made it.
+const footerSeen = new Map(); // sessionId -> Set(clientId) of reply footers already reported
+const turnButtons = new Map(); // sessionId -> { clientId, pending }
+let footersPrimed = false;
+
+async function offerEditor(sessionId, target) {
+  if (!target || !target.docId) return;
+  try {
+    const all = await worker('office/preview-state', { sessionId }, `offer:${sessionId}`);
+    const doc = (all.docs || []).find((item) => item.docId === target.docId);
+    if (!doc || !doc.editable) return;
+    editorOffers.delete(sessionId);
+    editorOffers.set(sessionId, { target, name: doc.name });
+    while (editorOffers.size > MAX_OFFERS) editorOffers.delete(editorOffers.keys().next().value);
+    const slot = turnButtons.get(sessionId);
+    turnButtons.set(sessionId, { clientId: slot && slot.clientId, pending: true });
+    while (turnButtons.size > MAX_OFFERS) turnButtons.delete(turnButtons.keys().next().value);
+    publishEditorOffer(sessionId);
+    publishTurnButton(sessionId);
+  } catch { /* the buttons are a convenience; the tool call itself already succeeded */ }
+}
+
+function fileKind(name) {
+  const ext = String(name || '').toLowerCase().match(/\.(pptx|docx|xlsx)$/);
+  return ext ? { pptx: 'PPT', docx: 'Word', xlsx: 'Excel' }[ext[1]] : 'Office';
+}
+
+function updateButton(id, state, target) {
+  if (!cindy.ui || typeof cindy.ui.updateContribution !== 'function') return;
+  Promise.resolve(cindy.ui.updateContribution(id, () => state, target)).catch(() => {});
+}
+
+function publishEditorOffer(sessionId) {
+  const offer = editorOffers.get(sessionId);
+  if (offer) updateButton(EDIT_BUTTON, { title: t('editKind', fileKind(offer.name)), visible: true }, { sessionId });
+}
+
+function publishTurnButton(sessionId) {
+  const offer = editorOffers.get(sessionId);
+  const slot = turnButtons.get(sessionId);
+  if (offer && slot && slot.clientId) {
+    updateButton(TURN_BUTTON, { title: t('editInSidebar', offer.name), visible: true }, { sessionId, clientId: slot.clientId });
+  }
+}
+
+function rememberFooters(consumers, assign) {
+  const fresh = new Map(); // sessionId -> newest footer not reported before
+  for (const consumer of consumers || []) {
+    if (!consumer || consumer.id !== TURN_BUTTON || !consumer.sessionId || !consumer.clientId) continue;
+    let seen = footerSeen.get(consumer.sessionId);
+    if (!seen) {
+      footerSeen.set(consumer.sessionId, seen = new Set());
+      while (footerSeen.size > MAX_OFFERS) footerSeen.delete(footerSeen.keys().next().value);
+    }
+    if (seen.has(consumer.clientId)) continue;
+    seen.add(consumer.clientId);
+    if (seen.size > MAX_SEEN_FOOTERS) seen.delete(seen.values().next().value);
+    if (assign) fresh.set(consumer.sessionId, consumer.clientId);
+  }
+  footersPrimed = true;
+  for (const [sessionId, clientId] of fresh) {
+    const slot = turnButtons.get(sessionId);
+    if (!slot || !slot.pending) continue;
+    // One reply button per task: it moves to the newest reply that worked on a file.
+    if (slot.clientId && slot.clientId !== clientId) updateButton(TURN_BUTTON, { visible: false }, { sessionId, clientId: slot.clientId });
+    turnButtons.set(sessionId, { clientId, pending: false });
+  }
+}
+
+/** Cindy reports the input boxes and reply footers on screen whenever that set changes. */
+function onUiConsumers(consumers) {
+  rememberFooters(consumers, footersPrimed);
+  for (const consumer of consumers || []) {
+    if (!consumer || !consumer.sessionId) continue;
+    if (consumer.id === EDIT_BUTTON) publishEditorOffer(consumer.sessionId);
+    if (consumer.id === TURN_BUTTON && turnButtons.get(consumer.sessionId)?.clientId === consumer.clientId) {
+      publishTurnButton(consumer.sessionId);
+    }
+  }
+}
+
+function republishEditorButtons() {
+  for (const sessionId of editorOffers.keys()) { publishEditorOffer(sessionId); publishTurnButton(sessionId); }
+}
+
+/** A file the AI changed with document_edit or document_fill becomes the button's file. */
+async function offerEditedFile(ctx, file, slide) {
+  const sessionId = ctx && ctx.sessionId;
+  const ext = String(file || '').toLowerCase().match(/\.(pptx|docx|xlsx)$/);
+  if (!sessionId || !ext) return;
+  try {
+    if (ext[1] === 'pptx') {
+      const d = await worker('deck/open', { input: file, ...(slide ? { slide } : {}), ctx, sessionId }, `offer:${sessionId}`);
+      navigate(sessionId, { docId: d.docId, slideId: d.slideId });
+    } else {
+      const d = await worker('doc/open', { input: file, ctx, sessionId }, `offer:${sessionId}`);
+      navigate(sessionId, { docId: d.docId, slideId: d.unitId, editor: d.kind });
+    }
+  } catch { /* not a file the editors can open; no button */ }
+}
+const NAV_FRESH_MS = 2 * 60 * 1000;
+function documentWorker(method, m) {
+  const fields = pick(m, ['docId', 'unitId', 'range', 'remember', 'baseVersion', 'edits',
+    'instruction', 'targetId', 'requestId', 'action', 'delivery', 'offset', 'view', 'look', 'mediaId']);
+  return worker(`doc/${method}`, { ...fields, sessionId: m.session, access: m.access }, m.reqId);
+}
+
+async function openEditorTarget(m) {
+  const all = await worker('office/preview-state', { sessionId: m.session }, m.reqId);
+  const record = all.docs.find((doc) => doc.docId === m.docId);
+  if (!record?.editable) throw new ToolError('PREVIEW_EXPIRED', t('requestFailed'));
+  if (record.editor) {
+    const unit = await documentWorker('unit', { ...m, remember: true, view: true });
+    return { docId: m.docId, slideId: unit.id, editor: record.editor };
+  }
+  const { lastSlideId } = await worker('deck/locate', { docId: m.docId }, m.reqId);
+  const slideId = m.slideId || lastSlideId;
+  const slide = slideId && await worker('deck/slide', { sessionId: m.session, docId: m.docId, slideId, remember: true }, m.reqId);
+  return { docId: m.docId, ...(slide ? { slideId: slide.slideId } : {}) };
+}
+
+const UI_OPS = {
+  // The card lists its own deck; the Office page lists the task's presentations, latest first.
+  state: async (m) => {
+    const all = await worker('office/preview-state', { sessionId: m.session }, m.reqId);
+    const docs = (all.docs || []).filter((d) => (m.docId ? d.docId === m.docId : d.editable));
+    return { docs, current: docs.length ? docs[0].docId : null };
+  },
+  page: PAGE_OPS.page,
+  check: PAGE_OPS.check,
+  // The task may enter or leave plan mode at any time: what the editor shows follows this call.
+  'deck-state': async (m) => Object.assign(await stateWithProgress(m), { readOnly: m.access.readOnly !== false || m.access.local !== true }),
+  'deck-slide': (m) => worker('deck/slide', { sessionId: m.session, docId: m.docId, slideId: m.slideId, remember: m.remember === true }, m.reqId),
+  'deck-thumbs': (m) => worker('deck/thumbs', { sessionId: m.session, docId: m.docId, from: m.from, count: m.count }, m.reqId),
+  'deck-proposal-preview': (m) => worker('deck/proposal-preview', { sessionId: m.session, docId: m.docId, requestId: m.requestId }, m.reqId),
+  'deck-export': (m) => worker('deck/export', { sessionId: m.session, docId: m.docId, offset: m.offset }, m.reqId),
+  'deck-ask': (m) => askAi(m),
+  'deck-cancel': (m) => cancelRequest(m),
+  // Writes: the worker refuses unless this very call says the task can write files now.
+  'deck-save': (m) => worker('deck/save', { sessionId: m.session, docId: m.docId, slideId: m.slideId, baseVersion: m.baseVersion, changes: m.changes, access: m.access }, m.reqId),
+  'deck-undo': (m) => worker('deck/undo', { sessionId: m.session, docId: m.docId, access: m.access }, m.reqId),
+  'deck-resolve': (m) => worker('deck/resolve', { sessionId: m.session, docId: m.docId, requestId: m.requestId, action: m.action === 'discard' ? 'discard' : 'apply', access: m.access }, m.reqId),
+  'doc-state': async (m) => Object.assign(await stateWithProgress(m, 'doc'), {
+    readOnly: m.access.readOnly !== false || m.access.local !== true,
+  }),
+  // The editor reads and saves page views, drawn with the document's own formatting.
+  'doc-unit': (m) => documentWorker('unit', { ...m, view: true, look: true }),
+  'doc-save': (m) => documentWorker('save', { ...m, view: true }),
+  'doc-media': (m) => documentWorker('media', m),
+  'doc-undo': (m) => documentWorker('undo', m),
+  'doc-ask': (m) => askDocument(m),
+  'doc-cancel': (m) => cancelRequest(m, 'doc'),
+  'doc-resolve': (m) => documentWorker('resolve', m),
+  'doc-export': (m) => documentWorker('export', m),
+  'open-sidebar': async (m) => ({ target: navigate(m.session, await openEditorTarget(m)) }),
+  // The editor's file picker: list the task folder's Office files, then open the one chosen.
+  // Without a folder, the list opens where the user last was on this computer (or the home folder).
+  reveal: (m) => worker('office/reveal', { ctx: m.access, path: m.path }, m.reqId),
+  files: (m) => worker('office/list-dir', { ctx: m.access, dir: typeof m.path === 'string' ? m.path : '' }, m.reqId),
+  'open-file': async (m) => {
+    const ext = typeof m.path === 'string' && m.path.length <= 4096 ? m.path.toLowerCase().match(/\.(pptx|docx|xlsx)$/) : null;
+    if (!ext) throw new ToolError('INVALID_ARGS', t('unknownRequest'));
+    // picked: the user chose this file in the list, so it may lie outside the working folder.
+    if (ext[1] === 'pptx') {
+      const d = await worker('deck/open', { input: m.path, ctx: m.access, sessionId: m.session, picked: true }, m.reqId);
+      return { docId: d.docId, slideId: d.slideId };
+    }
+    const d = await worker('doc/open', { input: m.path, ctx: m.access, sessionId: m.session, picked: true }, m.reqId);
+    return { docId: d.docId, slideId: d.unitId, editor: d.kind };
+  },
+  // A card without Cindy's file-card entry (for example one sent through a plugin call) cannot
+  // open the editor view. It opens the task's Office preview tab at the slide instead. Cindy opens
+  // that tab only in the main window of the computer running the task.
+  'open-preview-sidebar': async (m) => {
+    const view = await worker('office/preview-page', { sessionId: m.session, docId: m.docId, page: m.page }, m.reqId);
+    const opened = await cindy.taskView({ sessionId: m.session });
+    if (!opened || !opened.ok) throw new ToolError('SIDEBAR_UNAVAILABLE', t('sidebarUnavailable', opened && opened.message));
+    toPage({ type: 'show', session: m.session, docId: m.docId, page: view.page || m.page });
+    return { opened: true, page: view.page || m.page };
+  },
+  nav: (m) => {
+    const target = navTargets.get(m.session);
+    if (target && Date.now() - target.at < NAV_FRESH_MS) return target;
+    // Opened later from the button: the file it names, without an old request to show.
+    const offer = editorOffers.get(m.session);
+    if (!offer) return {};
+    const { requestId, ...rest } = offer.target;
+    void requestId;
+    return rest;
+  },
+};
+const UI_FIELDS = ['docId', 'slideId', 'remember', 'from', 'count', 'page', 'refresh', 'revision', 'baseVersion', 'changes', 'instruction', 'selection', 'replaces', 'requestId', 'action', 'offset', 'unitId', 'range', 'edits', 'targetId', 'path', 'mediaId'];
+const UI_DOCLESS = new Set(['state', 'nav', 'files', 'open-file', 'reveal']);
+
+servePage(channel, PAGE_OPS, true);
+
+const remotePanel = new BroadcastChannel('office-kit-remote-ppt');
+// The panel is not part of any task: it edits files of the user's home folder (opened by hand in
+// its file list) without the AI, and the files other computers share.
+const PANEL_SESSION = 'office-panel';
+const PANEL_OPS = new Set(['state', 'page', 'check', 'files', 'open-file', 'reveal', 'deck-state', 'deck-slide', 'deck-save', 'deck-undo',
+  'doc-state', 'doc-unit', 'doc-save', 'doc-undo', 'doc-media']);
+async function panelOperation(args) {
+  const op = typeof args.op === 'string' && PANEL_OPS.has(args.op) ? args.op : null;
+  if (!op) throw new ToolError('INVALID_ARGS', t('unknownRequest'));
+  if (args.docId !== undefined && (typeof args.docId !== 'string' || !/^[0-9a-f]{32}$/.test(args.docId))) {
+    throw new ToolError('INVALID_ARGS', t('unknownRequest'));
+  }
+  const home = await worker('office/home', {});
+  const access = { sessionId: PANEL_SESSION, workdir: home.dir, local: true, readOnly: false };
+  const m = { session: PANEL_SESSION, access, reqId: `panel:${token()}` };
+  for (const key of UI_FIELDS) if (args[key] !== undefined) m[key] = args[key];
+  const data = await UI_OPS[op](m);
+  // No task, so no AI requests: the editors treat these files like shared ones.
+  if (op === 'deck-state' || op === 'doc-state') return { ...data, remote: true, requests: [] };
+  return data;
+}
+servePage(remotePanel, {
+  remote: (message) => remotePptOperation(message.args || {}),
+  local: (message) => panelOperation(message.args || {}),
+}, false);
+
+/**
+ * App-only tool behind the Office page and the slide card. The task comes from Cindy's
+ * session_context of this call, never from the page; without it nothing is read or written.
+ */
+MODEL_TOOLS.presentation_ui = async function (msg, args, ctx) {
+  requireString(args, 'op');
+  const handler = Object.hasOwn(UI_OPS, args.op) && UI_OPS[args.op];
+  if (!handler) throw new ToolError('INVALID_ARGS', t('unknownRequest'));
+  if (!ctx || !ctx.sessionId) throw new ToolError('NO_SESSION', t('noSession'));
+  if (args.docId !== undefined || !UI_DOCLESS.has(args.op)) {
+    if (typeof args.docId !== 'string' || !/^[0-9a-f]{32}$/.test(args.docId)) throw new ToolError('INVALID_ARGS', t('unknownRequest'));
+  }
+  const m = { session: ctx.sessionId, access: ctx, reqId: `call:${msg.callId}` };
+  for (const key of UI_FIELDS) if (args[key] !== undefined) m[key] = args[key];
+  const data = await handler(m);
+  return uiData(data);
+};
+
+// The settings page only reads what is installed on this computer; nothing is downloaded.
+const settingsChannel = new BroadcastChannel('office-kit-settings');
+servePage(settingsChannel, {
+  engines: (m) => worker('office/status', { refresh: m.refresh === true }, m.reqId),
+}, false);

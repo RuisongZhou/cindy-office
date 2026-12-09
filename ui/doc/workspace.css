@@ -1,0 +1,420 @@
+/* Word / Excel editor: range and formula bar, banners, workspace and the Word paragraph list. */
+
+/* ---- Excel formula bar & optional range pan strip ---- */
+#docEditor .de-excel-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 6px 10px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line-subtle);
+  flex-shrink: 0;
+}
+
+#docEditor .de-formula-row,
+#docEditor .de-range-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+#docEditor .de-name-box {
+  width: 72px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 5px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+#docEditor .de-fx-tag {
+  font: italic 600 13px Georgia, "Times New Roman", serif;
+  color: var(--muted);
+  padding: 0 2px;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+#docEditor .de-fx-tag.is-formula {
+  color: #217346;
+}
+
+#docEditor .de-formula-input {
+  flex: 1;
+  height: 26px;
+  padding: 0 8px;
+  border-radius: 5px;
+  font-size: 12.5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+#docEditor .de-nav-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--soft);
+  border: 1px solid var(--line-subtle);
+  flex-shrink: 0;
+}
+
+#docEditor .de-nav-group .de-btn.de-icon {
+  width: 22px;
+  height: 20px;
+  border-radius: 5px;
+}
+
+#docEditor .de-range-meta {
+  font-size: 11.5px;
+  color: var(--muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#docEditor .de-lock-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 11px;
+  color: var(--muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* ---- Banners ---- */
+#docEditor .de-banners {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px 0;
+  flex-shrink: 0;
+}
+
+#docEditor .de-banners:empty {
+  display: none;
+}
+
+#docEditor .de-banner {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  padding: 7px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--warn-line);
+  background: var(--warn-bg);
+  color: var(--fg);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+#docEditor .de-banner.de-banner-info {
+  border-color: color-mix(in srgb, var(--accent) 28%, var(--line));
+  background: color-mix(in srgb, var(--accent) 8%, var(--bg));
+}
+
+#docEditor .de-banner.de-banner-error {
+  border-color: color-mix(in srgb, var(--danger) 30%, transparent);
+  background: color-mix(in srgb, var(--danger) 9%, var(--bg));
+  color: var(--del-fg);
+}
+
+#docEditor .de-banner-msg {
+  flex: 1 1 140px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+#docEditor .de-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+/* ---- Main workspace ---- */
+#docEditor .de-workspace {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  position: relative;
+}
+
+#docEditor .de-empty-state {
+  display: grid;
+  place-content: center;
+  text-align: center;
+  padding: 28px 18px;
+  min-height: 140px;
+  color: var(--muted);
+  font-size: 12.5px;
+  gap: 6px;
+}
+
+#docEditor .de-loading {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+
+#docEditor .de-skel {
+  height: 44px;
+  border-radius: 9px;
+  background: linear-gradient(
+    100deg,
+    color-mix(in srgb, var(--fg) 4%, var(--bg)) 30%,
+    color-mix(in srgb, var(--fg) 9%, var(--bg)) 50%,
+    color-mix(in srgb, var(--fg) 4%, var(--bg)) 70%
+  ) 100% 0 / 300% 100%;
+  animation: deShimmer 1.3s ease-in-out infinite;
+}
+
+@keyframes deShimmer {
+  to { background-position: 0 0; }
+}
+
+/* ---- Word page view ---- */
+/* The desk is the grey area around the paper; the paper stays white in dark mode too, as in Word. */
+#docEditor.de-word .de-workspace {
+  background: color-mix(in srgb, var(--fg) 7%, var(--bg));
+}
+
+#docEditor .de-desk {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 10px 24px;
+  min-height: 100%;
+  box-sizing: border-box;
+}
+
+#docEditor .de-sheet {
+  position: relative;
+  width: 100%;
+  max-width: var(--page-w);
+  box-sizing: border-box;
+  padding: var(--page-mt) var(--page-mr) var(--page-mb) var(--page-ml);
+  background: #fff;
+  color: #000;
+  border-radius: 2px;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 4px 14px rgba(0, 0, 0, 0.06);
+  font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 11pt;
+  line-height: 1.2;
+  overflow-wrap: break-word;
+  text-align: left;
+}
+
+#docEditor .de-pw {
+  position: relative;
+  border-radius: 2px;
+}
+
+#docEditor .de-p {
+  min-height: 1lh;
+  white-space: pre-wrap;
+  cursor: text;
+}
+
+#docEditor .de-pw.is-locked .de-p {
+  cursor: default;
+}
+
+#docEditor .de-t {
+  outline: none;
+  caret-color: currentColor;
+}
+
+#docEditor .de-mark {
+  display: inline-block;
+  text-indent: 0;
+  user-select: none;
+  white-space: nowrap;
+}
+
+#docEditor .de-tab {
+  display: inline-block;
+  white-space: pre;
+}
+
+/* Margin marks: selected (accent), unsaved (amber), suggested by the AI (green). */
+#docEditor .de-pw::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: -9px;
+  width: 3px;
+  border-radius: 2px;
+  background: transparent;
+  pointer-events: none;
+}
+
+#docEditor .de-pw.is-selected::before {
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+#docEditor .de-pw.is-dirty::before {
+  background: var(--warn-color);
+}
+
+#docEditor .de-pw.is-proposed {
+  background: color-mix(in srgb, var(--ok-color) 9%, transparent);
+}
+
+#docEditor .de-pw.is-proposed::before {
+  background: var(--ok-color);
+}
+
+#docEditor .de-pw.is-locked:hover {
+  background: rgba(0, 0, 0, 0.035);
+}
+
+#docEditor td .de-pw::before {
+  left: -5px;
+  width: 2px;
+}
+
+#docEditor .de-ptools {
+  position: absolute;
+  top: -13px;
+  right: -6px;
+  z-index: 2;
+  display: none;
+  align-items: center;
+  gap: 1px;
+  padding: 1px;
+  border-radius: 7px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  font-size: 12px;
+  line-height: 1;
+  text-indent: 0;
+}
+
+#docEditor .de-pw:focus-within .de-ptools,
+#docEditor .de-pw.is-selected:hover .de-ptools,
+#docEditor .de-pw.is-dirty:hover .de-ptools {
+  display: inline-flex;
+}
+
+#docEditor .de-ptools:not(:has(button:not([hidden]))) {
+  display: none !important;
+}
+
+#docEditor .de-ptools .de-btn.de-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+
+#docEditor .de-tbl-wrap {
+  max-width: 100%;
+  overflow-x: auto;
+  margin: 2px 0 6px;
+}
+
+#docEditor .de-tbl {
+  max-width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+#docEditor .de-tbl td {
+  padding: 2px 7px;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+#docEditor .de-img,
+#docEditor .de-img-ph {
+  display: inline-block;
+  max-width: 100%;
+  height: auto;
+  vertical-align: bottom;
+  text-indent: 0;
+}
+
+#docEditor .de-img-ph {
+  position: relative;
+  box-sizing: border-box;
+  border: 1px dashed #b8bec8;
+  background: #f4f6f9;
+  color: #7a828e;
+  font: 12px -apple-system, BlinkMacSystemFont, sans-serif;
+}
+
+#docEditor .de-img-ph.is-loading {
+  animation: dePulse 1.4s ease-in-out infinite;
+}
+
+@keyframes dePulse {
+  50% { opacity: 0.55; }
+}
+
+#docEditor .de-img-ph > span {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 6px;
+  text-align: center;
+  overflow: hidden;
+}
+
+#docEditor .de-obj {
+  display: inline-block;
+  padding: 0 6px;
+  border: 1px dashed #b8bec8;
+  border-radius: 3px;
+  color: #7a828e;
+  font-size: 0.85em;
+  text-indent: 0;
+}
+
+#docEditor .de-view-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--fg);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+#docEditor .de-view-nav:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+#docEditor .de-view-nav svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+#docEditor .de-view-nav.down svg {
+  order: 2;
+  transform: rotate(90deg);
+}
+
+#docEditor .de-view-nav.up svg {
+  transform: rotate(90deg);
+}

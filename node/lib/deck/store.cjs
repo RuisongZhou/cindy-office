@@ -1,0 +1,197 @@
+'use strict';
+// The presentation editor behind the sidebar: a .pptx opened for editing in a task, its slides
+// with stable ids and per-slide versions, the user's own text edits, the AI change requests
+// pinned to one slide and version, the AI's proposals, and apply / discard / undo.
+//
+// Changes never touch the original file. The first saved change creates "<name>.edited.pptx"
+// next to it (a new name if that is taken) and every later change goes there. A slide's version
+// is a hash of its XML, so a proposal made for an older version of that slide is reported as a
+// conflict instead of overwriting what the user did meanwhile.
+//
+// Everything is bound to the task (session) that opened the deck, like the previews.
+//
+// This module keeps each deck's saved state (requests, undo history) and writes the edited copy.
+
+const fs = require('node:fs');
+const fsp = require('node:fs/promises');
+const path = require('node:path');
+const util = require('../util.cjs');
+const { OfficeError } = util;
+const zip = require('../zip.cjs');
+const pptx = require('../pptx.cjs');
+const { withIndex, checkSession, sessionRecord, effectivePath } = require('../ops/preview.cjs');
+const { dirs, realpath, isInside } = require('../paths.cjs');
+const { t } = require('../i18n.cjs');
+
+const MAX_HISTORY = 30;
+const MAX_REQUESTS = 60;
+
+// ------------------------------------------------------------------------ storage
+
+function stateDir() { return path.join(dirs().cache, 'decks'); }
+function stateFile(docId) { return path.join(stateDir(), `${docId}.json`); }
+function undoFile(docId, entryId) { return path.join(stateDir(), docId, `${entryId}.xml`); }
+
+async function readState(docId) {
+  try {
+    const state = JSON.parse(await fsp.readFile(stateFile(docId), 'utf8'));
+    if (state && typeof state === 'object') return { requests: {}, history: [], ...state };
+  } catch { /* first use */ }
+  return { requests: {}, history: [] };
+}
+
+async function writeState(docId, state) {
+  const requests = Object.entries(state.requests || {}).sort((a, b) => b[1].createdAt - a[1].createdAt).slice(0, MAX_REQUESTS);
+  state.requests = Object.fromEntries(requests);
+  const dropped = (state.history || []).slice(0, Math.max(0, (state.history || []).length - MAX_HISTORY));
+  state.history = (state.history || []).slice(-MAX_HISTORY);
+  await fsp.mkdir(stateDir(), { recursive: true });
+  const tmp = `${stateFile(docId)}.${util.randomId(4)}.tmp`;
+  await fsp.writeFile(tmp, JSON.stringify(state));
+  await fsp.rename(tmp, stateFile(docId));
+  for (const entry of dropped) await util.removeQuietly(undoFile(docId, entry.id));
+}
+
+// One change at a time per deck: reads, version checks and writes never interleave.
+const queues = new Map();
+function serial(docId, fn) {
+  const prev = queues.get(docId) || Promise.resolve();
+  const next = prev.then(fn, fn);
+  queues.set(docId, next.catch(() => {}));
+  return next;
+}
+
+async function recordFor(sessionId, docId) {
+  checkSession(sessionId);
+  const record = await withIndex((index) => ({ dirty: false, value: sessionRecord(index, docId, sessionId) }));
+  if (path.extname(record.path).toLowerCase() !== '.pptx') throw new OfficeError('UNSUPPORTED_FORMAT', t('deckOnlyPptx'));
+  return record;
+}
+
+/**
+ * Plan mode (read-only task) can change after a deck was opened: every call that carries the
+ * task's current state (the AI's tools, the card) brings the deck's record up to date.
+ */
+async function followReadOnly(docId, ctx) {
+  if (!ctx || typeof ctx.readOnly !== 'boolean') return;
+  await withIndex((index) => {
+    const r = index[docId];
+    if (!r || (r.readOnly === true) === ctx.readOnly) return { dirty: false };
+    index[docId] = { ...r, readOnly: ctx.readOnly };
+  });
+}
+
+async function updateRecord(docId, patch) {
+  await withIndex((index) => {
+    if (!index[docId]) return { dirty: false };
+    index[docId] = { ...index[docId], ...patch, lastUsed: Date.now() };
+  });
+}
+
+/** Current package of a deck: { file, entries, files, info }. */
+async function loadDeck(record) {
+  const file = effectivePath(record);
+  if (!util.isFile(file)) throw new OfficeError('NOT_FOUND', t('movedFile', record.name), t('movedFileHint'));
+  const { entries, files } = await pptx.load(file);
+  return { file, entries, files, info: pptx.deckInfo(files) };
+}
+
+function editingDisplay(record) {
+  return record.editPath && util.isFile(record.editPath) ? record.editDisplay : null;
+}
+
+/** Where saved changes go: the existing edited copy, or a new free name next to the original. */
+function copyTarget(record) {
+  if (record.editPath && util.isFile(record.editPath)) return record.editPath;
+  const dir = path.dirname(record.path);
+  const stem = path.basename(record.path, path.extname(record.path));
+  return util.firstFreePath(dir, `${stem}.edited`, '.pptx');
+}
+
+/**
+ * Writes need the task's state as Cindy reported it with the very call that asked for the write
+ * (session_context of the editor page's presentation_ui call), never a state remembered from when
+ * the deck was opened. Plan mode or a read-only task refuses; so does a call without that state.
+ */
+function assertWritable(record, access) {
+  if (!access || typeof access.readOnly !== 'boolean' || access.sessionId !== record.sessionId) {
+    throw new OfficeError('PLAN_UNKNOWN', t('deckPlanUnknown'), t('deckPlanUnknownHint'));
+  }
+  if (access.readOnly) throw new OfficeError('READ_ONLY', t('deckReadOnly'), t('deckReadOnlyHint'));
+  if (access.local !== true) throw new OfficeError('NOT_LOCAL', t('deckNotLocal'));
+}
+
+/** Write `buffer` as the deck's edited copy (atomically). Returns the record patch. */
+async function writeCopy(record, buffer, access) {
+  assertWritable(record, access);
+  const target = copyTarget(record);
+  const parent = realpath(path.dirname(target));
+  if (!parent || !isInside(parent, record.root)) throw new OfficeError('PATH_NOT_ALLOWED', t('outsideWorkdir', target));
+  const staging = path.join(path.dirname(target), `.${path.basename(target)}.${util.randomId(4)}.tmp`);
+  await fsp.writeFile(staging, buffer);
+  await fsp.stat(record.path).then((st) => fsp.chmod(staging, st.mode & 0o777)).catch(() => {});
+  try { await fsp.rename(staging, target); } catch (error) { await util.removeQuietly(staging); throw error; }
+  const stat = fs.statSync(target);
+  return { editPath: target, editDisplay: path.relative(record.root, target), mtimeMs: stat.mtimeMs, size: stat.size };
+}
+
+function requestView(r, deck) {
+  const current = deck && deck.info.slides.find((s) => s.slideId === r.slideId);
+  const view = {
+    requestId: r.requestId, slideId: r.slideId, slideNumber: current ? current.number : r.slideNumber,
+    instruction: r.instruction, selection: r.selection || null, status: r.status, createdAt: r.createdAt,
+    baseVersion: r.baseVersion, delivery: r.delivery || null, ...(r.seenAt ? { seenAt: r.seenAt } : {}),
+    ...(r.previous ? { previous: r.previous.map((p) => p.instruction) } : {}),
+  };
+  if (r.proposal) {
+    view.proposal = r.proposal;
+    view.conflict = !current || current.version !== r.baseVersion;
+  }
+  if (r.status === 'waiting' && current && current.version !== r.baseVersion) view.stale = true;
+  return view;
+}
+
+function cleanChanges(changes, model) {
+  if (!Array.isArray(changes) || !changes.length) throw new OfficeError('INVALID_ARGS', t('changesRequired'));
+  if (changes.length > 100) throw new OfficeError('INVALID_ARGS', t('changesTooMany'));
+  const seen = new Set();
+  return changes.map((c) => {
+    const shapeId = String(c && (c.shapeId !== undefined ? c.shapeId : c.shape_id));
+    const shape = model.shapes.find((s) => s.id === shapeId);
+    if (!shape) throw new OfficeError('SHAPE_NOT_FOUND', t('shapeNotFound', shapeId), t('shapeNotFoundHint'));
+    if (!shape.editable) throw new OfficeError('SHAPE_NOT_EDITABLE', t(shape.reason === 'footer' ? 'shapeFooter' : 'shapeSpecial', shapeId));
+    if (seen.has(shapeId)) throw new OfficeError('INVALID_ARGS', t('shapeTwice', shapeId));
+    seen.add(shapeId);
+    const paragraphs = c.paragraphs;
+    if (!Array.isArray(paragraphs) || paragraphs.length > 200 || paragraphs.some((p) => typeof p !== 'string')) {
+      throw new OfficeError('INVALID_ARGS', t('paragraphsInvalid', shapeId));
+    }
+    if (shape.fixedParagraphs && paragraphs.length !== shape.paragraphs.length) {
+      throw new OfficeError('PARAGRAPHS_FIXED', t('paragraphsAnimated', shapeId));
+    }
+    return { shapeId, paragraphs: paragraphs.map((p) => p.replace(/\r\n?/g, '\n')) };
+  });
+}
+
+/** Write changes to one slide; returns { version, entry }. Caller holds the deck's queue. */
+async function writeSlide(record, deck, slide, changes, meta) {
+  const before = deck.files.get(slide.part);
+  const after = pptx.applyText(before, changes);
+  if (after === before) return { version: slide.version, entry: null, unchanged: true };
+  const buffer = zip.build(deck.entries, new Map([[slide.part, Buffer.from(after, 'utf8')]]));
+  const patch = await writeCopy(record, buffer, meta.access);
+  await updateRecord(meta.docId, patch);
+  Object.assign(record, patch);
+  const entry = {
+    id: util.randomId(8), slideId: slide.slideId, part: slide.part, before: slide.version, after: pptx.versionOf(after),
+    source: meta.source, requestId: meta.requestId || null, at: Date.now(), undone: false,
+  };
+  await fsp.mkdir(path.dirname(undoFile(meta.docId, entry.id)), { recursive: true });
+  await fsp.writeFile(undoFile(meta.docId, entry.id), before);
+  return { version: entry.after, entry };
+}
+
+module.exports = {
+  readState, writeState, undoFile, serial, recordFor, followReadOnly, updateRecord, loadDeck, editingDisplay,
+  copyTarget, assertWritable, writeCopy, requestView, cleanChanges, writeSlide,
+};

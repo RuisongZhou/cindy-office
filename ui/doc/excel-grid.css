@@ -1,0 +1,324 @@
+/* Word / Excel editor: native-looking Excel spreadsheet grid and bottom sheet tabs. */
+
+/* Keep the spreadsheet paper white in dark mode too (like Word), so cell fills and ink contrast stay faithful. */
+#docEditor.de-excel .de-workspace {
+  --xl-green: #217346;
+  --xl-green-soft: #e6f2eb;
+  --xl-hdr-bg: #f3f4f6;
+  --xl-hdr-fg: #58606d;
+  --xl-hdr-line: #cfd4dc;
+  --xl-grid: #e2e5ea;
+  background: #f5f6f8;
+}
+
+#docEditor .de-sheet-wrap {
+  width: 100%;
+  min-height: 100%;
+  padding: 0;
+  background: #fff;
+}
+
+#docEditor .de-grid {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: max-content;
+  min-width: 100%;
+  background: #fff;
+  color: #111;
+  font-family: Calibri, "PingFang SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, sans-serif;
+  font-size: 11pt;
+  line-height: 1.25;
+  table-layout: fixed;
+}
+
+#docEditor .de-grid th,
+#docEditor .de-grid td {
+  border-right: 1px solid var(--xl-grid);
+  border-bottom: 1px solid var(--xl-grid);
+  padding: 0;
+  vertical-align: middle;
+}
+
+#docEditor .de-grid.no-gridlines tbody td {
+  border-right-color: transparent;
+  border-bottom-color: transparent;
+}
+
+/* Column headers (A, B, C...) */
+#docEditor .de-grid thead th {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  height: 24px;
+  background: var(--xl-hdr-bg);
+  color: var(--xl-hdr-fg);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  text-align: center;
+  user-select: none;
+  border-right: 1px solid var(--xl-hdr-line);
+  border-bottom: 1px solid var(--xl-hdr-line);
+}
+
+#docEditor .de-grid thead th.de-corner {
+  left: 0;
+  z-index: 6;
+  width: 40px;
+  min-width: 40px;
+  background: #e9ecf0;
+}
+
+#docEditor .de-grid thead th.is-frozen-col {
+  z-index: 5;
+}
+
+/* Row headers (1, 2, 3...) */
+#docEditor .de-grid tbody th.de-row-hdr {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  width: 40px;
+  min-width: 40px;
+  background: var(--xl-hdr-bg);
+  color: var(--xl-hdr-fg);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  font-size: 11px;
+  font-weight: 500;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  user-select: none;
+  border-right: 1px solid var(--xl-hdr-line);
+  border-bottom: 1px solid var(--xl-hdr-line);
+}
+
+#docEditor .de-grid tbody th.de-row-hdr.is-frozen-row {
+  z-index: 4;
+}
+
+/* Active column / row headers in classic Excel green */
+#docEditor .de-grid thead th.is-active-hdr {
+  background: var(--xl-green-soft);
+  color: var(--xl-green);
+  font-weight: 600;
+  box-shadow: inset 0 -2px 0 var(--xl-green);
+}
+
+#docEditor .de-grid tbody th.de-row-hdr.is-active-hdr {
+  background: var(--xl-green-soft);
+  color: var(--xl-green);
+  font-weight: 600;
+  box-shadow: inset -2px 0 0 var(--xl-green);
+}
+
+/* Cells */
+#docEditor .de-cell {
+  position: relative;
+  background: #fff;
+  color: #111;
+  cursor: cell;
+  outline: none;
+  overflow: hidden;
+}
+
+#docEditor .de-cell.is-frozen-row {
+  position: sticky;
+  z-index: 2;
+}
+
+#docEditor .de-cell.is-frozen-col {
+  position: sticky;
+  z-index: 2;
+}
+
+#docEditor .de-cell.is-frozen-row.is-frozen-col {
+  z-index: 3;
+}
+
+/* Freeze pane dividers */
+#docEditor .de-grid .is-freeze-bottom {
+  border-bottom: 1.5px solid #9aa3b2 !important;
+}
+
+#docEditor .de-grid .is-freeze-right {
+  border-right: 1.5px solid #9aa3b2 !important;
+}
+
+#docEditor .de-cell.is-locked {
+  cursor: default;
+}
+
+/* Subtle indicators for unsaved / AI proposed cells that don't wipe out author cell fills */
+#docEditor .de-cell.is-dirty {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--warn-color) 60%, transparent);
+}
+
+#docEditor .de-cell.is-proposed {
+  box-shadow: inset 0 0 0 2px #16a34a;
+}
+
+/* Active selected cell: classic Excel green outline */
+#docEditor .de-cell.is-selected {
+  box-shadow: inset 0 0 0 2px var(--xl-green);
+  z-index: 3;
+}
+
+#docEditor .de-cell.is-frozen-row.is-selected,
+#docEditor .de-cell.is-frozen-col.is-selected {
+  z-index: 4;
+}
+
+#docEditor .de-cell.is-editing {
+  padding: 0;
+  background: #fff !important;
+  color: #111 !important;
+  z-index: 5;
+  overflow: visible;
+}
+
+#docEditor .de-cell-text {
+  display: block;
+  width: 100%;
+  padding: 2px 6px;
+  padding-left: calc(6px + var(--cell-indent, 0px));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#docEditor .de-cell[data-af] .de-cell-text {
+  padding-right: 20px;
+}
+
+#docEditor .de-cell.is-wrap .de-cell-text {
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+
+#docEditor .de-cell.is-formula .de-cell-text {
+  color: #1d4ed8;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
+}
+
+#docEditor .de-cell.is-num {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+#docEditor .de-cell.is-center {
+  text-align: center;
+}
+
+/* AutoFilter dropdown hint on header cells */
+#docEditor .de-af-btn {
+  position: absolute;
+  right: 3px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.72);
+  color: #4b5563;
+  font-size: 9px;
+  line-height: 14px;
+  text-align: center;
+  pointer-events: none;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12);
+}
+
+/* Corner dots for dirty (amber top-right) and AI proposal (green bottom-right) */
+#docEditor .de-cell.is-dirty::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--warn-color);
+  box-shadow: 0 0 0 1px #fff;
+  pointer-events: none;
+}
+
+#docEditor .de-cell.is-proposed::before {
+  content: '';
+  position: absolute;
+  bottom: 2px;
+  right: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #16a34a;
+  box-shadow: 0 0 0 1px #fff;
+  pointer-events: none;
+}
+
+#docEditor .de-cell-editor {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 22px;
+  padding: 1px 5px;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  background: #fff !important;
+  color: #111 !important;
+  font-size: 12.5px;
+  font-family: inherit;
+  outline: none;
+}
+
+/* ---- Bottom Excel sheet tab bar ---- */
+#docEditor .de-sheet-tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 0 8px;
+  height: 30px;
+  background: var(--soft);
+  border-top: 1px solid var(--line);
+  overflow-x: auto;
+  overflow-y: hidden;
+  flex-shrink: 0;
+  scrollbar-width: none;
+}
+
+#docEditor .de-sheet-tabs::-webkit-scrollbar {
+  display: none;
+}
+
+#docEditor .de-sheet-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 12px;
+  border: 0 !important;
+  border-right: 1px solid var(--line-subtle) !important;
+  border-radius: 0 !important;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.12s var(--ease), color 0.12s var(--ease);
+}
+
+#docEditor .de-sheet-tab:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+#docEditor .de-sheet-tab.is-active {
+  background: var(--bg);
+  color: #217346;
+  font-weight: 600;
+  box-shadow: inset 0 -2.5px 0 #217346;
+}

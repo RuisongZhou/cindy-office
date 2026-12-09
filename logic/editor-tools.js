@@ -1,0 +1,130 @@
+// The AI's tools for the sidebar editors: open a deck or a Word / Excel file, read a slide or
+// section, and propose an edit the user reviews in the sidebar. Part of main.js (see core.js).
+
+// ------------------------------------------------------------ presentation editor
+
+async function taskSession(ctx) {
+  if (ctx && ctx.sessionId) return ctx.sessionId;
+  const peek = await cindy.taskView({ peek: true });
+  if (peek && peek.ok && peek.sessionId) return peek.sessionId;
+  throw new ToolError('NO_TASK', t('noTask'));
+}
+
+MODEL_TOOLS.presentation_open = async function (msg, args, ctx) {
+  requireString(args, 'input');
+  optional(args, 'slide', 'integer');
+  const sessionId = await taskSession(ctx);
+  const out = await callWorker(msg, 'deck/open', { input: args.input, slide: args.slide, ctx, sessionId });
+  const d = out.result;
+  navigate(sessionId, { docId: d.docId, slideId: d.slideId });
+  const forModel = {
+    input: d.path, slideCount: d.slideCount, ...(d.hiddenCount ? { hiddenSlides: d.hiddenCount } : {}),
+    ...(d.editing ? { editedCopy: d.editing } : {}), note: t('openNote'),
+  };
+  // The editor card (ui/editor.html) reads the deck from _meta; the AI sees content only.
+  return {
+    result: {
+      content: [{ type: 'text', text: JSON.stringify(forModel) }],
+      structuredContent: forModel,
+      _meta: { officeDeck: { docId: d.docId, name: d.name, path: d.path, slideCount: d.slideCount, title: d.title, editing: d.editing } },
+    },
+  };
+};
+
+MODEL_TOOLS.presentation_read_slide = async function (msg, args, ctx) {
+  optional(args, 'request_id', 'string');
+  optional(args, 'input', 'string');
+  optional(args, 'slide', 'integer');
+  if (!args.request_id) requireString(args, 'input');
+  const sessionId = await taskSession(ctx);
+  const out = await callWorker(msg, 'deck/read', { requestId: args.request_id, input: args.input, slide: args.slide, ctx, sessionId });
+  const r = out.result;
+  return {
+    result: {
+      input: r.path, ...(r.editing ? { editedCopy: r.editing } : {}), slideCount: r.slideCount,
+      slide: {
+        number: r.slide.number, slide_id: r.slide.slideId, version: r.slide.version, hidden: r.slide.hidden,
+        shapes: r.slide.shapes.map((s) => ({
+          shape_id: s.id, name: s.name, role: s.role, editable: s.editable, ...(s.fixedParagraphs ? { fixedParagraphCount: true } : {}),
+          paragraphs: s.paragraphs.map((p) => p.text),
+        })),
+        unchangedObjects: r.slide.unsupported.map((u) => u.kind),
+      },
+      ...(r.request ? { request: r.request } : {}),
+    },
+  };
+};
+
+MODEL_TOOLS.presentation_propose_slide_edit = async function (msg, args, ctx) {
+  optional(args, 'request_id', 'string');
+  optional(args, 'input', 'string');
+  optional(args, 'slide', 'integer');
+  optional(args, 'summary', 'string');
+  optional(args, 'changes', 'array');
+  if (!args.request_id) requireString(args, 'input');
+  const sessionId = await taskSession(ctx);
+  const out = await callWorker(msg, 'deck/propose', {
+    requestId: args.request_id, input: args.input, slide: args.slide, summary: args.summary, changes: args.changes, ctx, sessionId,
+  });
+  const r = out.result;
+  // Retain the target for the next opening of the native editor.
+  navigate(sessionId, { docId: r.docId, slideId: r.request.slideId, requestId: r.request.requestId });
+  return {
+    result: {
+      request_id: r.request.requestId, slide: r.request.slideNumber, changedTextBoxes: r.request.proposal.changes.length,
+      appliesTo: r.copyPath, status: 'waiting for the user',
+      note: `${t('proposeNote')}${r.request.conflict ? ` ${t('proposeConflictNote')}` : ''}`,
+    },
+  };
+};
+
+MODEL_TOOLS.document_open = async function (msg, args, ctx) {
+  requireString(args, 'input');
+  optional(args, 'unit_id', 'string');
+  const sessionId = await taskSession(ctx);
+  const { result: document } = await callWorker(msg, 'doc/open', { input: args.input, unitId: args.unit_id, ctx, sessionId });
+  navigate(sessionId, { docId: document.docId, slideId: document.unitId, editor: document.kind });
+  const forModel = {
+    input: document.path, kind: document.kind, unitId: document.unitId, units: document.units,
+    ...(document.editing ? { editedCopy: document.editing } : {}),
+    note: t('documentOpenNote'),
+  };
+  return { result: {
+    content: [{ type: 'text', text: JSON.stringify(forModel) }],
+    structuredContent: forModel,
+    _meta: { officeDocument: document },
+  } };
+};
+
+async function documentToolParams(args, ctx) {
+  optional(args, 'request_id', 'string');
+  optional(args, 'unit_id', 'string');
+  optional(args, 'range', 'string');
+  if (!args.request_id) requireString(args, 'input');
+  return {
+    sessionId: await taskSession(ctx), ctx, input: args.input,
+    requestId: args.request_id, unitId: args.unit_id, range: args.range,
+  };
+}
+
+MODEL_TOOLS.document_read_section = async function (msg, args, ctx) {
+  return callWorker(msg, 'doc/read', await documentToolParams(args, ctx));
+};
+
+MODEL_TOOLS.document_propose_edit = async function (msg, args, ctx) {
+  optional(args, 'base_version', 'string');
+  optional(args, 'summary', 'string');
+  optional(args, 'edits', 'array');
+  const params = await documentToolParams(args, ctx);
+  if (!params.requestId) requireString(args, 'base_version');
+  const { result } = await callWorker(msg, 'doc/propose', {
+    ...params, baseVersion: args.base_version, edits: args.edits, summary: args.summary,
+  });
+  const { docId, request, kind } = result;
+  const target = { docId, requestId: request.requestId, slideId: request.unitId, editor: kind };
+  navigate(params.sessionId, target);
+  return { result: {
+    request_id: request.requestId, changedItems: request.proposal.changes.length,
+    status: 'waiting for the user', note: t('proposeNote'),
+  } };
+};

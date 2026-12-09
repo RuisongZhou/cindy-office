@@ -1,0 +1,209 @@
+/* Editor card and sidebar view (ui/editor.html) only: host theme tokens, the inline card header and
+   the horizontal slide strip. Added after ui/task.html's styles by scripts/build.cjs. */
+
+/* ---- MCP App host theme tokens ---- */
+:root{
+  color-scheme:light dark;
+  --bg:var(--color-background-primary,var(--panel-bg,var(--surface,Canvas)));
+  --fg:var(--color-text-primary,var(--text-primary,CanvasText));
+  --muted:var(--color-text-secondary,var(--text-secondary,color-mix(in srgb,var(--fg) 56%,transparent)));
+  --line:var(--color-border-primary,var(--border-default,color-mix(in srgb,var(--fg) 12%,transparent)));
+  --elevated:var(--color-background-secondary,var(--surface,var(--bg)));
+  --danger:var(--color-text-danger,var(--error-fg,#c4321f));
+  --accent:var(--color-text-info,var(--accent-color,#2f6fde));
+}
+body{font-family:var(--font-sans,var(--font-ui,Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif))}
+
+/* ---- inline file card header ---- */
+.embedbar{
+  background:var(--bg);
+}
+.embedbar>.eb-meta{display:block;padding:12px}
+.eb-heading{
+  display:flex;align-items:center;gap:10px;width:100%;height:auto;min-width:0;
+  padding:10px 12px;border:0;border-radius:0;text-align:left;
+  transition:background-color .15s var(--ease);
+}
+button.eb-heading:hover:enabled{background:var(--hover)}
+button.eb-heading:active:enabled{transform:none;background:var(--active)}
+button.eb-heading:focus-visible{outline-offset:-2px}
+button.eb-heading[aria-disabled=true]{cursor:wait}
+.eb-glyph{
+  flex:none;width:32px;height:32px;border-radius:8px;
+  background:color-mix(in srgb,#d24726 13%,var(--bg));
+  color:#d24726;
+  display:grid;place-items:center;
+}
+.eb-glyph svg{width:17px;height:17px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.eb-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.eb-name{font-weight:600;font-size:13.5px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.eb-meta{color:var(--muted);font-size:12px;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.eb-open{
+  display:inline-flex;align-items:center;gap:2px;flex:none;
+  font-size:12px;font-weight:500;color:var(--muted);
+  padding:3px 6px 3px 8px;border-radius:999px;
+  transition:color .15s var(--ease),background-color .15s var(--ease);
+}
+.eb-open .btn-ico{transition:transform .15s var(--ease)}
+button.eb-heading:hover:enabled .eb-open{color:var(--fg)}
+button.eb-heading:hover:enabled .eb-open .btn-ico{transform:translateX(1.5px)}
+button.eb-heading.is-opening .eb-open{opacity:.6}
+.eb-glyph.word{color:var(--accent);background:color-mix(in srgb,var(--accent) 13%,var(--bg))}
+.eb-glyph.excel{color:var(--ok-color);background:color-mix(in srgb,var(--ok-color) 13%,var(--bg))}
+.doc-strip{
+  display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;
+  padding:8px 12px;border-top:1px solid var(--line-subtle);
+  scrollbar-width:none;overscroll-behavior-x:contain;
+}
+.doc-strip::-webkit-scrollbar{display:none}
+.doc-strip button,.doc-tag{
+  flex:none;max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.doc-strip button{
+  height:26px;padding:0 10px;font-size:12px;
+  background:var(--soft);border-color:var(--line-subtle);
+}
+.doc-strip button:hover:enabled{background:var(--hover);border-color:var(--line)}
+.doc-tag{
+  display:inline-flex;align-items:center;height:24px;padding:0 9px;
+  border-radius:999px;font-size:11.5px;color:var(--muted);
+  background:var(--soft);border:1px solid var(--line-subtle);
+}
+body.document-card #viewer,body.document-card .bar,body.card-preview .bar.top,body.card-preview .meta,body.card-preview #empty{display:none}
+body.document-card #status{padding-inline:12px}
+body.card-preview #viewer{border-top:1px solid var(--line-subtle)}
+body.inline.card-preview #stage{padding:0}
+body.inline.card-preview #page{width:100%;height:56px;object-fit:contain;margin-inline:auto;border-radius:4px}
+body.inline.card-preview #viewer.loading #frame:has(#page[hidden]){
+  min-height:56px;border-radius:4px;
+  background:linear-gradient(100deg,color-mix(in srgb,var(--fg) 4%,var(--bg)) 30%,color-mix(in srgb,var(--fg) 9%,var(--bg)) 50%,color-mix(in srgb,var(--fg) 4%,var(--bg)) 70%) 100% 0/300% 100%;
+  animation:stshine 1.35s ease-in-out infinite;
+}
+body.inline.card-preview .bar{justify-content:center;padding:0;gap:2px}
+body.inline.card-preview .bar .icon{width:24px;height:28px}
+body.inline.card-preview #pageSelect{max-width:72px;padding:0 3px}
+body.inline.card-preview .bar .spacer{display:none}
+body.inline.card-preview.single-page .bar{display:none}
+@media(max-width:420px){.eb-open-label{display:none}.eb-open{padding:3px}}
+
+/* The card in the chat draws its own frame at 60% of the conversation width (at least 360px, never
+   wider than the space): Cindy's outer frame has no border (prefersBorder:false) and spans the row. */
+body.inline:not(.is-fullscreen){
+  width:60%;min-width:min(100%,360px);max-width:100%;box-sizing:border-box;
+  border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--bg);
+}
+
+/* inline card grows with content and shows only the horizontal slide strip */
+html:has(body.inline),body.inline{height:auto}
+body.inline{display:block;overflow:visible}
+body.inline .bar.top,body.inline .meta,body.inline.deck .bar:not(.top),body.inline #zoomOut,body.inline #zoomIn,body.inline #zoomFit{display:none}
+body.inline #viewer{max-height:none;min-height:112px;overflow:visible;border-top:0;border-bottom:0}
+body.inline #stage{padding:10px}
+body.inline #editor,body.inline.deck #editor,body.inline.deck #slides{display:none}
+
+/* Fit the file, thumbnail and page controls on one line without shrinking the fullscreen view.
+   The openable slide card keeps its heading above a full-width strip of slides instead. */
+body.inline.card-preview,body.inline.document-card{
+  display:grid;align-items:center;column-gap:8px;padding:6px 8px;min-height:60px;
+}
+body.inline.card-preview{grid-template-columns:minmax(0,1fr) minmax(42px,100px) auto;min-height:88px}
+body.inline.document-card{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+body.inline.document-card:has(.doc-strip[hidden]){grid-template-columns:minmax(0,1fr)}
+body.inline:not(.deck):not(.has-strip) .eb-heading{padding:2px 4px;gap:6px}
+body.inline:not(.deck):not(.has-strip) .eb-glyph{width:26px;height:26px}
+body.inline:not(.deck):not(.has-strip) .eb-glyph svg{width:14px;height:14px}
+body.inline:not(.deck):not(.has-strip) .eb-open-label{display:none}
+body.inline.card-preview #viewer,body.inline.deck #viewer{min-height:0;border:0}
+body.inline.card-preview .overlay{font-size:0}
+body.inline:not(.deck):not(.has-strip) #status{grid-column:1/-1}
+body.inline.has-strip #status{padding-inline:12px}
+body.inline.document-card .doc-strip{border:0;padding:0}
+
+/* sideways strip of slide thumbnails */
+.slide-strip{display:none;border-top:1px solid var(--line-subtle)}
+body.inline.deck .slide-strip:not(.preview),body.inline.card-preview.has-strip .slide-strip.preview{display:block;position:relative}
+/* A preview card with its strip looks like the openable card; the large page shows when expanded. */
+body.inline.card-preview.has-strip{display:block;padding:0;min-height:0}
+body.inline.card-preview.has-strip #viewer,body.inline.card-preview.has-strip .bar{display:none}
+body.inline.deck #viewer{min-height:0}
+.srow{
+  position:relative;isolation:isolate;
+  display:flex;gap:10px;
+  overflow-x:auto;overflow-y:hidden;
+  padding:12px 12px 14px;
+  scrollbar-width:none;overscroll-behavior-x:contain;
+}
+.srow::-webkit-scrollbar{display:none}
+.sslot{
+  position:relative;
+  flex:0 0 clamp(104px,calc((100% - 30px) / 4),220px);
+  height:auto;padding:0;border:0;border-radius:7px;
+  background:none;pointer-events:none;
+}
+.sslot:hover:enabled{background:none}
+.sslot:active:enabled{transform:none}
+.sslot:focus-visible{outline:none}
+.sslot:focus-visible .st{outline:2px solid var(--accent);outline-offset:2px}
+.st{
+  position:relative;display:block;
+  aspect-ratio:var(--slide-ratio,16 / 9);
+  background:var(--elevated);
+  border-radius:7px;overflow:hidden;
+  pointer-events:auto;cursor:pointer;
+  box-shadow:var(--shadow-sm);
+  transition:box-shadow .18s var(--ease),transform .18s var(--ease),opacity .18s var(--ease);
+}
+.st img{display:block;width:100%;height:100%;object-fit:contain;animation:fadeIn .2s var(--ease)}
+.sslot:hover .st{
+  box-shadow:0 0 0 1.5px color-mix(in srgb,var(--accent) 75%,transparent),0 6px 16px rgb(0 0 0 / .14);
+}
+.sslot.current .st{
+  box-shadow:0 0 0 2px var(--accent),0 3px 10px rgb(0 0 0 / .10);
+}
+.st.loading{
+  background:linear-gradient(100deg,color-mix(in srgb,var(--fg) 5%,var(--bg)) 30%,color-mix(in srgb,var(--fg) 10%,var(--bg)) 50%,color-mix(in srgb,var(--fg) 5%,var(--bg)) 70%) 100% 0/300% 100%;
+  animation:stshine 1.35s ease-in-out infinite;
+}
+@keyframes stshine{to{background-position:0 0}}
+.st.off{background:var(--soft);box-shadow:inset 0 0 0 1px var(--line)}
+.stnote{
+  position:absolute;inset:0;display:grid;place-items:center;
+  padding:6px;text-align:center;font-size:11.5px;color:var(--muted);pointer-events:none;
+}
+.stnote:empty{display:none}
+.stnum{
+  position:absolute;right:4px;bottom:4px;
+  min-width:16px;padding:1px 4.5px;border-radius:4px;
+  font-size:10px;font-weight:600;line-height:1.3;text-align:center;
+  font-variant-numeric:tabular-nums;
+  background:rgb(0 0 0 / .46);color:#fff;
+  pointer-events:none;
+}
+.stdot{
+  position:absolute;top:5px;right:5px;
+  width:7px;height:7px;border-radius:50%;
+  box-shadow:0 0 0 2px var(--bg);display:none;
+}
+.stdot.ok{display:block;background:var(--ok-color)}
+.stdot.wait{display:block;background:var(--warn-color)}
+.stdot.bad{display:block;background:var(--danger)}
+
+.slide-strip.more-right .srow{-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 38px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 38px),transparent)}
+.slide-strip.more-left .srow{-webkit-mask-image:linear-gradient(to right,transparent,#000 38px);mask-image:linear-gradient(to right,transparent,#000 38px)}
+.slide-strip.more-left.more-right .srow{-webkit-mask-image:linear-gradient(to right,transparent,#000 38px,#000 calc(100% - 38px),transparent);mask-image:linear-gradient(to right,transparent,#000 38px,#000 calc(100% - 38px),transparent)}
+
+.snav{
+  position:absolute;top:50%;transform:translateY(-50%);z-index:10;
+  width:28px;height:28px;padding:0;border-radius:50%;
+  display:none;place-items:center;
+  background:color-mix(in srgb,var(--bg) 88%,transparent);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  border:1px solid var(--line);color:var(--fg);
+  box-shadow:var(--shadow-md);
+  transition:opacity .16s var(--ease),transform .15s var(--ease),background-color .15s var(--ease);
+}
+.snav:hover:enabled{background:var(--bg);transform:translateY(-50%) scale(1.06)}
+.snav:active:enabled{transform:translateY(-50%) scale(.96)}
+.snav.prev{left:8px}.snav.next{right:8px}
+.slide-strip.more-left .snav.prev,.slide-strip.more-right .snav.next{display:grid}
+@media (hover:hover){.slide-strip:not(:hover) .snav{opacity:0}}

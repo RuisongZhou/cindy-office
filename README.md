@@ -11,7 +11,7 @@ GitHub: [RuisongZhou/cindy-office](https://github.com/RuisongZhou/cindy-office).
 | `document_render` | Renders pages, slides or sheets to PNG so the AI can check layout, overflow, overlap and fonts. |
 | `document_convert` | Converts legacy `.doc/.xls/.ppt` to `.docx/.xlsx/.pptx`, or documents to PDF, CSV, ODF, RTF, TXT or HTML. |
 | `document_recalculate` | Recalculates every formula, saves the results and lists error cells such as `#REF!` or `#DIV/0!`. |
-| `document_preview` | Opens the file in the **Office** tab of the task's right sidebar. Page through, zoom, and switch between files previewed in the task. It reloads when the file changes. |
+| `document_preview` | Opens the file in the **Office Preview** tab of the task's right sidebar. Page through, zoom, and switch between files previewed in the task. It reloads when the file changes. |
 | `document_inspect` | Reads the structure of a docx / xlsx / pptx (outline, text, any element by path or search). |
 | `document_edit` | Edits a docx / xlsx / pptx in place while keeping its formatting: text, find & replace, tables, cells and formulas, slides, shapes, pictures, charts. All changes apply together or not at all; the previous version is kept for a day. |
 | `document_check` | Finds problems: structure errors that make Office ask to repair the file, stale or failing formulas, numbers too wide for their column, broken references. |
@@ -27,13 +27,13 @@ GitHub: [RuisongZhou/cindy-office](https://github.com/RuisongZhou/cindy-office).
 
 ### Editing Word and Excel together with the AI
 
-Open a `.docx` or `.xlsx` from the reply card or the task's **Office** tab. Word groups paragraphs for editing. Excel lets you switch worksheets or navigate to a cell or range, edit values and enter ordinary formulas beginning with `=`. Use an apostrophe to enter literal text such as `'=1+1`. Signed files, protected content and specialized elements such as Word fields and Excel array formulas are read-only in this editor.
+Click the `.docx` or `.xlsx` file name in the reply card to open the **Office 文件** sidebar. Click a paragraph group or worksheet in the card to go straight to it. Word opens as a page view with its own styles, headings, lists, tables and pictures (including EMF/WMF when LibreOffice is installed), and you edit text directly on the page while keeping existing formatting. Excel opens as a formatted spreadsheet with column widths, row heights, merged cells, colors, borders, number/date formats, frozen panes, cached formula results, a formula bar with a jumpable Name Box, and bottom worksheet tabs; you can edit values and enter ordinary formulas beginning with `=`. Use an apostrophe to enter literal text such as `'=1+1`. Signed files, protected content and specialized elements such as Word fields and Excel array formulas are read-only in this editor.
 
 Select a paragraph or a cell and describe what to change. The current task or its Cindy companion receives the request. Review the original and proposed text in the sidebar and choose **Apply** or **Discard**. If the file changes while a request is pending, reload it and ask again. Manual saves and applied proposals go to a sibling `<name>.edited.docx` or `<name>.edited.xlsx` and can be undone or downloaded. Plan mode permits viewing only. Excel recalculates on opening the saved workbook. Use `document_recalculate` if you need stored results beforehand.
 
 ### Editing slides together with the AI
 
-Click a thumbnail in the reply to open the **Office** sidebar editor at that slide. The editor shows the deck as one vertically scrolling column. Editing, asking the AI and downloading happen there. If the card is no longer connected, reopen the editor from **Office** in the task title bar to keep editing.
+Click the card's file name to open the **Office 文件** sidebar editor, or click a thumbnail to go to that slide. The editor shows the deck as one vertically scrolling column. Editing, asking the AI and downloading happen there. The editor stays available after the chat card scrolls offscreen. To reopen it when the card is out of view, right-click the task on the computer running it and choose **Office 文件**. Opened this way, without a file, the tab shows a file list. Browse folders in your home folder (or the task's working folder) and pick a PowerPoint, Word or Excel file to edit it by hand or ask the AI. The list reopens in the folder you were last in on this computer, or in your home folder when that folder is gone. Saving writes `<name>.edited.<ext>` next to the file you picked; the AI's own Office tools still only reach the task's working folder. The folder button at the top left brings the list back, and **Back** returns to the open file. Hover a file and choose **Show in folder** to reveal it in Finder or Explorer; the button in the path bar opens the current folder. Files that other computers shared with this one are listed first.
 
 - **All slides in one scrolling column.** The slide in the upper part of the view is the current slide (outlined); "Ask AI" works on it. Scrolled to the end, the last slide fills the view and is current. Below the slides there is only the AI panel: requests and proposals.
 - **Click any text on the slide** for a menu: **Ask for a change** opens a chat anchored to that element: describe the change, the request goes into the conversation, and the AI's proposal comes back in the chat with Apply / Discard. Follow-ups (“shorter still”) continue the same thread, and the AI sees the earlier requests and its last proposal. **Edit text** edits it yourself in a small editor. Enter starts a new paragraph, Shift+Enter a line break; changed text keeps the format of the text it replaces. Empty decorative shapes are not offered.
@@ -46,6 +46,14 @@ Changes are saved to a copy, `<name>.edited.pptx`, next to the original; the ori
 Requests from the sidebar are added to the conversation as messages sent by the plugin (Cindy asks you to allow this when the plugin is installed, updated or first used); if that is not possible, the sidebar copies the instruction, with the slide and request id, for you to paste and send.
 
 It also installs an **office** skill that tells the AI how to edit Office files without silently losing formatting (run formatting in Word, East Asian fonts, text overflow in slides, formula results in Excel).
+
+### Device sync prototype
+
+Use `office_sync_share` to grant one device access to a local DOCX or XLSX for 15 minutes. Grants are read-only by default. With explicit write access, `office_sync_edit` can read a section and save edits to a copy using the returned version. The issuing task can revoke the grant with `office_sync_revoke`.
+
+To exercise the Word or Excel channel on one machine, use `peer: "loopback"` in the same task.
+
+To edit a shared file by hand on the other computer, install Office from the same source and enable device sync on both computers. In the task containing the PPTX, DOCX or XLSX, use `office_sync_share` to select a file and its receiving computer. Set `writable: true` when editing is authorized. On the receiving computer, right-click any task and choose **Office 文件**: shared files are listed at the top, above the task's own files. **Office Files** in the right sidebar's **+** menu belongs to no task: it shows the same shared files and home-folder list for editing by hand; asking the AI needs the tab opened from a task. Shared files name their folder on the source computer. Presentations open in the slide editor, Word and Excel files in the document editor. Save and Undo operate on the edited copy on the source computer. Share the file again when the grant expires.
 
 ## Requirements
 
@@ -75,4 +83,4 @@ The plugin does not download or install anything. The settings page and `documen
 - Workbooks rendered by Excel follow each sheet's print layout; with LibreOffice each visible sheet renders as one page.
 - `document_recalculate` re-saves the workbook; check charts, pivot tables and macros before replacing the original.
 - Macro-enabled presentations (`.pptm`) always go to LibreOffice, because PowerPoint for Mac cannot be told by script to keep macros off.
-- The editor card (`ui/editor.html`) is generated from the sidebar page. Run `node scripts/build-editor.cjs` after changing the editor sources in `ui/`.
+- `main.js` and the editor card (`ui/editor.html`) are generated. Edit the sources in `logic/` and `ui/` and run `node scripts/build.cjs`; `docs/architecture.md` describes the layout. `node test/smoke.cjs` runs the core editing flows against the sample files in `test/fixtures/`.

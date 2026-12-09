@@ -4,7 +4,6 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Office</title>
-<link rel="stylesheet" href="document-editor.css">
 <style>
 :root{
   color-scheme:light dark;
@@ -89,12 +88,12 @@ button.icon:hover:enabled{background:var(--hover);color:var(--fg)}
 #pageSelect{max-width:168px;font-variant-numeric:tabular-nums;font-size:12.5px}
 button:focus-visible,select:focus-visible,#viewer:focus-visible,textarea:focus-visible,.sbody:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 
-/* ---- subtle alert / read-only banner ---- */
+/* ---- subtle read-only bar ---- */
 .meta{
-  margin:0 10px 8px;padding:7px 11px;
-  border-radius:9px;
-  background:var(--warn-bg);border:1px solid var(--warn-line);
-  color:var(--fg);font-size:12.5px;line-height:1.45;
+  padding:4px 12px;
+  border-top:1px solid var(--line-subtle);
+  background:var(--soft);
+  color:var(--muted);font-size:12px;line-height:1.4;
   overflow-wrap:anywhere;
 }
 .meta:empty{display:none}
@@ -107,11 +106,11 @@ button:focus-visible,select:focus-visible,#viewer:focus-visible,textarea:focus-v
   outline:none;
 }
 body:not(.deck) #viewer{border-bottom:1px solid var(--line-subtle)}
-body.deck #stage,body.deck .bar:not(.top),body.deck #thumbs{display:none}
+body.deck #stage,body.deck #thumbs,body.deck #prev,body.deck #next,body.deck #pageSelect{display:none}
 
 /* ---- slide column ---- */
 #slides{display:none}
-body.deck #slides{display:flex;flex-direction:column;gap:12px;padding:12px}
+body.deck #slides{display:flex;flex-direction:column;gap:12px;padding:12px;width:var(--slide-preview-width,100%)}
 .slide{position:relative}
 .slide.current,.slide:has(.spop:not(:empty)){z-index:2}
 .slide:has(.spop:not(:empty)){z-index:4}
@@ -164,6 +163,12 @@ body.deck #slides{display:flex;flex-direction:column;gap:12px;padding:12px}
 .box.changed{border:2px solid var(--ok-color)!important;background:color-mix(in srgb,var(--ok-color) 7%,transparent)}
 .box.locked{cursor:default}
 .box:active:enabled{transform:none}
+.box.box-transformed{border:0!important;border-radius:0;background:transparent!important;box-shadow:none!important}
+.box-transformed svg{width:100%;height:100%;pointer-events:none;overflow:visible}
+.box-transformed polygon{fill:transparent;stroke:transparent;stroke-width:3}
+.slide.current:hover .box-transformed:not(.locked) polygon{stroke:color-mix(in srgb,var(--accent) 24%,transparent)}
+.box-transformed.changed polygon{fill:color-mix(in srgb,var(--ok-color) 7%,transparent);stroke:var(--ok-color)}
+.box-transformed:is(:hover,:focus-visible,.selected) polygon{fill:color-mix(in srgb,var(--accent) 9%,transparent);stroke:var(--accent)}
 
 /* ---- floating element menu & chat popover ---- */
 .spop{position:absolute;inset:0;pointer-events:none}
@@ -184,6 +189,12 @@ body.deck #slides{display:flex;flex-direction:column;gap:12px;padding:12px}
 .elmenu .mi svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;color:var(--accent);flex-shrink:0}
 .elmenu .mi.secondary svg{color:var(--muted)}
 .elmenu .scope{padding:6px 10px;max-width:230px}
+.box-picker{min-width:0;width:230px;overflow:auto}
+.box-picker .pick-title{padding:5px 8px;font-size:12px;color:var(--muted)}
+.box-picker .mi{height:auto;min-height:36px;padding-block:5px;text-align:left}
+.box-picker .mi span{min-width:0;display:grid;gap:2px}
+.box-picker .mi :is(b,small){overflow:hidden;text-overflow:ellipsis}
+.box-picker .mi small{font-size:12px;color:var(--muted)}
 
 .elchat{
   width:min(372px,calc(100% - 8px));max-height:min(66vh,520px);
@@ -231,12 +242,6 @@ body.deck #slides{display:flex;flex-direction:column;gap:12px;padding:12px}
 .elinput textarea:focus-visible{outline:none}
 .send-btn{width:28px;height:28px;padding:0;border-radius:999px;flex-shrink:0}
 .send-btn svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-
-.info-panel{
-  font-size:12px;line-height:1.5;color:var(--muted);
-  background:var(--soft);border:1px solid var(--line-subtle);border-radius:9px;
-  padding:8px 10px;
-}
 
 .elrow{
   display:flex;align-items:center;gap:8px;
@@ -376,6 +381,66 @@ del{background:var(--del);color:var(--del-fg);border-radius:3px;padding:0 2px}
 .empty svg{width:36px;height:36px;stroke:currentColor;fill:none;stroke-width:1.4;opacity:.55;margin-bottom:2px}
 .empty .title{color:var(--fg);font-weight:600;font-size:14px;margin:0}
 .empty .hint{margin:0;max-width:260px;font-size:13px;line-height:1.5;color:var(--muted)}
+.empty .hint:empty{display:none}
+
+.empty .browse{margin-top:6px}
+
+/* ---- file picker: the task folder's Office files ---- */
+body.browsing #viewer,body.browsing .bar:not(.top),body.browsing #editor,body.browsing .meta,body.browsing #thumbs,
+body.browsing #undo,body.browsing #export,body.browsing #refresh{display:none!important}
+#browse.on{background:var(--active);color:var(--fg)}
+#browser{flex:1;min-height:0;display:flex;flex-direction:column;border-top:1px solid var(--line-subtle);background:var(--bg);animation:fadeIn .15s var(--ease)}
+#browser[hidden]{display:none}
+.fb-head{display:flex;align-items:center;gap:8px;padding:12px 12px 8px}
+.fb-head b{font-size:14px;font-weight:600}
+.fb-head .fb-root{color:var(--muted);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
+.fb-search{margin:0 12px 8px;height:32px;padding:0 11px;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:inherit;font:inherit;outline:none}
+.fb-search:focus{border-color:var(--accent);background:var(--bg)}
+.fb-list{flex:1;min-height:0;overflow:auto;padding:0 6px 10px}
+.fb-row{display:flex;align-items:center;gap:10px;width:100%;height:auto;min-height:48px;padding:7px 8px;border:0;border-radius:8px;text-align:left;font-weight:400;justify-content:flex-start;white-space:normal}
+.fb-row:hover:enabled{background:var(--hover)}
+.fb-row.current{background:var(--active)}
+.fb-row:disabled{opacity:.55}
+.fb-badge{flex:0 0 26px;height:30px;border-radius:5px;display:grid;place-items:center;color:#fff;font-size:11px;font-weight:700;letter-spacing:.02em}
+.fb-badge.ppt{background:#c4532d}
+.fb-badge.word{background:#2b5cb8}
+.fb-badge.excel{background:#21754a}
+.fb-text{display:flex;flex-direction:column;min-width:0;flex:1}
+.fb-name{font-size:13px;color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fb-sub{font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fb-tag{flex-shrink:0;font-size:11.5px;color:var(--muted)}
+.fb-hint{margin:0 12px 8px;padding:7px 10px;border-radius:8px;background:var(--soft);color:var(--muted);font-size:12px;line-height:1.45}
+.fb-nav{display:flex;flex-direction:column;gap:6px;padding:0 12px 8px}
+.fb-path{display:flex;align-items:center;gap:4px;min-width:0}
+.fb-up{width:28px;height:28px;flex-shrink:0}
+.fb-up svg,.fb-ficon svg,.fb-chev svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.fb-crumbs{display:flex;align-items:center;gap:1px;min-width:0;flex:1;overflow-x:auto;scrollbar-width:none;white-space:nowrap}
+.fb-crumbs::-webkit-scrollbar{display:none}
+.fb-crumb{height:26px;padding:0 6px;border:0;border-radius:6px;font-size:12.5px;font-weight:500;color:var(--muted);flex-shrink:0}
+.fb-crumb.here{color:var(--fg);font-weight:600}
+.fb-crumb:disabled{opacity:1}
+.fb-sep{color:var(--faint);font-size:12px;flex-shrink:0}
+.fb-chips{display:flex;gap:6px}
+.fb-chip{height:24px;padding:0 10px;font-size:12px;font-weight:500;color:var(--muted)}
+.fb-chip.on{background:var(--active);color:var(--fg);border-color:transparent}
+.fb-folder{min-height:40px}
+.fb-item{position:relative}
+.fb-reveal{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:28px;height:28px;opacity:0;background:var(--bg)}
+.fb-reveal svg{width:16px;height:16px}
+.fb-item:hover .fb-reveal,.fb-reveal:focus-visible{opacity:1}
+.fb-item:hover .fb-tag{visibility:hidden}
+@media (hover:none){.fb-reveal{opacity:1}.fb-item .fb-tag{margin-right:30px}}
+.fb-ficon{flex:0 0 26px;display:grid;place-items:center;color:var(--muted)}
+.fb-ficon svg{width:20px;height:20px}
+.fb-chev{color:var(--faint);display:grid;place-items:center}
+.fb-group{padding:10px 8px 4px;color:var(--muted);font-size:11.5px;font-weight:600;letter-spacing:.02em}
+.fb-group:first-child{padding-top:2px}
+.fb-back{flex-shrink:0;gap:3px;padding:0 10px 0 6px;color:var(--muted)}
+.fb-back svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.fb-back:hover:enabled{color:var(--fg)}
+.fb-msg{padding:28px 16px;text-align:center;color:var(--muted);font-size:13px}
+.fb-msg.error{color:var(--danger)}
+.fb-note{padding:8px 12px;color:var(--faint);font-size:11.5px;border-top:1px solid var(--line-subtle)}
 
 /* ---- transient status bar (collapsed when empty) ---- */
 .status{
@@ -398,6 +463,7 @@ del{background:var(--del);color:var(--del-fg);border-radius:3px;padding:0 2px}
   display:grid;place-items:center;padding:16px;z-index:20;
   animation:fadeIn .15s var(--ease);
 }
+.modal:has(.sbody){backdrop-filter:none;-webkit-backdrop-filter:none}
 .dialog{
   background:var(--bg);color:var(--fg);
   border-radius:14px;box-shadow:var(--shadow-lg);
@@ -411,6 +477,7 @@ del{background:var(--del);color:var(--del-fg);border-radius:3px;padding:0 2px}
 .dialog .sbody{max-height:50vh;overflow:auto}
 .dialog .scope{margin:0}
 .dialog .actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
+.dialog .actions .push-left{margin-right:auto}
 
 [hidden]{display:none!important}
 
@@ -428,7 +495,7 @@ del{background:var(--del);color:var(--del-fg);border-radius:3px;padding:0 2px}
   background-color:var(--msg-scrollbar-hover,rgb(127 127 127 / .55));
 }
 
-@media (max-width:340px){#zoomOut,#zoomIn{display:none}}
+@media (max-width:340px){body:not(.deck) #zoomOut,body:not(.deck) #zoomIn{display:none}}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
@@ -436,6 +503,9 @@ del{background:var(--del);color:var(--del-fg);border-radius:3px;padding:0 2px}
 </head>
 <body>
 <div class="bar top">
+  <button class="icon" id="browse" type="button" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+  </button>
   <select id="docs" disabled></select>
   <button class="icon" id="undo" type="button" hidden>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
@@ -448,6 +518,7 @@ del{background:var(--del);color:var(--del-fg);border-radius:3px;padding:0 2px}
   </button>
 </div>
 <div class="meta" id="meta"></div>
+<div id="browser" hidden></div>
 <div id="thumbs" hidden></div>
 <div id="viewer" tabindex="0">
   <div id="stage"><div id="frame"><img id="page" alt="" hidden><div id="boxes"></div><div class="hiddenSlide" id="hiddenSlide" hidden></div></div></div>
@@ -479,7 +550,5 @@ del{background:var(--del);color:var(--del-fg);border-radius:3px;padding:0 2px}
 <div class="status" id="status" role="status" aria-live="polite"></div>
 <div class="modal" id="modal" hidden><div class="dialog" role="dialog" aria-modal="true" id="dialog"></div></div>
 <script src="task.js"></script>
-<script src="deck.js"></script>
-<script src="document-editor.js"></script>
 </body>
 </html>
