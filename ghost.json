@@ -4,8 +4,8 @@
   "id": "office-kit",
   "name": "Office",
   "icon": "assets/icon.png",
-  "description": "Read, edit, convert and preview Word, Excel, PowerPoint and PDF files, and edit slides with the AI in the sidebar.",
-  "whenToUse": "Checking how a Word, Excel, PowerPoint or PDF file looks, reading or precisely editing docx/xlsx/pptx, converting formats or legacy doc/xls/ppt, recalculating Excel formulas, filling templates, previewing a document, or opening a deck in the sidebar to edit slides with the user.",
+  "description": "Read, edit, convert and preview Office files, and edit Word, Excel and PowerPoint files with the AI in the Office sidebar.",
+  "whenToUse": "Open a Word document, Excel workbook or PowerPoint deck in the Office sidebar to edit it with the user, propose edits from a sidebar request, inspect or render Office files, convert formats, recalculate formulas or fill templates.",
   "readme": {
     "en": "README.md",
     "zh-CN": "README.zh-CN.md"
@@ -14,8 +14,8 @@
     "en": "locales/en.json",
     "zh-CN": "locales/zh-CN.json"
   },
-  "version": "0.13.3",
-  "releaseNotes": "相较已上架的 0.11.2，新增和 AI 一起改幻灯片：\n- presentation_open 在回复里以卡片显示演示文稿，卡片上是一排横向的小幻灯片；点击任一缩略图，直接打开右侧栏编辑器并定位到所选页。\n- 侧栏编辑器连续显示所有幻灯片。点幻灯片上的文字，可以自己编辑，也可以就这段文字向 AI 提修改要求并接着追问；「让 AI 修改此页」针对当前页。\n- 请求以「由插件发送」的消息加入对话，并固定到那一页及其当前版本。等待期间，侧栏会显示请求是在排队、AI 正在处理、在等你确认，还是已结束但没有给出修改；没有结果时可以再问一次。\n- AI 的修改建议按词标出改动并附应用后的效果图，可以应用或放弃，已应用的修改可以撤销。这一页在此期间被改过时会提示版本冲突，可以基于最新版重新生成。\n- 新增 AI 工具 presentation_read_slide 和 presentation_propose_slide_edit，用于读取某一页的文本框和提出文字修改。\n- 修改保存到原文件旁的副本 <文件名>.edited.pptx，原文件不变；只重写被改的那一页，其余内容逐字节保留。目前只改文字，图表、表格、SmartArt、图片、公式和页脚保持原样。侧栏可以下载更新后的演示文稿。\n- 打开的演示文稿跟随任务的计划模式，计划模式下只读。\n- 新版需要允许插件向当前任务发送消息，并读取任务的开始、结束和等待确认状态，用于显示请求进度。\n- 需要 Cindy 0.1.167 或更新版本。\n- 中英文说明明确本地文件处理与 AI 修改请求所使用的数据，包括云端模型处理时可能离开设备的内容。\n- 全面优化幻灯片卡片、侧栏编辑器与设置页界面：统一 Cindy 视觉与明暗主题适配，消除过小字号与多余引导提示，收拢数据说明至信息按钮，提升加载与浮层交互流畅度。",
+  "version": "0.14.0",
+  "releaseNotes": "新增 Word 和 Excel 侧栏编辑。打开 .docx 或 .xlsx 后，可以修改 Word 段落、Excel 单元格和普通公式。保存到原文件旁的副本，支持撤销和下载。\n可从选中的段落或单元格向当前任务或伙伴发出修改请求，在侧栏审阅修改前后内容，再应用或放弃。仅通过审核的改动才会写入副本，文件变更时会提示版本冲突。\n沿用 Office 任务侧栏与文件卡片，支持中英文和明暗主题。\n保留 OfficeCLI 安装提示词与安装检测改进。",
   "entry": "main.js",
   "launch": "on-demand",
   "command": "office",
@@ -556,8 +556,126 @@
       }
     },
     {
+      "name": "document_open",
+      "description": "Open a .docx or .xlsx as an Office file card. The user clicks the card to open the task sidebar editor. Word supports paragraph text and Excel supports ordinary cell values and formulas. Changes save to a separate edited copy. For PowerPoint use presentation_open.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "input": {
+            "type": "string",
+            "description": "A .docx or .xlsx file in the task's working folder. Accepts a relative path or an absolute path inside that folder."
+          },
+          "unit_id": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "Unit ID from document_open or document_read_section. Word IDs identify a group of paragraphs. Excel IDs identify a visible worksheet."
+          }
+        },
+        "required": [
+          "input"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "document_read_section",
+      "description": "Read one group of Word paragraphs or one range of Excel cells in the Office editor. With request_id, read the exact saved snapshot the user selected and its instruction. Otherwise use input with optional unit_id and range. Returns stable item IDs, editable flags and the version for a proposal.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{24}$",
+            "description": "The request ID specified in a change request from the Office sidebar."
+          },
+          "input": {
+            "type": "string",
+            "description": "A .docx or .xlsx file in the task's working folder. Accepts a relative path or an absolute path inside that folder."
+          },
+          "unit_id": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "Unit ID from document_open or document_read_section. Word IDs identify a group of paragraphs. Excel IDs identify a visible worksheet."
+          },
+          "range": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "Excel only. A cell or A1 notation such as A1:J20, up to 12 columns and 30 rows. Defaults to A1:J20."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "document_propose_edit",
+      "description": "Propose Word or Excel edits for user review in the Office sidebar. Use request_id for a sidebar request. For a chat request, use input, unit_id and range from document_read_section, with its exact base_version. Replace only items requested by the user. The user sees before/after and can apply or discard. Use this instead of document_edit during a sidebar editing session.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "request_id": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{24}$",
+            "description": "The request ID specified in a change request from the Office sidebar."
+          },
+          "input": {
+            "type": "string",
+            "description": "A .docx or .xlsx file in the task's working folder. Accepts a relative path or an absolute path inside that folder."
+          },
+          "unit_id": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "Unit ID from document_open or document_read_section. Word IDs identify a group of paragraphs. Excel IDs identify a visible worksheet."
+          },
+          "range": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "Excel only. A cell or A1 notation such as A1:J20, up to 12 columns and 30 rows. Defaults to A1:J20."
+          },
+          "base_version": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "The exact version returned in the latest document_read_section result."
+          },
+          "summary": {
+            "type": "string",
+            "maxLength": 600
+          },
+          "edits": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 360,
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 16,
+                  "description": "A paragraph or cell ID from document_read_section."
+                },
+                "value": {
+                  "type": "string",
+                  "maxLength": 32767,
+                  "description": "Complete replacement value. For Excel, prefix formulas with = and prefix literal text that looks like a formula or number with an apostrophe."
+                }
+              },
+              "required": [
+                "id",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "edits"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
       "name": "presentation_ui",
-      "description": "Handles the Office presentation card and sidebar editor. Visible only to Office pages.",
+      "description": "Handles the Office file card and sidebar editor. Visible only to Office pages.",
       "approval": "auto",
       "parameters": {
         "type": "object",
@@ -580,7 +698,15 @@
               "deck-cancel",
               "deck-proposal-preview",
               "deck-resolve",
-              "deck-export"
+              "deck-export",
+              "doc-state",
+              "doc-unit",
+              "doc-save",
+              "doc-undo",
+              "doc-ask",
+              "doc-cancel",
+              "doc-resolve",
+              "doc-export"
             ]
           },
           "docId": {
@@ -673,6 +799,45 @@
           },
           "taskSidebar": {
             "type": "boolean"
+          },
+          "unitId": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "Unit ID from document_open or document_read_section. Word IDs identify a group of paragraphs. Excel IDs identify a visible worksheet."
+          },
+          "range": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "Excel only. A cell or A1 notation such as A1:J20, up to 12 columns and 30 rows. Defaults to A1:J20."
+          },
+          "edits": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 360,
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "maxLength": 16,
+                  "description": "A paragraph or cell ID from document_read_section."
+                },
+                "value": {
+                  "type": "string",
+                  "maxLength": 32767,
+                  "description": "Complete replacement value. For Excel, prefix formulas with = and prefix literal text that looks like a formula or number with an apostrophe."
+                }
+              },
+              "required": [
+                "id",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "targetId": {
+            "type": "string",
+            "maxLength": 16
           }
         },
         "required": [
@@ -732,6 +897,12 @@
           "visibility": [
             "app"
           ]
+        },
+        "document_open": {
+          "resourceUri": "ui://office-kit/deck-editor",
+          "visibility": [
+            "model"
+          ]
         }
       }
     },
@@ -764,7 +935,8 @@
           "view": "slide-card",
           "match": {
             "tools": [
-              "presentation_open"
+              "presentation_open",
+              "document_open"
             ],
             "plugins": [
               "office-kit"

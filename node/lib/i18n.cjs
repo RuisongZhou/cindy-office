@@ -10,6 +10,24 @@ const { AsyncLocalStorage } = require('node:async_hooks');
 const store = new AsyncLocalStorage();
 
 const en = {
+  editorInvalidPackage: 'The file does not contain a readable Word document or Excel workbook.',
+  editorFormat: 'Open a .docx or .xlsx to edit it in the sidebar.',
+  editorParagraphs: (from, to) => from === to ? `Paragraph ${from}` : `Paragraphs ${from}–${to}`,
+  editorEmptyWord: 'Document',
+  editorWordPlainText: 'Edit one paragraph at a time. Line breaks and tabs cannot be inserted here.',
+  editorRange: 'Enter a cell or a range such as A1:J20, up to 12 columns and 30 rows.',
+  editorNoSheets: 'The workbook has no visible worksheets.',
+  editorEmptyFormula: 'Enter a formula after the equal sign.',
+  editorFormulaLength: 'Excel formulas can contain up to 8,192 characters.',
+  editorUnknownUnit: 'This paragraph group or worksheet is no longer available.',
+  editorWindowTooLarge: 'This section contains too much text to display at once. In Excel, choose a smaller cell range.',
+  editorSigned: 'This document is digitally signed and cannot be modified here.',
+  editorVersionConflict: 'The file changed. Reload it and review the latest version before editing.',
+  editorEdits: 'Save one or more changes, with up to 30 KB of changed text at a time.',
+  editorInvalidEdit: (id) => `This value cannot be edited here: ${id}.`,
+  editorInstruction: 'Enter a change request of up to 4,000 characters.',
+  editorTooManyRequests: 'Apply, discard, or stop some pending requests before sending another.',
+
   // worker
   resultTooLarge: 'The result was too large to return.',
   resultTooLargeHint: 'Render fewer pages or a lower dpi.',
@@ -239,6 +257,24 @@ const en = {
 };
 
 const zh = {
+  editorInvalidPackage: '文件不包含可读取的 Word 文档或 Excel 工作簿。',
+  editorFormat: '请打开 .docx 或 .xlsx 文件进行侧栏编辑。',
+  editorParagraphs: (from, to) => from === to ? `第 ${from} 段` : `第 ${from}–${to} 段`,
+  editorEmptyWord: '正文',
+  editorWordPlainText: '每次编辑一个段落，此处不能插入换行符或制表符。',
+  editorRange: '请输入单元格或 A1:J20 这样的区域，最多 12 列、30 行。',
+  editorNoSheets: '工作簿没有可见的工作表。',
+  editorEmptyFormula: '请在等号后输入公式。',
+  editorFormulaLength: 'Excel 公式最多包含 8,192 个字符。',
+  editorUnknownUnit: '这组段落或工作表已不可用。',
+  editorWindowTooLarge: '这部分的文字超出了显示上限。Excel 可以缩小单元格区域后再试。',
+  editorSigned: '此文件带有数字签名，无法在侧栏修改。',
+  editorVersionConflict: '文件已变更。请重新载入并核对最新版后再编辑。',
+  editorEdits: '请保存至少一处修改，每次改动的文本最多为 30 KB。',
+  editorInvalidEdit: (id) => `这里无法编辑该内容：${id}。`,
+  editorInstruction: '请输入修改要求，最多 4,000 字。',
+  editorTooManyRequests: '请先应用、放弃或停止部分待处理请求。',
+
   resultTooLarge: '结果太大，无法返回。',
   resultTooLargeHint: '少渲染几页，或调低 dpi。',
   unexpected: (m) => `意外错误：${m}`,

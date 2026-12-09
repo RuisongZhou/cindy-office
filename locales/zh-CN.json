@@ -1,7 +1,7 @@
 {
   "name": "Office",
-  "description": "查看、编辑、转换和预览 Word、Excel、PowerPoint 与 PDF 文件，并在侧栏和 AI 一起改幻灯片。",
-  "whenToUse": "需要查看 Word、Excel、PowerPoint 或 PDF 的版面、读取或精确修改 docx/xlsx/pptx、转换格式或打开旧版 doc/xls/ppt、重算 Excel 公式、填充模板、给用户预览文档，或把演示文稿在侧栏打开和用户一起改幻灯片时使用。",
+  "description": "查看、编辑、转换和预览 Office 文件，并在侧栏与 AI 一起修改 Word、Excel 和 PowerPoint。",
+  "whenToUse": "需要在 Office 侧栏和用户一起修改 Word、Excel 或 PowerPoint、回应侧栏修改请求、查看或渲染 Office 文件、转换格式、重算公式或填充模板时使用。",
   "tools": {
     "document_render": {
       "description": "把任务工作目录里 Word、Excel、PowerPoint 或 PDF 文件的页面、幻灯片或工作表渲染成 PNG 图片，用来检查版面、文字溢出、重叠和字体。前两页会直接给你看；每张渲染图都存成临时文件夹里的 PNG 并返回路径。本机装了 Microsoft Word、Excel、PowerPoint 时用它们渲染，效果和在 Office 里一致，否则用 LibreOffice；结果的 converter 字段写明用的是哪个程序。不修改原文件。",
@@ -260,6 +260,15 @@
     },
     "presentation_ui": {
       "description": "处理 Office 演示文稿卡片和侧栏编辑器的操作，仅 Office 页面可调用。"
+    },
+    "document_open": {
+      "description": "把任务工作目录中的 .docx 或 .xlsx 显示为 Office 文件卡片。点击卡片可在侧栏编辑 Word 段落、Excel 单元格和普通公式。修改保存到副本。PowerPoint 请使用 presentation_open。"
+    },
+    "document_read_section": {
+      "description": "读取 Office 侧栏中一组 Word 段落或一块 Excel 单元格。给出 request_id 时读取用户发出请求的原始快照和修改要求。否则传 input，可另传 unit_id 和 range。结果包含可编辑状态、文本编号和版本。"
+    },
+    "document_propose_edit": {
+      "description": "提出 Word 或 Excel 修改供用户在侧栏核对并应用。回应侧栏请求时用 request_id。回应聊天中的要求时使用 document_read_section 返回的 input、unit_id、range 和 base_version。edits 写每个段落或单元格的 id 和完整的新 value，只修改用户要求的内容。"
     }
   },
   "taskView": {

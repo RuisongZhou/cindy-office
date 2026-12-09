@@ -6,6 +6,7 @@
 //   no background "resident" processes, and its HOME redirected into the plugin's folder.
 
 const fs = require('node:fs');
+const fsp = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const util = require('./util.cjs');
@@ -46,13 +47,20 @@ function runEnv() {
 // --------------------------------------------------------------------------- detection
 
 function pathCandidates() {
-  const names = win ? ['officecli.exe'] : ['officecli'];
-  const dirs = (process.env.PATH || process.env.Path || '').split(path.delimiter).filter(Boolean);
-  if (!win) dirs.push('/opt/homebrew/bin', '/usr/local/bin', path.join(os.homedir(), '.local', 'bin'), path.join(os.homedir(), 'bin'));
-  else if (process.env.LOCALAPPDATA) dirs.push(path.join(process.env.LOCALAPPDATA, 'OfficeCLI'), path.join(process.env.LOCALAPPDATA, 'Programs', 'OfficeCLI'));
-  const out = [];
-  for (const dir of [...new Set(dirs)]) for (const name of names) out.push(path.join(dir, name));
-  return out;
+  const name = win ? 'officecli.exe' : 'officecli';
+  const home = os.homedir();
+  const dirs = (process.env.PATH || process.env.Path || '').split(path.delimiter)
+    .map((dir) => win ? dir.replace(/^"(.*)"$/, '$1') : dir)
+    .filter((dir) => path.isAbsolute(dir));
+  // The running app's PATH may predate the official installer. Also check its
+  // per-user destination directly so a settings refresh works without a restart.
+  if (win) {
+    const local = process.env.LOCALAPPDATA || path.join(home, 'AppData', 'Local');
+    dirs.push(path.join(local, 'OfficeCLI'), path.join(local, 'Programs', 'OfficeCLI'));
+  } else {
+    dirs.push('/opt/homebrew/bin', '/usr/local/bin', path.join(home, '.local', 'bin'), path.join(home, 'bin'));
+  }
+  return [...new Set(dirs)].map((dir) => path.join(dir, name));
 }
 
 /** `officecli --version`, run once per binary and remembered across worker restarts. */

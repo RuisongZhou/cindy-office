@@ -4,10 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Office</title>
+<link rel="stylesheet" href="document-editor.css">
 <style>
 :root{
-  --bg:var(--panel-bg,var(--surface,#f7f7f5));
-  --fg:var(--text-primary,#1a1a1a);
+  color-scheme:light dark;
+  --bg:var(--panel-bg,var(--surface,light-dark(#f7f7f5,#1d1d1f)));
+  --fg:var(--text-primary,light-dark(#1a1a1a,#f2f2ef));
   --muted:var(--text-secondary,color-mix(in srgb,var(--fg) 56%,transparent));
   --faint:var(--text-tertiary,color-mix(in srgb,var(--fg) 40%,transparent));
   --line:var(--border-default,color-mix(in srgb,var(--fg) 12%,transparent));
@@ -478,5 +480,6 @@ del{background:var(--del);color:var(--del-fg);border-radius:3px;padding:0 2px}
 <div class="modal" id="modal" hidden><div class="dialog" role="dialog" aria-modal="true" id="dialog"></div></div>
 <script src="task.js"></script>
 <script src="deck.js"></script>
+<script src="document-editor.js"></script>
 </body>
 </html>

@@ -33,6 +33,7 @@ async function housekeeping() {
   await util.pruneOlderThan(path.join(d.temp, 'work'), 3600 * 1000);
   await util.trimDirectory(d.pdf, 1024 * 1024 * 1024, 300);
   await util.trimDirectory(d.pages, 300 * 1024 * 1024, 2000);
+  await util.pruneOlderThan(path.join(d.cache, 'document-editor'), 30 * 24 * 3600 * 1000);
 }
 
 // ------------------------------------------------------------------------- PDF cache
@@ -514,7 +515,8 @@ async function renderRecord(record, page, tick, withImage) {
 function docSummary(docId, record) {
   return {
     docId, name: record.name, path: record.display, kind: formats.FAMILY_LABEL[record.family], lastPage: record.lastPage || 1,
-    editable: path.extname(record.path).toLowerCase() === '.pptx',
+    editable: Boolean(record.editor) || path.extname(record.path).toLowerCase() === '.pptx',
+    ...(record.editor ? { editor: record.editor } : {}),
   };
 }
 
@@ -534,8 +536,10 @@ async function previewOpen(params, tick) {
   const page = Number.isInteger(params.page) ? params.page : (existing ? existing[1].lastPage : 1);
   const { view, stat } = await renderRecord(base, page, tick, true);
   await withIndex((index) => {
-    // An editable deck opened from here keeps the task's plan mode, like presentation_open.
-    index[docId] = { ...base, readOnly: (params.ctx || {}).readOnly === true, lastPage: view.page, lastUsed: Date.now(), mtimeMs: stat.mtimeMs, size: stat.size };
+    // Rendering can finish after a sidebar save. Keep the current record's edited copy.
+    const current = index[docId] || base;
+    const renderedCurrent = current.editPath === base.editPath;
+    index[docId] = { ...current, readOnly: (params.ctx || {}).readOnly === true, lastPage: view.page, lastUsed: Date.now(), ...(renderedCurrent ? stat : {}) };
     const mine = Object.entries(index).filter(([, r]) => r.sessionId === sessionId).sort((a, b) => b[1].lastUsed - a[1].lastUsed);
     for (const [id] of mine.slice(MAX_DOCS_PER_SESSION)) delete index[id];
   });

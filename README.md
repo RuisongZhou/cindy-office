@@ -18,9 +18,18 @@ GitHub: [RuisongZhou/cindy-office](https://github.com/RuisongZhou/cindy-office).
 | `document_fill` | Fills `{{key}}` placeholders of a template into a new file. |
 | `document_reference` | Looks up exact element and property names for editing. |
 | `document_status` | Shows which engines are installed and how to install missing ones. |
+| `document_open` | Opens a Word or Excel file as a card with links to paragraph groups or worksheets in the Office sidebar. |
+| `document_read_section` | Reads paragraph text or cell values for one section, including the version and editable items. |
+| `document_propose_edit` | Shows proposed paragraph or cell edits in the sidebar for review and approval. |
 | `presentation_open` | Shows a `.pptx` in the reply as a card with a file name, slide count and a scrolling row of thumbnails. Click a thumbnail to locate that slide in the right sidebar. |
 | `presentation_read_slide` | Gives the AI the text boxes of one slide, with ids, roles and the slide's version. |
 | `presentation_propose_slide_edit` | The AI proposes new text for one slide; you see a before/after comparison in the sidebar and decide whether to apply it. |
+
+### Editing Word and Excel together with the AI
+
+Open a `.docx` or `.xlsx` from the reply card or the task's **Office** tab. Word groups paragraphs for editing. Excel lets you switch worksheets or navigate to a cell or range, edit values and enter ordinary formulas beginning with `=`. Use an apostrophe to enter literal text such as `'=1+1`. Signed files, protected content and specialized elements such as Word fields and Excel array formulas are read-only in this editor.
+
+Select a paragraph or a cell and describe what to change. The current task or its Cindy companion receives the request. Review the original and proposed text in the sidebar and choose **Apply** or **Discard**. If the file changes while a request is pending, reload it and ask again. Manual saves and applied proposals go to a sibling `<name>.edited.docx` or `<name>.edited.xlsx` and can be undone or downloaded. Plan mode permits viewing only. Excel recalculates on opening the saved workbook. Use `document_recalculate` if you need stored results beforehand.
 
 ### Editing slides together with the AI
 
@@ -52,6 +61,7 @@ The plugin does not download or install anything. The settings page and `documen
 ## Files and privacy
 
 - File conversion, rendering, previewing and manual edits run on the device that hosts the task. These operations do not send documents to an AI model.
+- When you send a Word or Excel change request, the current task or companion receives your instruction. Its AI can read the pinned paragraph group or cell range, including text outside the selection. If you use a cloud model, that content may leave the device for processing.
 - When you send a slide change request or follow-up, the current task's AI receives your instructions, text from that slide (including text outside the selection), the file path, and relevant earlier requests and suggestions. If the task uses a cloud model, this information may leave the device for processing.
 - The tools only read files inside the task's working folder. Converted files are written next to the source and never replace an existing file unless you ask. In plan mode, outputs go to a temporary folder.
 - Microsoft Office works on a copy of the file inside Office's own container folder, in the background, with alerts suppressed and macros disabled; your Office settings are restored afterwards, and apps the plugin opened quit after two idle minutes when no document is open in them. LibreOffice runs with its own private profile with macros disabled, so your LibreOffice settings are untouched. OfficeCLI runs without background processes or self-updates, with its settings kept in the plugin's folder.
@@ -65,4 +75,4 @@ The plugin does not download or install anything. The settings page and `documen
 - Workbooks rendered by Excel follow each sheet's print layout; with LibreOffice each visible sheet renders as one page.
 - `document_recalculate` re-saves the workbook; check charts, pivot tables and macros before replacing the original.
 - Macro-enabled presentations (`.pptm`) always go to LibreOffice, because PowerPoint for Mac cannot be told by script to keep macros off.
-- The editor card (`ui/editor.html`) is generated from the sidebar page; after changing `ui/task.html`, `ui/task.js`, `ui/deck.js` or `ui/embed-shell.js`, run `node scripts/build-editor.cjs`.
+- The editor card (`ui/editor.html`) is generated from the sidebar page. Run `node scripts/build-editor.cjs` after changing the editor sources in `ui/`.

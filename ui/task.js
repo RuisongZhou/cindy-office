@@ -6,7 +6,7 @@
   const TEXT = {
     en: {
       emptyTitle: 'No document open',
-      emptyHint: 'Ask the AI to preview a document or open a presentation.',
+      emptyHint: 'Ask the AI to open or preview an Office file.',
       rendering: (n) => `Rendering page ${n}…`, loading: 'Loading…', checking: 'Reloading…',
       page: 'page', slide: 'slide', sheet: 'sheet',
       count: (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'}`, of: (i, n) => `${i} / ${n}`, by: (name) => `rendered by ${name}`,
@@ -19,7 +19,7 @@
     },
     zh: {
       emptyTitle: '暂无打开的文档',
-      emptyHint: '让 AI 预览文档或打开演示文稿即可在此查看。',
+      emptyHint: '让 AI 打开或预览 Office 文件即可在此查看。',
       rendering: (n) => `正在渲染第 ${n} 页…`, loading: '正在加载…', checking: '正在刷新…',
       page: '页', slide: '页', sheet: '个工作表',
       count: (n, unit) => `${n} ${unit}`, of: (i, n) => `${i} / ${n}`, by: (name) => `${name} 渲染`,
@@ -57,7 +57,7 @@
   let started = false;
   let firstShow = null;
   const pending = new Map();
-  // The presentation editor (deck.js) plugs in here; without it the page is a plain preview.
+  // The sidebar routes each editable file to its format's editor.
   const hooks = {};
 
   // ------------------------------------------------------------------ messaging
@@ -268,9 +268,38 @@
     await loadPage(docId, page, { refresh: fromAi, announce: false });
   }
 
+  function installEditors() {
+    const documents = window.OfficeDocumentEditor;
+    if (!documents) return;
+    const slides = { ...hooks };
+    let editor = slides;
+    for (const name of ['active', 'close', 'chrome', 'step', 'select', 'reload', 'fileChanged',
+      'leave', 'requestsChanged', 'locale', 'relayout']) {
+      hooks[name] = (...args) => editor[name]?.(...args);
+    }
+    hooks.open = async (summary, options) => {
+      const next = summary.editor ? documents : slides;
+      if (editor !== next) editor.close?.();
+      editor = next;
+      await editor.open(summary, options);
+    };
+    hooks.proposal = async (target) => {
+      if (!docs.some((item) => item.docId === target.docId)) await refreshList().catch(() => {});
+      const summary = docs.find((item) => item.docId === target.docId);
+      if (!summary) return;
+      if (editor !== (summary.editor ? documents : slides) || doc?.docId !== target.docId) {
+        if (!await hooks.leave()) return;
+        await hooks.open(summary, { fromAi: true, slideId: target.slideId });
+      }
+      await editor.proposal?.(target);
+    };
+  }
+
   async function start() {
+    installEditors();
     if (embed) {
       await embed.ready;
+      if (embed.kind === 'document-card') return;
       session = embed.transport.session;
     }
     await loadLocale();
@@ -356,7 +385,8 @@
   els.zoomOut.onclick = () => { if (zoom > 0) { zoom--; applyZoom(); } };
   els.zoomFit.onclick = () => { zoom = 0; applyZoom(); };
   els.viewer.addEventListener('keydown', (event) => {
-    if (!doc) return;
+    if (!doc || event.defaultPrevented ||
+        event.target.closest('input, textarea, select, button, [contenteditable="true"]')) return;
     const key = event.key;
     if (key === 'ArrowLeft' || key === 'PageUp') { event.preventDefault(); els.prev.click(); }
     else if (key === 'ArrowRight' || key === 'PageDown') { event.preventDefault(); els.next.click(); }
