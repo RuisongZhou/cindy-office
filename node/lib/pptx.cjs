@@ -179,8 +179,22 @@ function cNvPrOf(el) {
   return nv ? xml.kid(nv, 'p:cNvPr') : null;
 }
 
-/** Position of a placeholder from the slide's layout, then its master. */
-function inheritedBox(files, slidePart, ph) {
+// Layouts and masters are read for every shape of a slide: parse each of them once per set of files.
+const parsedParts = new WeakMap();
+function parsedPart(files, name) {
+  const src = files.get(name);
+  if (src === undefined) return null;
+  let cache = parsedParts.get(files);
+  if (!cache) parsedParts.set(files, cache = new Map());
+  const hit = cache.get(name);
+  if (hit && hit.src === src) return hit.doc;
+  const doc = xml.parse(src);
+  cache.set(name, { src, doc });
+  return doc;
+}
+
+/** The parts a slide inherits from: its layout, then that layout's master. */
+function inheritanceParts(files, slidePart) {
   const layoutRel = [...readRels(files, slidePart).values()].find((r) => r.type === LAYOUT_REL);
   const chain = [];
   if (layoutRel && files.has(layoutRel.target)) {
@@ -188,21 +202,61 @@ function inheritedBox(files, slidePart, ph) {
     const masterRel = [...readRels(files, layoutRel.target).values()].find((r) => r.type === MASTER_REL);
     if (masterRel && files.has(masterRel.target)) chain.push(masterRel.target);
   }
+  return chain;
+}
+
+/** The shape of a layout (`isLayout`) or master that the placeholder `ph` of a slide takes its settings from. */
+function matchingPlaceholder(files, part, ph, isLayout) {
   const norm = (type) => (type === 'ctrTitle' ? 'title' : type === 'subTitle' ? 'body' : type);
+  let match = null;
+  for (const sp of xml.findAll(parsedPart(files, part), (e) => e.name === 'p:sp', true)) {
+    const other = placeholderOf(sp);
+    if (!other) continue;
+    if (isLayout && ph.idx !== undefined && other.idx === ph.idx) return sp;
+    if (!match && (isLayout ? other.type === ph.type : norm(other.type) === norm(ph.type))) match = sp;
+  }
+  return match;
+}
+
+/** Position of a placeholder from the slide's layout, then its master. */
+function inheritedBox(files, slidePart, ph) {
+  const chain = inheritanceParts(files, slidePart);
   for (let level = 0; level < chain.length; level++) {
-    const doc = xml.parse(files.get(chain[level]));
-    const shapes = xml.findAll(doc, (e) => e.name === 'p:sp', true);
-    let match = null;
-    for (const sp of shapes) {
-      const other = placeholderOf(sp);
-      if (!other) continue;
-      if (level === 0 && ph.idx !== undefined && other.idx === ph.idx) { match = sp; break; }
-      if (!match && (level > 0 ? norm(other.type) === norm(ph.type) : other.type === ph.type)) match = sp;
-    }
+    const match = matchingPlaceholder(files, chain[level], ph, level === 0);
     const box = match && xfrmOf(match);
     if (box) return box;
   }
   return null;
+}
+
+const MASTER_TEXT_STYLE = { title: 'p:titleStyle', ctrTitle: 'p:titleStyle', dt: 'p:otherStyle', ftr: 'p:otherStyle', sldNum: 'p:otherStyle', hdr: 'p:otherStyle' };
+
+/**
+ * What text of paragraph level `level` takes when its runs say nothing about bold, italic,
+ * underline or size: the text box's own list style, the layout's and master's placeholder, the
+ * master's title/body/other text styles, then the presentation's defaults (first one that sets it).
+ */
+function inheritedRunStyle(files, slidePart, ph, level, txBody) {
+  const lvl = `a:lvl${Math.min(9, Math.max(0, level) + 1)}pPr`;
+  const chain = inheritanceParts(files, slidePart);
+  const sources = [xml.kid(txBody, 'a:lstStyle')];
+  if (ph) chain.forEach((part, i) => {
+    const match = matchingPlaceholder(files, part, ph, i === 0);
+    sources.push(match && xml.path(match, 'p:txBody', 'a:lstStyle'));
+  });
+  const master = chain[1] && parsedPart(files, chain[1]);
+  sources.push(master && xml.path(xml.kid(master, 'p:sldMaster'), 'p:txStyles', ph ? MASTER_TEXT_STYLE[ph.type] || 'p:bodyStyle' : 'p:otherStyle'));
+  const presentation = parsedPart(files, 'ppt/presentation.xml');
+  sources.push(presentation && xml.path(xml.kid(presentation, 'p:presentation'), 'p:defaultTextStyle'));
+  const out = {};
+  for (const source of sources) {
+    const defaults = source && xml.path(source, lvl, 'a:defRPr');
+    if (!defaults) continue;
+    for (const key of ['b', 'i']) if (out[key] === undefined && defaults.attrs[key] !== undefined) out[key] = xmlBool(defaults.attrs[key]);
+    if (out.u === undefined && defaults.attrs.u !== undefined) out.u = defaults.attrs.u !== 'none';
+    if (out.sz === undefined && defaults.attrs.sz !== undefined) out.sz = Number(defaults.attrs.sz);
+  }
+  return out;
 }
 
 /** Paragraphs of a txBody: [{ text, level, el }]. Soft line breaks are '\n'. */
@@ -265,19 +319,34 @@ function roleOf(ph) {
   return 'body';
 }
 
-/** Primary character formatting of a text body (from its first run or endParaRPr). */
-function shapeStyleOf(txBody) {
-  const rPr = xml.findAll(txBody, (e) => e.name === 'a:rPr', false)[0]
-    || xml.findAll(txBody, (e) => e.name === 'a:endParaRPr', false)[0];
-  if (!rPr) return {};
+/**
+ * Primary character formatting of a text body: its first run's (or end-of-paragraph) properties over
+ * what `inherited(level)` gives for the paragraph's level, so a title that is bold or 44 pt in the
+ * layout reads as that and not as unset.
+ */
+function shapeStyleOf(txBody, inherited) {
+  const paragraphs = xml.kids(txBody, 'a:p');
+  const find = (name) => {
+    for (const para of paragraphs) {
+      const found = xml.findAll(para, (e) => e.name === name, false)[0];
+      if (found) return { rPr: found, para };
+    }
+    return null;
+  };
+  const hit = find('a:rPr') || find('a:endParaRPr');
+  const rPr = hit ? hit.rPr : null;
+  const para = hit ? hit.para : paragraphs[0];
+  const pPr = para && xml.kid(para, 'a:pPr');
+  const inherits = inherited ? inherited(pPr ? num(pPr.attrs.lvl) : 0) : {};
+  const direct = rPr ? rPr.attrs : {};
   const out = {};
-  if (rPr.attrs.b === '1' || rPr.attrs.b === 'true') out.b = true;
-  if (rPr.attrs.i === '1' || rPr.attrs.i === 'true') out.i = true;
-  if (rPr.attrs.u && rPr.attrs.u !== 'none') out.u = true;
-  const sz = Number(rPr.attrs.sz);
+  if (direct.b !== undefined ? xmlBool(direct.b) : inherits.b) out.b = true;
+  if (direct.i !== undefined ? xmlBool(direct.i) : inherits.i) out.i = true;
+  if (direct.u !== undefined ? direct.u !== 'none' : inherits.u) out.u = true;
+  const sz = direct.sz !== undefined ? Number(direct.sz) : inherits.sz;
   if (Number.isFinite(sz) && sz >= 500 && sz <= 14400) out.sz = Math.round((sz / 100) * 2) / 2;
-  const ea = xml.kid(rPr, 'a:ea')?.attrs.typeface;
-  const latin = xml.kid(rPr, 'a:latin')?.attrs.typeface;
+  const ea = rPr && xml.kid(rPr, 'a:ea')?.attrs.typeface;
+  const latin = rPr && xml.kid(rPr, 'a:latin')?.attrs.typeface;
   const face = [ea, latin].find((t) => t && !t.startsWith('+'));
   if (face) out.f = face;
   return out;
@@ -308,12 +377,12 @@ function patchRunPrXml(raw, style, tagName = 'a:rPr') {
   }
   const fontXml = style.f !== undefined
     ? (() => {
-        const tf = xml.encode(style.f);
+        const tf = xml.encodeAttr(style.f);
         return `<a:latin typeface="${tf}"/><a:ea typeface="${tf}"/><a:cs typeface="${tf}"/>`;
       })()
     : '';
   const inner = `${before.join('')}${fontXml}${after.join('')}`;
-  const attrStr = Object.entries(attrs).map(([k, v]) => ` ${k}="${xml.encode(v)}"`).join('');
+  const attrStr = Object.entries(attrs).map(([k, v]) => ` ${k}="${xml.encodeAttr(v)}"`).join('');
   return inner ? `<${tagName}${attrStr}>${inner}</${tagName}>` : `<${tagName}${attrStr}/>`;
 }
 
@@ -391,7 +460,7 @@ function slideModel(files, info, slide) {
       const paragraphs = paragraphsOf(src, txBody).map(({ text, level }) => ({ text, level }));
       const role = roleOf(ph);
       const locked = special || hasInlineSpecial(txBody);
-      const style = shapeStyleOf(txBody);
+      const style = shapeStyleOf(txBody, (level) => inheritedRunStyle(files, slide.part, ph, level, txBody));
       const shape = { id, name, role, editable: !locked && !!id && role !== 'footer', paragraphs, style, ...geometry };
       if (locked) shape.reason = 'special';
       else if (role === 'footer') shape.reason = 'footer';

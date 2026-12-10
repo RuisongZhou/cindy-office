@@ -15,6 +15,10 @@ const MAX_ENTRIES = 1000;
 const MAX_SIZE = 300 * 1024 * 1024;
 // Folders of the home folder that hold app data, not documents.
 const HOME_SKIP = new Set(['Library', 'Applications', 'node_modules']);
+// Folders macOS treats as one application or document: `open` on them would launch them, so the list
+// leaves them out and "show in folder" only selects them in Finder.
+const MAC_PACKAGES = /\.(?:app|xcodeproj|xcworkspace|playground|framework|bundle|plugin|kext|pkg|mpkg|prefPane|saver|workflow|action|appex|xpc|xcarchive|dSYM|photoslibrary|musiclibrary|tvlibrary|imovielibrary|fcpbundle|logicx|band|pages|numbers|key|rtfd|sparsebundle)$/i;
+const isMacPackage = (name) => process.platform === 'darwin' && MAC_PACKAGES.test(name);
 const COMMON_HOME_FOLDERS = [
   { key: 'desktop', name: 'Desktop' },
   { key: 'documents', name: 'Documents' },
@@ -102,6 +106,7 @@ async function listDir(params) {
     if (folders.length + files.length >= MAX_ENTRIES) { truncated = true; break; }
     if (entry.isDirectory()) {
       if (dir === home && HOME_SKIP.has(name)) continue;
+      if (isMacPackage(name)) continue;
       let modifiedAt = 0;
       try { modifiedAt = (await fsp.stat(full)).mtimeMs || 0; } catch { /* ignore */ }
       folders.push({ name, path: full, modifiedAt });
@@ -147,11 +152,19 @@ async function reveal(params) {
   const stat = await fsp.stat(real);
   let command;
   let args;
-  if (process.platform === 'darwin') { command = 'open'; args = stat.isDirectory() ? [real] : ['-R', real]; }
-  else if (process.platform === 'win32') { command = 'explorer.exe'; args = stat.isDirectory() ? [real] : [`/select,${real}`]; }
-  else { command = 'xdg-open'; args = [stat.isDirectory() ? real : path.dirname(real)]; }
+  const options = { stdio: 'ignore', detached: true };
+  if (process.platform === 'darwin') {
+    command = 'open';
+    args = stat.isDirectory() && !isMacPackage(real) ? [real] : ['-R', real];
+  } else if (process.platform === 'win32') {
+    // Explorer reads its own command line: the path after /select, has to be quoted by itself, so
+    // the arguments are passed as written instead of being quoted as a whole when they hold spaces.
+    command = 'explorer.exe';
+    args = stat.isDirectory() ? [`"${real}"`] : [`/select,"${real}"`];
+    options.windowsVerbatimArguments = true;
+  } else { command = 'xdg-open'; args = [stat.isDirectory() ? real : path.dirname(real)]; }
   await new Promise((resolve, reject) => {
-    const child = spawn(command, args, { stdio: 'ignore', detached: true });
+    const child = spawn(command, args, options);
     child.once('error', () => reject(new OfficeError('REVEAL_FAILED', t('revealFailed'))));
     child.once('spawn', () => { child.unref(); resolve(); });
   });

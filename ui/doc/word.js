@@ -1,7 +1,8 @@
 // Word: the page view. Paragraphs are drawn with the document's own formatting (styles, lists,
-// tables, images) on a page shaped like the file's, and their text is edited in place. Only text
-// changes: new paragraphs and formatting stay as they are, and saving sends the same paragraph
-// edits as before.
+// tables, images) on a page shaped like the file's, and their text is edited in place. The toolbar
+// changes bold, italic, underline, font and size of a selection; new paragraphs stay as they are.
+// Saving sends each edited paragraph's text with its runs; the file keeps every property of a run
+// that the user did not change (character styles, highlight, superscript, East Asian fonts).
 // Part of the Word and Excel editor: scripts/build.cjs joins ui/doc/*.js into one function, so
 // these files share their variables.
 
@@ -203,8 +204,7 @@ function runsInSelection(runs, start, end) {
 function serializeRunsForSave(runs) {
   return mergeAdjacentRuns(runs).map((r) => {
     const st = r.style || {};
-    const out = { text: r.text, b: Boolean(st.b), i: Boolean(st.i), u: Boolean(st.u) };
-    if (st.s) out.s = true;
+    const out = { text: r.text, b: Boolean(st.b), i: Boolean(st.i), u: Boolean(st.u), s: Boolean(st.s) };
     if (st.sz && Number.isFinite(Number(st.sz))) out.sz = Math.max(5, Math.min(144, Math.round(Number(st.sz) * 2) / 2));
     const font = primaryFontName(st.f);
     if (font) out.f = font.slice(0, 120);

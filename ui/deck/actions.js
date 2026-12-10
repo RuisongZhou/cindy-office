@@ -25,7 +25,7 @@ function deckStepSize(cur, dir) {
   const n = Number(cur) || 18;
   if (dir > 0) {
     const next = DECK_SIZES.find((s) => s > n + 0.05);
-    return next || Math.min(200, Math.round(n + 2));
+    return next || Math.min(144, Math.round(n + 2));
   }
   for (let i = DECK_SIZES.length - 1; i >= 0; i--) {
     if (DECK_SIZES[i] < n - 0.05) return DECK_SIZES[i];
@@ -139,11 +139,11 @@ async function editShape(shapeId) {
     else if (action === 'underline') stylePatch.u = !cur.u;
     else if (action === 'grow') stylePatch.sz = deckStepSize(cur.sz || 18, 1);
     else if (action === 'shrink') stylePatch.sz = deckStepSize(cur.sz || 18, -1);
-    else if (action === 'grow1') stylePatch.sz = Math.min(200, Math.round(((cur.sz || 18) + 1) * 10) / 10);
+    else if (action === 'grow1') stylePatch.sz = Math.min(144, Math.round(((cur.sz || 18) + 1) * 10) / 10);
     else if (action === 'shrink1') stylePatch.sz = Math.max(6, Math.round(((cur.sz || 18) - 1) * 10) / 10);
     else if (action === 'size') {
       const sz = Number(value);
-      if (Number.isFinite(sz) && sz >= 6 && sz <= 200) stylePatch.sz = Math.round(sz * 10) / 10;
+      if (Number.isFinite(sz) && sz >= 6 && sz <= 144) stylePatch.sz = Math.round(sz * 10) / 10;
     } else if (action === 'font') {
       const f = String(value || '').trim();
       if (f) stylePatch.f = f;

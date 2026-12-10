@@ -20,9 +20,16 @@ for (const dir of ['home', 'tmp', 'work']) fs.mkdirSync(path.join(sandbox, dir))
 const work = fs.realpathSync(path.join(sandbox, 'work'));
 for (const name of fs.readdirSync(path.join(__dirname, 'fixtures'))) fs.copyFileSync(path.join(__dirname, 'fixtures', name), path.join(work, name));
 
+// A stand-in for macOS `open`, so "show in folder" can be checked without launching anything.
+const fakeBin = path.join(sandbox, 'bin');
+const openLog = path.join(sandbox, 'open.log');
+fs.mkdirSync(fakeBin);
+fs.writeFileSync(path.join(fakeBin, 'open'), `#!/bin/sh\necho "$@" >> "${openLog}"\n`, { mode: 0o755 });
+
 // The worker, as cindy.node.request reaches it.
 const child = spawn(process.execPath, [path.join(ROOT, 'node', 'worker.cjs')], {
-  env: { ...process.env, HOME: path.join(sandbox, 'home'), TMPDIR: path.join(sandbox, 'tmp') }, stdio: ['pipe', 'pipe', 'inherit'],
+  env: { ...process.env, PATH: `${fakeBin}${path.delimiter}${process.env.PATH}`, HOME: path.join(sandbox, 'home'), TMPDIR: path.join(sandbox, 'tmp') },
+  stdio: ['pipe', 'pipe', 'inherit'],
 });
 const pending = new Map();
 let rpcId = 0;
@@ -547,6 +554,179 @@ async function deckFormatting() {
   await ui('deck-fmt: undo restores original', 'deck-undo', { docId: opened.docId });
 }
 
+
+// ---- Fixes from the 0.16.1 review: saving keeps whatever the user did not change.
+const zipLib = () => require(path.join(ROOT, 'node', 'lib', 'zip.cjs'));
+const partOf = (file, name) => {
+  const zip = zipLib();
+  const entry = zip.parse(fs.readFileSync(file)).find((e) => e.name === name);
+  return entry ? zip.inflate(entry).toString('utf8') : '';
+};
+const withParts = (from, to, parts) => {
+  const zip = zipLib();
+  const entries = zip.parse(fs.readFileSync(from));
+  fs.writeFileSync(to, zip.build(entries, new Map(Object.entries(parts).map(([name, text]) => [name, Buffer.from(text, 'utf8')]))));
+};
+const waitFor = async (test) => { for (let i = 0; i < 40 && !test(); i++) await new Promise((resolve) => setTimeout(resolve, 50)); return test(); };
+
+async function excelFormatOnly() {
+  const source = path.join(work, 'format-only.xlsx');
+  const sheetName = 'xl/worksheets/sheet1.xml';
+  const row = '<row r="1" spans="1:6">'
+    + '<c r="A1" s="4" t="inlineStr"><is><t>13800138000</t></is></c>'
+    + '<c r="B1" s="5"><v>0.30000000000000004</v></c>'
+    + '<c r="C1" s="5"><f>1+1</f><v>2</v></c>'
+    + '<c r="D1" s="5" t="inlineStr"><is><t>TRUE</t></is></c>'
+    + '<c r="E1" s="6" t="inlineStr"><is><t>=SUM(1)</t></is></c>'
+    + '<c r="F1" s="6" t="inlineStr"><is><t>\'quoted</t></is></c>'
+    + '</row>';
+  withParts(path.join(work, 'budget.xlsx'), source, { [sheetName]: partOf(path.join(work, 'budget.xlsx'), sheetName).replace(/<row r="1"[\s\S]*?<\/row>/, row) });
+  const opened = await ui('excel-format-only: open', 'open-file', { path: source });
+  const st = await ui('excel-format-only: state', 'doc-state', { docId: opened.docId });
+  const unit = await ui('excel-format-only: read sheet', 'doc-unit', { docId: opened.docId, unitId: st.lastUnitId });
+  const ids = ['A1', 'B1', 'C1', 'D1', 'E1', 'F1'];
+  const items = ids.map((id) => unit.items.find((i) => i.id === id));
+  check('excel-format-only: cells read as stored', items.every(Boolean) && items[0].value === '13800138000' && items[1].value === '0.30000000000000004'
+    && items[2].value === '=1+1' && items[3].value === 'TRUE', items);
+  const saved = await ui('excel-format-only: bold and a quoted font name on every cell, values unchanged', 'doc-save', {
+    docId: opened.docId, unitId: unit.id, baseVersion: unit.version,
+    edits: items.map((i) => ({ id: i.id, value: i.value, style: { b: true, f: 'Seg"oe & <UI>' } })),
+  });
+  const file = path.join(work, saved.editing);
+  const before = partOf(source, sheetName);
+  const after = partOf(file, sheetName);
+  const cellOf = (xmlText, id) => (new RegExp(`<c r="${id}"[^>]*?(?:/>|>[\\s\\S]*?</c>)`).exec(xmlText) || [''])[0];
+  const bare = (cell) => cell.replace(/ s="\d+"/, '');
+  check('excel-format-only: type, value and formula of every cell stay as written',
+    ids.every((id) => cellOf(before, id) && bare(cellOf(before, id)) === bare(cellOf(after, id))), ids.map((id) => [cellOf(before, id), cellOf(after, id)]));
+  check('excel-format-only: the cells point to a new style', ids.every((id) => cellOf(after, id).match(/ s="(\d+)"/)[1] !== cellOf(before, id).match(/ s="(\d+)"/)[1]));
+  check('excel-format-only: a font name with quotes is written escaped',
+    partOf(file, 'xl/styles.xml').includes('<name val="Seg&quot;oe &amp; &lt;UI&gt;"/>'));
+  await ui('excel-format-only: undo', 'doc-undo', { docId: opened.docId });
+}
+
+async function wordFormatKeepsRuns() {
+  const source = path.join(work, 'keep-runs.docx');
+  const original = partOf(path.join(work, 'sample-report.docx'), 'word/document.xml');
+  const first = '<w:r w:rsidR="00A1B2C3"><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="仿宋"/><w:caps/><w:highlight w:val="yellow"/><w:vertAlign w:val="superscript"/></w:rPr><w:t xml:space="preserve">Alpha </w:t></w:r>';
+  const second = '<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="仿宋"/><w:i/><w:lang w:val="en-US"/></w:rPr><w:t>Beta</w:t></w:r>';
+  const paragraph = `<w:p>${first}${second}</w:p>`;
+  const at = original.lastIndexOf('<w:sectPr');
+  const cut = at > original.lastIndexOf('</w:p>') ? at : original.lastIndexOf('</w:body>');
+  withParts(path.join(work, 'sample-report.docx'), source, { 'word/document.xml': original.slice(0, cut) + paragraph + original.slice(cut) });
+  const opened = await ui('word-keep-runs: open', 'open-file', { path: source });
+  const st = await ui('word-keep-runs: state', 'doc-state', { docId: opened.docId });
+  let unit = await ui('word-keep-runs: read unit', 'doc-unit', { docId: opened.docId, unitId: st.lastUnitId });
+  const find = (u) => u.items.find((i) => i.value === 'Alpha Beta');
+  let item = find(unit);
+  if (!item) {
+    const last = st.units[st.units.length - 1];
+    unit = await ui('word-keep-runs: read last unit', 'doc-unit', { docId: opened.docId, unitId: last.id });
+    item = find(unit);
+  }
+  check('word-keep-runs: found the paragraph with two runs', Boolean(item && item.look && item.look.r && item.look.r.length === 2), item);
+  // What the page view sends back: every run's formatting as shown, with only the user's change.
+  const shown = (u, it, change) => {
+    let at = 0;
+    return it.look.r.map((r, i) => {
+      const style = u.look.runs[r.s];
+      const text = it.value.slice(at, at + r.n);
+      at += r.n;
+      return { text, b: Boolean(style.b), i: Boolean(style.i), u: Boolean(style.u), s: Boolean(style.s), sz: style.sz, f: String(style.f || '').split('|')[0], ...(change[i] || {}) };
+    });
+  };
+  let saved = await ui('word-keep-runs: bold the second word', 'doc-save', {
+    docId: opened.docId, unitId: unit.id, baseVersion: unit.version,
+    edits: [{ id: item.id, value: item.value, runs: shown(unit, item, { 1: { b: true } }) }],
+  });
+  let xmlText = partOf(path.join(work, saved.editing), 'word/document.xml');
+  check('word-keep-runs: the run that was not touched stays byte for byte', xmlText.includes(first), xmlText.slice(xmlText.indexOf('Alpha') - 400, xmlText.indexOf('Beta') + 100));
+  check('word-keep-runs: bold added to the other run in place, its fonts and language kept',
+    xmlText.includes('<w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="仿宋"/><w:b/><w:bCs/><w:i/><w:lang w:val="en-US"/></w:rPr><w:t xml:space="preserve">Beta</w:t></w:r>'), xmlText.slice(xmlText.indexOf('Beta') - 300, xmlText.indexOf('Beta') + 40));
+
+  unit = await ui('word-keep-runs: read again', 'doc-unit', { docId: opened.docId, unitId: unit.id });
+  item = unit.items.find((i) => i.value === 'Alpha Beta');
+  saved = await ui('word-keep-runs: new font with a quote for the second word, text typed after it', 'doc-save', {
+    docId: opened.docId, unitId: unit.id, baseVersion: unit.version,
+    edits: [{ id: item.id, value: 'Alpha Beta!', runs: shown(unit, item, { 1: { f: 'Arial "X"', text: 'Beta!' } }) }],
+  });
+  xmlText = partOf(path.join(work, saved.editing), 'word/document.xml');
+  check('word-keep-runs: the first run is still untouched after a second save', xmlText.includes(first));
+  check('word-keep-runs: font replaced for the changed run only, name escaped, other properties kept',
+    xmlText.includes('<w:rFonts w:ascii="Arial &quot;X&quot;" w:hAnsi="Arial &quot;X&quot;" w:eastAsia="Arial &quot;X&quot;" w:cs="Arial &quot;X&quot;"/><w:b/><w:bCs/><w:i/><w:lang w:val="en-US"/></w:rPr><w:t xml:space="preserve">Beta!</w:t>'));
+  const beforeCheck = await tool('word-keep-runs: baseline schema check', 'document_check', { input: 'keep-runs.docx' });
+  const afterCheck = await tool('word-keep-runs: schema check of the edited copy', 'document_check', { input: saved.editing });
+  check('word-keep-runs: editing the runs introduces zero new OpenXML schema errors',
+    afterCheck && beforeCheck && afterCheck.schemaErrorCount <= beforeCheck.schemaErrorCount,
+    { before: beforeCheck && beforeCheck.schemaErrorCount, after: afterCheck && afterCheck.schemaErrorCount });
+  await ui('word-keep-runs: undo', 'doc-undo', { docId: opened.docId });
+}
+
+async function deckInheritedStyle() {
+  const pptx = require(path.join(ROOT, 'node', 'lib', 'pptx.cjs'));
+  const { files } = await pptx.load(path.join(work, 'deck.pptx'));
+  const info = pptx.deckInfo(files);
+  const slide = info.slides[0];
+  const part = slide.part;
+  const slideXml = files.get(part);
+  // The title becomes a placeholder that says nothing itself: size and weight come from the master.
+  const bare = slideXml.replace('<p:nvPr></p:nvPr>', '<p:nvPr><p:ph type="title"/></p:nvPr>').replace('<a:rPr lang="en-US" sz="4400" b="1" dirty="0">', '<a:rPr lang="en-US" dirty="0">');
+  files.set(part, bare);
+  let shape = pptx.slideModel(files, info, slide).shapes[0];
+  check('deck-inherit: size of a placeholder comes from the master title style', shape.style.sz === 44 && !shape.style.b, shape.style);
+  const masterName = 'ppt/slideMasters/slideMaster1.xml';
+  const master = files.get(masterName);
+  files.set(masterName, master.replace('<a:defRPr sz="4400" kern="1200">', '<a:defRPr sz="4400" b="1" kern="1200">'));
+  shape = pptx.slideModel(files, info, slide).shapes[0];
+  check('deck-inherit: bold from the master title style', shape.style.sz === 44 && shape.style.b === true, shape.style);
+  files.set(part, bare.replace('<a:rPr lang="en-US" dirty="0">', '<a:rPr lang="en-US" b="0" sz="3000" dirty="0">'));
+  shape = pptx.slideModel(files, info, slide).shapes[0];
+  check('deck-inherit: what the run says wins over the master', shape.style.sz === 30 && !shape.style.b, shape.style);
+  // A plain text box takes the presentation's default size.
+  files.set(part, slideXml.replace('<a:rPr lang="en-US" sz="1800" dirty="0">', '<a:rPr lang="en-US" dirty="0">').replace('<a:endParaRPr lang="en-US" sz="1800" dirty="0"/>', ''));
+  shape = pptx.slideModel(files, info, slide).shapes[1];
+  check('deck-inherit: a text box without a size shows a size', shape.style.sz > 0, shape.style);
+
+  const copy = path.join(work, 'escape-test.pptx');
+  fs.copyFileSync(path.join(work, 'deck.pptx'), copy);
+  const opened = await ui('deck-escape: open', 'open-file', { path: copy });
+  const state = await ui('deck-escape: state', 'deck-state', { docId: opened.docId });
+  const model = await ui('deck-escape: read slide', 'deck-slide', { docId: opened.docId, slideId: state.slides[0].slideId });
+  const editable = model.shapes.find((s) => s.editable);
+  const saved = await ui('deck-escape: save a font name with quotes', 'deck-save', {
+    docId: opened.docId, slideId: model.slideId, baseVersion: model.version,
+    changes: [{ shapeId: editable.id, paragraphs: editable.paragraphs.map((p) => p.text), style: { f: 'Seg"oe' } }],
+  });
+  check('deck-escape: typeface written escaped', partOf(path.join(work, saved.editing), 'ppt/slides/slide1.xml').includes('typeface="Seg&quot;oe"'));
+  await ui('deck-escape: undo', 'deck-undo', { docId: opened.docId });
+}
+
+async function revealPackages() {
+  const home = fs.realpathSync(path.join(sandbox, 'home'));
+  const dir = path.join(home, 'Reveal');
+  fs.mkdirSync(path.join(dir, 'Tool.app'), { recursive: true });
+  fs.mkdirSync(path.join(dir, 'Plain'), { recursive: true });
+  fs.copyFileSync(path.join(work, 'budget.xlsx'), path.join(dir, 'a.xlsx'));
+  const listed = await ui('reveal: list a folder with an application inside', 'files', { path: dir });
+  const names = listed.folders.map((f) => f.name);
+  check(process.platform === 'darwin' ? 'reveal: macOS applications are not listed as folders' : 'reveal: folders listed',
+    process.platform === 'darwin' ? names.join() === 'Plain' : names.includes('Plain'), names);
+  if (process.platform !== 'darwin') return;
+  fs.rmSync(openLog, { force: true });
+  const lastOpen = async () => {
+    await waitFor(() => fs.existsSync(openLog));
+    const line = fs.readFileSync(openLog, 'utf8').trim();
+    fs.rmSync(openLog, { force: true });
+    return line;
+  };
+  await ui('reveal: an application folder', 'reveal', { path: path.join(dir, 'Tool.app') });
+  check('reveal: an application is selected in Finder, never launched', await lastOpen() === `-R ${path.join(dir, 'Tool.app')}`);
+  await ui('reveal: a plain folder', 'reveal', { path: path.join(dir, 'Plain') });
+  check('reveal: a plain folder is opened', await lastOpen() === path.join(dir, 'Plain'));
+  await ui('reveal: a file', 'reveal', { path: path.join(dir, 'a.xlsx') });
+  check('reveal: a file is selected in Finder', await lastOpen() === `-R ${path.join(dir, 'a.xlsx')}`);
+}
+
 (async () => {
   try {
     await tool('unknown tool refused', 'no_such_tool', {}, true);
@@ -557,6 +737,10 @@ async function deckFormatting() {
     await wordFormatting();
     await excelFormatting();
     await deckFormatting();
+    await excelFormatOnly();
+    await wordFormatKeepsRuns();
+    await deckInheritedStyle();
+    await revealPackages();
     await bundledOfficeCli();
     await presentation();
     await document('sample-report.docx', 'Edited paragraph');

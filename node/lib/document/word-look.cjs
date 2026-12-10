@@ -1,7 +1,8 @@
 'use strict';
 // How a Word document looks, for the sidebar's page view: paragraph and run formatting resolved
 // through docDefaults, styles.xml, numbering.xml and the theme fonts, list markers, table cells,
-// images and the page size. It only reads; saving goes through content.cjs, which edits text alone.
+// images and the page size. It only reads; saving goes through content.cjs, which changes the text
+// and the few run properties the editor's toolbar sets, and leaves every other property in place.
 
 const path = require('node:path').posix;
 const xml = require('../xml.cjs');
@@ -328,6 +329,25 @@ function wordLook(part, documentPart, relationshipItems, targetPart) {
   }
 
   /**
+   * The formatting the page view showed for paragraph `p`: of its mark (what new text in an empty
+   * paragraph takes) and of each run in `runNodes` (the paragraph's own <w:r> elements, in order).
+   * Saving compares an edit's runs with these, so only what the user changed is written.
+   */
+  function effectiveRuns(p, runNodes) {
+    const pPr = child(p, 'pPr');
+    const baseRun = mergeRun(sheet.base.run, paraStyle(pPr).run);
+    return {
+      mark: runStyle(runProps(child(pPr, 'rPr'), baseRun)),
+      runs: runNodes.map((r) => {
+        const rPr = child(r, 'rPr');
+        const charStyle = attr(child(rPr, 'rStyle'), 'val');
+        const props = charStyle ? mergeRun(baseRun, sheet.resolve('character', charStyle).run) : baseRun;
+        return runStyle(runProps(rPr, props));
+      }),
+    };
+  }
+
+  /**
    * The look of paragraph `p`. `editable` paragraphs give run lengths into their value; others
    * carry their own text. `addRun(style)` and `addPara(style)` return indexes into shared tables.
    */
@@ -507,7 +527,7 @@ function wordLook(part, documentPart, relationshipItems, targetPart) {
     };
   }
 
-  return { listOf, numbering, describe, table, cell, page, images };
+  return { listOf, numbering, describe, effectiveRuns, table, cell, page, images };
 }
 
 module.exports = { wordLook };

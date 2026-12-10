@@ -222,6 +222,8 @@ async function handleSaveConflict() {
   const savedDrafts = new Map(drafts);
   const savedFormats = new Map(formatDrafts);
   const savedCellStyles = new Map(cellStyleDrafts);
+  // The text each formatted paragraph had when the user started: a format-only draft still carries it.
+  const baseTexts = new Map([...savedFormats.keys()].map((id) => [id, (itemById(id) || {}).value]));
   await loadState().catch(() => {});
   const ok = await loadUnit(currentUnitId, isExcel() ? currentRange : undefined, { remember: false, keepDrafts: true });
   if (!ok || !currentUnit) return;
@@ -232,9 +234,16 @@ async function handleSaveConflict() {
       drafts.set(id, val);
     }
   }
+  let droppedFormats = 0;
   for (const [id, runs] of savedFormats.entries()) {
     const latestItem = itemById(id);
-    if (latestItem && latestItem.editable) formatDrafts.set(id, runs);
+    if (!latestItem || !latestItem.editable) continue;
+    // Saving a format-only draft would put the paragraph's old text back over the text now in the file.
+    if (runs.map((r) => r.text).join('') === baseTexts.get(id) && latestItem.value !== baseTexts.get(id)) {
+      droppedFormats += 1;
+      continue;
+    }
+    formatDrafts.set(id, runs);
   }
   for (const [id, st] of savedCellStyles.entries()) {
     const latestItem = itemById(id);
@@ -242,7 +251,7 @@ async function handleSaveConflict() {
   }
   renderAll({ rebuildWorkspace: true });
   const count = dirtyItemCount();
-  status(count ? T.unsaved(count) : T.changedOutside);
+  status(droppedFormats ? T.formatDropped(droppedFormats) : count ? T.unsaved(count) : T.changedOutside, droppedFormats > 0);
 }
 
 async function revertAllDrafts() {

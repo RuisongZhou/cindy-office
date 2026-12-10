@@ -20,7 +20,12 @@ function encode(text) {
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-const ATTR_RE = /([^\s=/>]+)\s*=\s*("([^"]*)"|'([^']*)')/g;
+/** `encode` for the inside of a double-quoted attribute value: a quote would end the value early. */
+function encodeAttr(text) {
+  return encode(text).replace(/"/g, '&quot;').replace(/\t/g, '&#9;').replace(/\n/g, '&#10;').replace(/\r/g, '&#13;');
+}
+
+const ATTR_RE =/([^\s=/>]+)\s*=\s*("([^"]*)"|'([^']*)')/g;
 
 function parseAttrs(text) {
   const attrs = {};
@@ -125,4 +130,4 @@ function textOf(src, el) {
   return el.children.map((c) => textOf(src, c)).join('');
 }
 
-module.exports = { parse, decode, encode, kids, kid, findAll, path, textOf, isEl };
+module.exports = { parse, decode, encode, encodeAttr, kids, kid, findAll, path, textOf, isEl };

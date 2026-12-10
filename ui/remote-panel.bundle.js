@@ -2224,7 +2224,7 @@ function deckStepSize(cur, dir) {
   const n = Number(cur) || 18;
   if (dir > 0) {
     const next = DECK_SIZES.find((s) => s > n + 0.05);
-    return next || Math.min(200, Math.round(n + 2));
+    return next || Math.min(144, Math.round(n + 2));
   }
   for (let i = DECK_SIZES.length - 1; i >= 0; i--) {
     if (DECK_SIZES[i] < n - 0.05) return DECK_SIZES[i];
@@ -2338,11 +2338,11 @@ async function editShape(shapeId) {
     else if (action === 'underline') stylePatch.u = !cur.u;
     else if (action === 'grow') stylePatch.sz = deckStepSize(cur.sz || 18, 1);
     else if (action === 'shrink') stylePatch.sz = deckStepSize(cur.sz || 18, -1);
-    else if (action === 'grow1') stylePatch.sz = Math.min(200, Math.round(((cur.sz || 18) + 1) * 10) / 10);
+    else if (action === 'grow1') stylePatch.sz = Math.min(144, Math.round(((cur.sz || 18) + 1) * 10) / 10);
     else if (action === 'shrink1') stylePatch.sz = Math.max(6, Math.round(((cur.sz || 18) - 1) * 10) / 10);
     else if (action === 'size') {
       const sz = Number(value);
-      if (Number.isFinite(sz) && sz >= 6 && sz <= 200) stylePatch.sz = Math.round(sz * 10) / 10;
+      if (Number.isFinite(sz) && sz >= 6 && sz <= 144) stylePatch.sz = Math.round(sz * 10) / 10;
     } else if (action === 'font') {
       const f = String(value || '').trim();
       if (f) stylePatch.f = f;
@@ -3001,6 +3001,7 @@ const TEXT = {
     clearedVal: '(cleared)',
     changesCount: (n) => `${n} change${n === 1 ? '' : 's'}`,
     changedOutside: 'Updated',
+    formatDropped: (n) => `Updated. ${n} paragraph${n === 1 ? ' was' : 's were'} changed in the file, so the formatting edits there were not kept.`,
     externalDirty: 'File updated externally; unsaved edits kept.',
     reloadLatest: 'Reload',
     keepEditing: 'Keep',
@@ -3128,6 +3129,7 @@ const TEXT = {
     clearedVal: '（已清空）',
     changesCount: (n) => `${n} 处`,
     changedOutside: '已更新',
+    formatDropped: (n) => `已更新。有 ${n} 个段落的文字已在文件中被改动，这些段落上的格式修改未保留。`,
     externalDirty: '文件已在外部更新，未保存修改已保留。',
     reloadLatest: '重新载入',
     keepEditing: '保留',
@@ -3780,6 +3782,8 @@ async function handleSaveConflict() {
   const savedDrafts = new Map(drafts);
   const savedFormats = new Map(formatDrafts);
   const savedCellStyles = new Map(cellStyleDrafts);
+  // The text each formatted paragraph had when the user started: a format-only draft still carries it.
+  const baseTexts = new Map([...savedFormats.keys()].map((id) => [id, (itemById(id) || {}).value]));
   await loadState().catch(() => {});
   const ok = await loadUnit(currentUnitId, isExcel() ? currentRange : undefined, { remember: false, keepDrafts: true });
   if (!ok || !currentUnit) return;
@@ -3790,9 +3794,16 @@ async function handleSaveConflict() {
       drafts.set(id, val);
     }
   }
+  let droppedFormats = 0;
   for (const [id, runs] of savedFormats.entries()) {
     const latestItem = itemById(id);
-    if (latestItem && latestItem.editable) formatDrafts.set(id, runs);
+    if (!latestItem || !latestItem.editable) continue;
+    // Saving a format-only draft would put the paragraph's old text back over the text now in the file.
+    if (runs.map((r) => r.text).join('') === baseTexts.get(id) && latestItem.value !== baseTexts.get(id)) {
+      droppedFormats += 1;
+      continue;
+    }
+    formatDrafts.set(id, runs);
   }
   for (const [id, st] of savedCellStyles.entries()) {
     const latestItem = itemById(id);
@@ -3800,7 +3811,7 @@ async function handleSaveConflict() {
   }
   renderAll({ rebuildWorkspace: true });
   const count = dirtyItemCount();
-  status(count ? T.unsaved(count) : T.changedOutside);
+  status(droppedFormats ? T.formatDropped(droppedFormats) : count ? T.unsaved(count) : T.changedOutside, droppedFormats > 0);
 }
 
 async function revertAllDrafts() {
@@ -5007,9 +5018,10 @@ function renderExcelWorkspace() {
 // ---- ui/doc/word.js
 
 // Word: the page view. Paragraphs are drawn with the document's own formatting (styles, lists,
-// tables, images) on a page shaped like the file's, and their text is edited in place. Only text
-// changes: new paragraphs and formatting stay as they are, and saving sends the same paragraph
-// edits as before.
+// tables, images) on a page shaped like the file's, and their text is edited in place. The toolbar
+// changes bold, italic, underline, font and size of a selection; new paragraphs stay as they are.
+// Saving sends each edited paragraph's text with its runs; the file keeps every property of a run
+// that the user did not change (character styles, highlight, superscript, East Asian fonts).
 // Part of the Word and Excel editor: scripts/build.cjs joins ui/doc/*.js into one function, so
 // these files share their variables.
 
@@ -5211,8 +5223,7 @@ function runsInSelection(runs, start, end) {
 function serializeRunsForSave(runs) {
   return mergeAdjacentRuns(runs).map((r) => {
     const st = r.style || {};
-    const out = { text: r.text, b: Boolean(st.b), i: Boolean(st.i), u: Boolean(st.u) };
-    if (st.s) out.s = true;
+    const out = { text: r.text, b: Boolean(st.b), i: Boolean(st.i), u: Boolean(st.u), s: Boolean(st.s) };
     if (st.sz && Number.isFinite(Number(st.sz))) out.sz = Math.max(5, Math.min(144, Math.round(Number(st.sz) * 2) / 2));
     const font = primaryFontName(st.f);
     if (font) out.f = font.slice(0, 120);

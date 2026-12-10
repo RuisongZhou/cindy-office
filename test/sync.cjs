@@ -123,12 +123,24 @@ async function document(input, kind, value) {
   await panel(`${input}: undo`, 'doc-undo', { ...at, undoId: after.undo.id });
   const fresh = await panel(`${input}: read again`, 'doc-unit', { ...at, unitId: unit.id, ...(unit.range ? { range: unit.range } : {}) });
   check(`${input}: undo restored the value`, fresh.items.find((i) => i.id === item.id).value === item.value, fresh.items.find((i) => i.id === item.id));
+  // Formatting travels the same way: runs for a paragraph, a style for a cell.
+  const formatting = kind === 'word' ? { runs: [{ text: item.value, b: true, sz: 12 }] } : { style: { b: true, ha: 'center' } };
+  const formatted = await panel(`${input}: save formatting from the other computer`, 'doc-save',
+    { ...edit, baseVersion: fresh.version, edits: [{ id: item.id, value: item.value, ...formatting }] });
+  check(`${input}: formatting saved to the source's copy`, typeof formatted.version === 'string' && Boolean(formatted.editing), formatted);
+  await panel(`${input}: formatting undo`, 'doc-undo', { ...at, undoId: (await panel(`${input}: state before undo`, 'doc-state', at)).undo.id });
   await panel(`${input}: AI request refused`, 'doc-ask', { ...at, unitId: unit.id }, true);
   return granted.share_id;
 }
 
 (async () => {
   try {
+    // The viewing computer's tool must accept what the editor sends, as the task's own tool does.
+    const tools = JSON.parse(fs.readFileSync(path.join(ROOT, 'ghost.json'), 'utf8')).tools;
+    const editsOf = (name) => tools.find((tool) => tool.name === name).parameters.properties.edits.items.properties;
+    check('remote tool schema takes formatted edits like the task tool',
+      JSON.stringify(editsOf('office_remote_ppt_ui').runs) === JSON.stringify(editsOf('presentation_ui').runs)
+        && JSON.stringify(editsOf('office_remote_ppt_ui').style) === JSON.stringify(editsOf('presentation_ui').style));
     await document('sample-report.docx', 'word', 'Edited from the other computer');
     const xlsx = await document('budget.xlsx', 'excel', '42');
     const read = await share('read-only share', 'budget.xlsx', false);

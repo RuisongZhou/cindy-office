@@ -331,7 +331,10 @@ function addHistory(saved, entry) {
 
 function write(record, params, old, next, file, model, changes, requestId) {
   if (!changes.length) return { version: file.version, editing: record.editDisplay || null };
-  const bytes = file.model.write(model.id, model.range, changes.map(({ id, after, runs, style }) => ({ id, value: after, ...(runs ? { runs } : {}), ...(style ? { style } : {}) })), { view: params.view === true });
+  // `keep` marks a format-only edit: the cell's content stays exactly as it is in the file.
+  const bytes = file.model.write(model.id, model.range, changes.map(({ id, before, after, runs, style }) => ({
+    id, value: after, ...(runs ? { runs } : {}), ...(style ? { style } : {}), ...(style && before === after ? { keep: true } : {}),
+  })), { view: params.view === true });
   const entry = { id: util.randomId(10), unitId: model.id, range: model.range, version: hash(bytes), requestId };
   return commit(record, params, old, addHistory(next, entry), file, bytes, entry);
 }

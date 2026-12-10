@@ -221,50 +221,138 @@ function describeWord(model, from, items) {
   return { looks, look: { page: helper.page(model.body), runs, paras, tables: usedTables } };
 }
 
-/** Build schema-valid OOXML <w:r> element with <w:rPr> in exact ECMA-376 CT_RPr order. */
-function buildRunXml(tag, run) {
-  const rPr = [];
-  if (run.f) {
-    const f = xml.encode(run.f);
-    rPr.push(`<${tag}rFonts ${tag}ascii="${f}" ${tag}hAnsi="${f}" ${tag}eastAsia="${f}" ${tag}cs="${f}"/>`);
-  }
-  if (run.b !== undefined) {
-    rPr.push(run.b ? `<${tag}b/><${tag}bCs/>` : `<${tag}b ${tag}val="0"/><${tag}bCs ${tag}val="0"/>`);
-  }
-  if (run.i !== undefined) {
-    rPr.push(run.i ? `<${tag}i/><${tag}iCs/>` : `<${tag}i ${tag}val="0"/><${tag}iCs ${tag}val="0"/>`);
-  }
-  if (run.s !== undefined) {
-    rPr.push(run.s ? `<${tag}strike/>` : `<${tag}strike ${tag}val="0"/>`);
-  }
-  if (run.c) {
-    rPr.push(`<${tag}color ${tag}val="${run.c.slice(1).toUpperCase()}"/>`);
-  }
-  if (run.sz !== undefined) {
-    const halfPt = Math.round(run.sz * 2);
-    rPr.push(`<${tag}sz ${tag}val="${halfPt}"/><${tag}szCs ${tag}val="${halfPt}"/>`);
-  }
-  if (run.u !== undefined) {
-    rPr.push(`<${tag}u ${tag}val="${run.u ? 'single' : 'none'}"/>`);
-  }
-  const rPrXml = rPr.length ? `<${tag}rPr>${rPr.join('')}</${tag}rPr>` : '';
-  const tXml = `<${tag}t xml:space="preserve">${xml.encode(run.text)}</${tag}t>`;
-  return `<${tag}r>${rPrXml}${tXml}</${tag}r>`;
+// Run properties in the order ECMA-376 lists them in <w:rPr>; elements added to a run go in their place.
+const RPR_ORDER = ['rStyle', 'rFonts', 'b', 'bCs', 'i', 'iCs', 'caps', 'smallCaps', 'strike', 'dstrike', 'outline', 'shadow',
+  'emboss', 'imprint', 'noProof', 'snapToGrid', 'vanish', 'webHidden', 'color', 'spacing', 'w', 'kern', 'position', 'sz', 'szCs',
+  'highlight', 'u', 'effect', 'bdr', 'shd', 'fitText', 'vertAlign', 'rtl', 'cs', 'em', 'lang', 'eastAsianLayout', 'specVanish', 'oMath'];
+const rprOrder = (name) => {
+  const i = RPR_ORDER.indexOf(name);
+  return i >= 0 ? i : name === 'rPrChange' ? 100 : 99;
+};
+
+/** What differs between a run of an edit and the formatting the page view showed for the text (`shown`). */
+function runChange(shown, spec) {
+  const out = {};
+  for (const key of ['b', 'i', 'u', 's']) if (spec[key] !== undefined && (!shown || Boolean(shown[key]) !== spec[key])) out[key] = spec[key];
+  if (spec.sz !== undefined && (!shown || Math.max(5, Math.min(144, Math.round(shown.sz * 2) / 2)) !== spec.sz)) out.sz = spec.sz;
+  if (spec.f !== undefined && (!shown || String(shown.f || '').split('|')[0].trim() !== spec.f)) out.f = spec.f;
+  if (spec.c !== undefined && (!shown || String(shown.c || '').toUpperCase() !== spec.c)) out.c = spec.c;
+  return out;
 }
 
-function patchParagraph(src, model, value, runsSpec) {
+/** Swap the `drop` properties of a run for `add` ([name, xml] pairs) among its `items`, in schema order. */
+function replaceRunProps(items, drop, add) {
+  for (let i = items.length - 1; i >= 0; i--) if (drop.includes(items[i].name)) items.splice(i, 1);
+  for (const [name, text] of add) {
+    const at = items.findIndex((item) => rprOrder(item.name) > rprOrder(name));
+    items.splice(at < 0 ? items.length : at, 0, { name, xml: text });
+  }
+}
+
+/**
+ * The <w:rPr> of a run with `change` applied. Properties the change leaves alone stay as the file has
+ * them (character style, highlight, superscript, East Asian fonts, ...). `fromMark` takes the paragraph
+ * mark's properties as the starting point, for text typed into a paragraph that has no runs yet.
+ */
+function runProperties(src, tag, rPr, change, fromMark = false) {
+  if (rPr && !fromMark && !Object.keys(change).length) return src.slice(rPr.start, rPr.end);
+  const items = rPr ? xml.kids(rPr)
+    .filter((el) => !fromMark || (RPR_ORDER.includes(local(el))))
+    .map((el) => ({ name: local(el), xml: src.slice(el.start, el.end) })) : [];
+  if (change.f !== undefined) {
+    const f = xml.encodeAttr(change.f);
+    replaceRunProps(items, ['rFonts'], [['rFonts', `<${tag}rFonts ${tag}ascii="${f}" ${tag}hAnsi="${f}" ${tag}eastAsia="${f}" ${tag}cs="${f}"/>`]]);
+  }
+  for (const name of ['b', 'i']) {
+    if (change[name] === undefined) continue;
+    const val = change[name] ? '' : ` ${tag}val="0"`;
+    replaceRunProps(items, [name, name + 'Cs'], [[name, `<${tag}${name}${val}/>`], [name + 'Cs', `<${tag}${name}Cs${val}/>`]]);
+  }
+  if (change.s !== undefined) replaceRunProps(items, ['strike', 'dstrike'], [['strike', `<${tag}strike${change.s ? '' : ` ${tag}val="0"`}/>`]]);
+  if (change.c !== undefined) replaceRunProps(items, ['color'], [['color', `<${tag}color ${tag}val="${change.c.slice(1).toUpperCase()}"/>`]]);
+  if (change.sz !== undefined) {
+    const half = Math.round(change.sz * 2);
+    replaceRunProps(items, ['sz', 'szCs'], [['sz', `<${tag}sz ${tag}val="${half}"/>`], ['szCs', `<${tag}szCs ${tag}val="${half}"/>`]]);
+  }
+  if (change.u !== undefined) replaceRunProps(items, ['u'], [['u', `<${tag}u ${tag}val="${change.u ? 'single' : 'none'}"/>`]]);
+  if (!items.length) return '';
+  const open = rPr && !fromMark ? openTag(src, rPr) : `<${tag}rPr>`;
+  return `${open}${items.map((item) => item.xml).join('')}</${rPr && !fromMark ? rPr.name : tag + 'rPr'}>`;
+}
+
+/**
+ * Patches for a paragraph saved with formatted runs. Each original run keeps its own properties and
+ * is rewritten only where its text or something the user changed differs; text that was typed takes
+ * the properties of the run at the start of the edited span. Returns null for an empty result, which
+ * the plain text path handles.
+ */
+function patchParagraphRuns(src, model, value, runsSpec, helper) {
+  const { p, tag, runs } = model;
+  const before = Array.from(model.value);
+  const after = Array.from(value);
+  if (!after.length) return null;
+  const specOf = runsSpec.flatMap((r, i) => Array.from(r.text).map(() => i));
+  if (specOf.length !== after.length) fail('INVALID_ARGS', 'editorInvalidEdit', '');
+
+  const texts = runs.map((node) => xml.kids(node).filter((el) => el.name === tag + 't').map(string).join(''));
+  const lengths = texts.map((text) => Array.from(text).length);
+  const starts = lengths.map((_, i) => lengths.slice(0, i).reduce((sum, n) => sum + n, 0));
+  const lastWithText = lengths.reduce((last, n, i) => (n ? i : last), runs.length - 1);
+  const runAt = (index) => {
+    for (let i = 0; i < runs.length; i++) if (lengths[i] && index < starts[i] + lengths[i]) return i;
+    return lastWithText;
+  };
+  let start = 0;
+  while (start < before.length && start < after.length && before[start] === after[start]) start++;
+  let end = before.length;
+  let afterEnd = after.length;
+  while (end > start && afterEnd > start && before[end - 1] === after[afterEnd - 1]) { end--; afterEnd--; }
+  // The run each character comes from; typed text belongs to the run at the start of the edited span.
+  const ownerOf = (q) => (!runs.length ? -1 : runAt(q < start ? q : q >= afterEnd ? q - afterEnd + end : start));
+
+  const shown = helper ? helper.effectiveRuns(p, runs) : null;
+  const pieces = [];
+  for (let q = 0; q < after.length; q++) {
+    const owner = ownerOf(q);
+    const last = pieces[pieces.length - 1];
+    if (last && last.owner === owner && last.spec === specOf[q]) last.text += after[q];
+    else pieces.push({ owner, spec: specOf[q], text: after[q] });
+  }
+  const segments = [];
+  for (const piece of pieces) {
+    const change = runChange(shown && (piece.owner >= 0 ? shown.runs[piece.owner] : shown.mark), runsSpec[piece.spec]);
+    const last = segments[segments.length - 1];
+    if (last && last.owner === piece.owner && JSON.stringify(last.change) === JSON.stringify(change)) last.text += piece.text;
+    else segments.push({ owner: piece.owner, text: piece.text, change });
+  }
+  const textXml = (text) => `<${tag}t xml:space="preserve">${xml.encode(text)}</${tag}t>`;
+
+  if (!runs.length) {
+    const mark = child(child(p, 'pPr'), 'rPr');
+    const built = segments.map((seg) => `<${tag}r>${runProperties(src, tag, mark, seg.change, true)}${textXml(seg.text)}</${tag}r>`).join('');
+    return selfClosing(p)
+      ? [replace(p, `${openTag(src, p)}${built}</${p.name}>`)]
+      : [{ start: p.closeStart, end: p.closeStart, value: built }];
+  }
+  const patches = [];
+  runs.forEach((node, i) => {
+    const own = segments.filter((seg) => seg.owner === i);
+    if (!lengths[i] && !own.length) return;
+    if (own.length === 1 && own[0].text === texts[i] && !Object.keys(own[0].change).length) return;
+    const rebuilt = own.map((seg) => `${openTag(src, node)}${runProperties(src, tag, child(node, 'rPr'), seg.change)}${textXml(seg.text)}</${node.name}>`);
+    patches.push(replace(node, rebuilt.join('')));
+  });
+  return patches;
+}
+
+function patchParagraph(src, model, value, runsSpec, helper) {
   const { p, tag, runs, text } = model;
   const textTag = `${tag}t`;
   const makeText = (next) => `<${textTag} xml:space="preserve">${xml.encode(next)}</${textTag}>`;
   if (value.includes('\n') || value.includes('\t')) fail('INVALID_ARGS', 'editorWordPlainText');
   if (Array.isArray(runsSpec) && runsSpec.length) {
-    const built = runsSpec.map((r) => buildRunXml(tag, r)).join('');
-    if (!runs.length) {
-      return selfClosing(p)
-        ? [replace(p, `${openTag(src, p)}${built}</${p.name}>`)]
-        : [{ start: p.closeStart, end: p.closeStart, value: built }];
-    }
-    return runs.map((node, idx) => replace(node, idx === 0 ? built : ''));
+    const patches = patchParagraphRuns(src, model, value, runsSpec, helper);
+    if (patches) return patches;
   }
   if (!text.length) {
     const run = runs.find((r) => !selfClosing(r));
@@ -505,7 +593,7 @@ function buildExcelFontXml(stylesSrc, sp, baseFont, patch) {
   }
   if (patch.sz !== undefined) kept.set('sz', `<${sp}sz val="${patch.sz}"/>`);
   if (patch.f !== undefined) {
-    kept.set('name', `<${sp}name val="${xml.encode(patch.f)}"/>`);
+    kept.set('name', `<${sp}name val="${xml.encodeAttr(patch.f)}"/>`);
     kept.delete('scheme');
   }
   const order = ['b', 'i', 'strike', 'outline', 'shadow', 'condense', 'extend', 'u', 'vertAlign', 'sz', 'color', 'name', 'family', 'charset', 'scheme'];
@@ -527,14 +615,14 @@ function buildExcelXfXml(stylesSrc, sp, baseXf, nextFontId, ha) {
   if (ha !== undefined) {
     attrs.applyAlignment = '1';
     const alignAttrs = { ...(alignEl ? alignEl.attrs : {}), horizontal: ha };
-    const aPairs = Object.entries(alignAttrs).map(([k, v]) => `${k}="${xml.encode(v)}"`).join(' ');
+    const aPairs = Object.entries(alignAttrs).map(([k, v]) => `${k}="${xml.encodeAttr(v)}"`).join(' ');
     alignXml = `<${sp}alignment ${aPairs}/>`;
   }
   const otherChildren = baseXf
     ? xml.kids(baseXf).filter((el) => local(el) !== 'alignment').map((el) => stylesSrc.slice(el.start, el.end)).join('')
     : '';
   const inner = `${alignXml}${otherChildren}`;
-  const xfPairs = Object.entries(attrs).map(([k, v]) => `${k}="${xml.encode(v)}"`).join(' ');
+  const xfPairs = Object.entries(attrs).map(([k, v]) => `${k}="${xml.encodeAttr(v)}"`).join(' ');
   return inner ? `<${sp}xf ${xfPairs}>${inner}</${sp}xf>` : `<${sp}xf ${xfPairs}/>`;
 }
 
@@ -644,6 +732,13 @@ function patchSheet(view, edits, cellStyleMap = new Map()) {
       const cell = cells.get(change.id);
       const styleIdx = cellStyleMap.has(change.id) ? cellStyleMap.get(change.id) : undefined;
       if (!cell && change.value === '' && styleIdx === undefined) continue;
+      if (cell && change.keep && styleIdx !== undefined) {
+        // Only the format changed: swap the style index on the cell's opening tag and leave its
+        // type, value, formula and cached result as the file has them.
+        const open = attributes(src, cell, ['s'], ` s="${styleIdx}"`);
+        cellPatches.push({ start: cell.start, end: cell.openEnd, value: selfClosing(cell) ? open.slice(0, -1) + '/>' : open });
+        continue;
+      }
       const text = cellText(cell?.name || p + 'c', change.id, change.value, src, cell, styleIdx);
       if (cell) cellPatches.push(replace(cell, text));
       else {
@@ -799,7 +894,10 @@ function open(entries, kind) {
     const removed = new Set();
     if (kind === 'word') {
       const { src, name } = model.document;
-      const patches = edits.flatMap((edit) => patchParagraph(src, model.paragraphs[Number(edit.id.slice(1)) - 1], edit.value, edit.runs));
+      // Formatting that cannot be read leaves every property of the edit to be written.
+      const lookHelper = () => { try { return model.look().helper; } catch { return null; } };
+      const helper = edits.some((edit) => edit.runs) ? lookHelper() : null;
+      const patches = edits.flatMap((edit) => patchParagraph(src, model.paragraphs[Number(edit.id.slice(1)) - 1], edit.value, edit.runs, helper));
       changed.set(name, splice(src, patches));
     } else {
       const view = readSheet(model, unit, range, { view: options.view === true });
