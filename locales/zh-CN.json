@@ -58,7 +58,7 @@
       }
     },
     "document_preview": {
-      "description": "在本任务右侧栏的 Office 页签里打开任务工作目录中的 Word、Excel、PowerPoint 或 PDF 文件，装了 Microsoft Office 时优先由它渲染（否则对现代 .docx/.xlsx/.pptx 自动使用内置 OfficeCLI）。用户可以翻页、缩放、在本任务预览过的文件之间切换；文件改动后预览会自动刷新，所以你修改文件时它可以一直开着。用户想看文档时使用；你自己检查版面请用 document_render。",
+      "description": "请求在运行任务的电脑上打开 Word、Excel、PowerPoint 或 PDF 的 Office 侧栏预览。优先使用已安装的 Microsoft Office，现代 .docx/.xlsx/.pptx 也可使用内置 OfficeCLI。侧栏可见时，预览会在文件改动后刷新。从另一台电脑查看任务时，用户可能看不到预览。请在回复中写一次准确的 input 路径。客户端提供文件入口时，用户可尝试用它打开或下载。需要自行检查页面时，请用 document_render。",
       "parameters": {
         "/properties/input": {
           "description": "文件路径，相对任务工作目录，或工作目录内的绝对路径。"
@@ -205,7 +205,7 @@
       "description": "报告这台电脑可用的 Office 引擎（macOS/Windows 上的 Microsoft Word、Excel、PowerPoint，内置 OfficeCLI，Poppler，macOS QuickLook）及其版本和路径。只读。"
     },
     "presentation_open": {
-      "description": "把任务工作目录里的 .pptx 以卡片形式显示在你的回复里：文件名、页数和一排小幻灯片。用户点其中一页，就在右侧栏的 Office 页签打开并定位到那一页，在那里编辑幻灯片文字，并能让你改某一页；你的修改建议通过 presentation_propose_slide_edit 交回。生成演示文稿后，或用户给你一份要一起改的演示文稿时使用。修改保存为副本（<文件名>.edited.pptx），原文件不会被改。",
+      "description": "为任务工作目录中的 .pptx 准备带文件名、页数和缩略图的卡片。如果用户的客户端显示编辑入口，可在 Office 侧栏打开演示文稿、编辑幻灯片文字并审核 presentation_propose_slide_edit 生成的建议。请在回复中写一次准确的 input 路径。客户端提供文件入口时，用户可尝试用它打开或下载。生成演示文稿后，或和用户一起编辑时使用。修改保存为独立副本（<文件名>.edited.pptx）。",
       "parameters": {
         "/properties/input": {
           "description": ".pptx 路径，相对任务工作目录，或工作目录内的绝对路径（.ppt / .odp 先用 document_convert 转换）。"
@@ -230,7 +230,7 @@
       }
     },
     "presentation_propose_slide_edit": {
-      "description": "为 .pptx 的某一页提出文本框的新文字。不会写入文件：建议显示在右侧栏 Office 页签里，带修改前后对照，由用户决定应用或放弃（应用后写入 <文件名>.edited.pptx，可以撤销）。回复侧栏的修改请求时传它的 request_id——它固定了用户当时看到的页面和版本，即使用户已经翻到别的页。对话里直接提出的修改则传 input 和 slide。每个要改的文本框给出完整的新段落列表；段内换行用 '\\n'；不改的段落一字不差保留。图表、表格、SmartArt、图片、页脚和动画保持原样。用户在侧栏编辑这份演示文稿时，用它代替 document_edit。",
+      "description": "为 .pptx 的某一页提出文本框的新文字。工具生成建议，此时尚未写入文件。如果 Office 侧栏可用，用户可比较修改前后的内容，并决定应用或放弃。应用后写入 <文件名>.edited.pptx，可以撤销。回复侧栏的修改请求时传它的 request_id——它固定了用户当时看到的页面和版本，即使用户已经翻到别的页。对话里直接提出的修改则传 input 和 slide。每个要改的文本框给出完整的新段落列表；段内换行用 '\\n'；不改的段落一字不差保留。图表、表格、SmartArt、图片、页脚和动画保持原样。用户在侧栏编辑这份演示文稿时，用它代替 document_edit。",
       "parameters": {
         "/properties/request_id": {
           "description": "侧栏修改请求里的 request_id。"
@@ -259,13 +259,13 @@
       "description": "处理 Office 演示文稿卡片和侧栏编辑器的操作，仅 Office 页面可调用。"
     },
     "document_open": {
-      "description": "把任务工作目录中的 .docx 或 .xlsx 显示为 Office 文件卡片。点击卡片可在侧栏编辑 Word 段落、Excel 单元格和普通公式。修改保存到副本。PowerPoint 请使用 presentation_open。"
+      "description": "为 .docx 或 .xlsx 准备 Office 文件卡片。如果用户的客户端显示编辑入口，可打开任务侧栏编辑器。请在回复中写一次准确的 input 路径。客户端提供文件入口时，用户可尝试用它打开或下载。Word 支持段落文字，Excel 支持普通单元格值和公式。修改保存为独立副本。PowerPoint 请使用 presentation_open。"
     },
     "document_read_section": {
       "description": "读取 Office 侧栏中一组 Word 段落或一块 Excel 单元格。给出 request_id 时读取用户发出请求的原始快照和修改要求。否则传 input，可另传 unit_id 和 range。结果包含可编辑状态、文本编号和版本。"
     },
     "document_propose_edit": {
-      "description": "提出 Word 或 Excel 修改供用户在侧栏核对并应用。回应侧栏请求时用 request_id。回应聊天中的要求时使用 document_read_section 返回的 input、unit_id、range 和 base_version。edits 写每个段落或单元格的 id 和完整的新 value，只修改用户要求的内容。"
+      "description": "生成 Word 或 Excel 修改建议，此时尚未写入文件。如果 Office 侧栏可用，用户可比较修改前后的内容，并决定应用或放弃。回应侧栏请求时用 request_id。回应聊天中的要求时使用 document_read_section 返回的 input、unit_id、range 和 base_version。edits 写每个段落或单元格的 id 和完整的新 value，只修改用户要求的内容。"
     }
   },
   "taskView": {

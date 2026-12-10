@@ -23,7 +23,7 @@ const TEXT = {
     syncExpired: 'Connection expired. Share the file again from the source task.',
     stripHidden: 'Hidden', stripFailed: 'Unavailable', stripBack: 'Previous slides', stripMore: 'Next slides',
     stripShow: (n) => `Show slide ${n}`,
-    sidebarOpened: 'Opened in the Office sidebar of the computer running this task.',
+    sidebarOpened: 'Requested the Office sidebar on the computer running this task.',
   },
   zh: {
     open: '打开', opening: '打开中…',
@@ -38,7 +38,7 @@ const TEXT = {
     syncExpired: '连接已过期，请在源任务重新共享。',
     stripHidden: '隐藏页', stripFailed: '不可用', stripBack: '上一批', stripMore: '下一批',
     stripShow: (n) => `查看第 ${n} 页`,
-    sidebarOpened: '已在执行任务的电脑上打开 Office 侧栏。',
+    sidebarOpened: '已向运行任务的电脑请求打开 Office 侧栏。',
   },
 };
 const app = new App({ name: 'Office', version: '1.0.0' }, {}, { autoResize: document.body.classList.contains('inline') });

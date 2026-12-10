@@ -63,7 +63,6 @@ MODEL_TOOLS.document_preview = async function (msg, args, ctx) {
   }
   // An already open sidebar page switches to this file; a newly opened one asks for the current file itself.
   toPage({ type: 'show', session: sessionId, docId: p.docId, page: p.page });
-  const unit = p.family === 'calc' && p.labels ? 'sheet' : p.family === 'impress' ? 'slide' : 'page';
   return {
     result: {
       shownIn: t('shownIn'),
@@ -72,7 +71,7 @@ MODEL_TOOLS.document_preview = async function (msg, args, ctx) {
       pageCount: p.pageCount,
       page: p.page,
       ...(p.labels ? { sheets: p.labels } : {}),
-      note: t('previewNote', unit, p.page, p.pageCount),
+      note: t('previewNote'),
     },
   };
 };

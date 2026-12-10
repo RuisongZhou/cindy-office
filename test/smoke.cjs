@@ -81,13 +81,17 @@ const session = { session_id: 'smoke', workdir: work, workdir_is_local: true, wo
 let callId = 0;
 let failures = 0;
 
-/** Call a tool; check it succeeded (or failed, with expectError) and return its data. */
-async function tool(label, name, args, expectError = false, context = session) {
+function callTool(name, args, context = session) {
   const id = `c${++callId}`;
-  const reply = await new Promise((resolve) => {
+  return new Promise((resolve) => {
     results.set(id, resolve);
     onHostMessage({ type: 'tool-call', callId: id, tool: name, args: { ...args, session_context: context } });
   });
+}
+
+/** Call a tool; check it succeeded (or failed, with expectError) and return its data. */
+async function tool(label, name, args, expectError = false, context = session) {
+  const reply = await callTool(name, args, context);
   const failed = !reply.ok || Boolean(reply.result && reply.result.isError);
   const ok = failed === expectError;
   if (!ok) failures++;
@@ -99,6 +103,25 @@ const ui = (label, op, args, expectError) => tool(label, 'presentation_ui', { op
 function check(label, ok, detail) {
   if (!ok) failures++;
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}${ok || detail === undefined ? '' : ` -> ${JSON.stringify(detail).slice(0, 300)}`}`);
+}
+
+function fileToolDescriptions() {
+  const manifest = require('../ghost.json');
+  const zh = require('../locales/zh-CN.json');
+  const en = require('../locales/en.json');
+  for (const name of ['document_preview', 'presentation_open', 'document_open']) {
+    const descriptions = [
+      [manifest.tools.find((entry) => entry.name === name)?.description, /\binput path\b/i, /click(?:ing)?\b[^.]*\bopens?\b|the user now sees/i],
+      [zh.tools?.[name]?.description, /input 路径/, /点击卡片|右侧栏|用户现在/],
+    ];
+    if (en.tools?.[name]) {
+      descriptions.push([en.tools[name].description, /\binput path\b/i, /click(?:ing)?\b[^.]*\bopens?\b|the user now sees/i]);
+    }
+    check(`i18n: ${name} descriptions give the input path without promising visibility`,
+      descriptions.every(([description, inputPath, oldPromise]) =>
+        typeof description === 'string' && inputPath.test(description) && !oldPromise.test(description)),
+      descriptions.map(([description]) => description));
+  }
 }
 
 async function presentation() {
@@ -1077,6 +1100,7 @@ async function revealPackages() {
 
 (async () => {
   try {
+    fileToolDescriptions();
     await tool('unknown tool refused', 'no_such_tool', {}, true);
     await tool('path outside the task folder refused', 'presentation_open', { input: '../outside.pptx' }, true);
     await msOfficeStaging();
@@ -1100,7 +1124,24 @@ async function revealPackages() {
     if (RENDER) {
       await tool('render a sheet', 'document_render', { input: 'budget.xlsx', pages: [1] });
       await tool('render a slide', 'document_render', { input: 'deck.pptx', pages: [1] });
-      await tool('preview: open deck.pptx', 'document_preview', { input: 'deck.pptx', page: 1 });
+      const preview = await tool('preview: open deck.pptx', 'document_preview', { input: 'deck.pptx', page: 1 });
+      check('preview: reports a sidebar request and preserves the legacy input field',
+        preview.input === 'deck.pptx' && !Object.hasOwn(preview, 'file') && /^Requested /.test(preview.shownIn) &&
+          typeof preview.note === 'string' && preview.note.trim().length > 0 &&
+          !/The user now sees|用户现在/i.test(preview.note) && /path you passed as input/.test(preview.note),
+        preview);
+      const originalTaskView = cindy.taskView;
+      try {
+        cindy.taskView = async () => ({ ok: false, message: 'no window' });
+        const unavailable = await callTool('document_preview', { input: 'deck.pptx', page: 1 });
+        check('preview: sidebar unavailable returns a fixed hint without the filename',
+          unavailable.ok === false && unavailable.errorCode === 'SIDEBAR_UNAVAILABLE' &&
+            /Include the path you passed as input once in your reply\./.test(unavailable.message) &&
+            unavailable.message.includes('document_render') && !unavailable.message.includes('deck.pptx'),
+          unavailable);
+      } finally {
+        cindy.taskView = originalTaskView;
+      }
       const pState = await ui('preview: list task previews', 'state', {});
       const page1 = await ui('preview: fetch page 1', 'page', { docId: pState.current, page: 1 });
       check('preview: deck page 1 returned SVG image via OfficeCLI',

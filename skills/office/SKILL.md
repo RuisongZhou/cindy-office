@@ -14,7 +14,7 @@ Look, convert, and recalculate (Microsoft Office when installed on macOS/Windows
 - `document_render` — pages, slides or sheets as images: the first two come back for you to see, every page is saved as a PNG path.
 - `document_convert` — convert modern `.docx/.xlsx/.pptx` to HTML (or `.pptx` to SVG) via OfficeCLI, or between native Office formats / PDF when Microsoft Office is installed; never overwrites unless asked.
 - `document_recalculate` — recompute every formula, store the results, and list error cells (Microsoft Excel when installed, otherwise bundled OfficeCLI for `.xlsx`).
-- `document_preview` — open the file for the user in the task's right sidebar; it reloads by itself after you edit the file.
+- `document_preview` — request a sidebar preview on the computer running the task. It refreshes after edits where the sidebar is visible. Include the known valid input path once when you reply.
 
 Read and edit `.docx/.xlsx/.pptx` (bundled OfficeCLI, ready out of the box):
 
@@ -26,13 +26,13 @@ Read and edit `.docx/.xlsx/.pptx` (bundled OfficeCLI, ready out of the box):
 
 Edit Word and Excel together with the user (`.docx`, `.xlsx`):
 
-- `document_open` shows an Office file card. The user can click the file name to open the sidebar editor or click a paragraph group or worksheet to go straight to it.
+- `document_open` prepares an Office file card. If the card offers editing, the user can open the file or jump to a paragraph group or worksheet in the sidebar.
 - `document_read_section` reads an editable section and its version. For a request from the sidebar, pass its `request_id` to read the exact saved snapshot and instruction.
 - `document_propose_edit` returns edits for the user to review. For a sidebar request, use the same `request_id`. For an edit requested in chat, first read the section, then pass `input`, `unit_id`, the Excel `range` if any, and the exact `base_version`. Include only changed items as `{id, value}`; Word takes complete plain paragraph text and Excel takes a cell value or an ordinary formula beginning with `=`. Let the user apply the proposal in the sidebar. Applied changes go to the edited copy alongside the original.
 
 Edit slides together with the user (`.pptx`):
 
-- `presentation_open` — show a deck as a card with slide thumbnails. Clicking the file name opens the **Office** sidebar editor, and clicking a thumbnail goes to that slide. Right-click the task and choose **Office** to reopen the editor when the card is out of view.
+- `presentation_open` — prepare a deck card with slide thumbnails. If the card offers editing, the user can open the deck or jump to a slide in the **Office** sidebar.
 - `presentation_read_slide` — the text boxes of one slide (shape_id, role, paragraphs, version).
 - `presentation_propose_slide_edit` — propose new text for one slide. Nothing is written until the user applies it in the editor.
 
@@ -42,7 +42,9 @@ When a message says it is a change request from the Office editor in the sidebar
 
 ## Show the finished file to the user
 
-When you create or finish a `.pptx`, `.docx` or `.xlsx` for the user to look at, by any route (`make_pptx`, a python script, another skill), open it with this plugin before you answer, so the user gets the whole file and an **Edit** button instead of a single page: `presentation_open` for a deck, `document_open` for Word and Excel. Do it once the file is final, not after every intermediate save, and skip scratch files the user did not ask to see. Use `document_preview` instead only when the user asks to see the file in the sidebar right away. Do not list rendered page images in place of this; render pages (`document_render`) only to check layout yourself.
+When a `.pptx`, `.docx` or `.xlsx` is ready for the user, call `presentation_open` for PowerPoint or `document_open` for Word and Excel, regardless of how you created it. Do this once for the finished file and skip scratch files. Use `document_preview` when the user explicitly asks for a sidebar preview. Use `document_render` to inspect pages yourself. Do not substitute a list of rendered page images for the open tool call or the file path.
+
+Include the exact, known valid task-relative input path once in your reply, even if the card or preview tool call fails. If an edited copy exists, you may include its path too. The user can edit where the card or sidebar offers an edit action. If the client offers a file action, the user can try opening or downloading the file there. When the user says they are viewing from another computer, give the path first and explain that the card or sidebar may be unavailable.
 
 ## Choosing how to work
 

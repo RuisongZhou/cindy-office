@@ -154,7 +154,7 @@
     },
     {
       "name": "document_preview",
-      "description": "Open a Word, Excel, PowerPoint or PDF file from the task's working folder in the Office tab of this task's right sidebar, rendered with Microsoft Office when installed (otherwise bundled OfficeCLI for modern .docx/.xlsx/.pptx). The user can page through it, zoom and switch between files previewed in this task, and the preview reloads by itself when the file changes, so it can stay open while you edit the file. Use when the user wants to look at a document; to check the layout yourself use document_render.",
+      "description": "Request an Office sidebar preview of a Word, Excel, PowerPoint or PDF file on the computer running the task. Uses Microsoft Office when installed, or bundled OfficeCLI for modern .docx/.xlsx/.pptx. The preview refreshes after file changes where the sidebar is visible. Users viewing the task from another computer may miss the preview. Include the exact input path once in your reply. If the client offers a file action, the user can try opening or downloading the file there. To check the pages yourself, use document_render.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -449,7 +449,7 @@
     },
     {
       "name": "presentation_open",
-      "description": "Show a .pptx from the task's working folder in your reply as a card: file name, slide count and a row of small slides. Clicking a slide opens the deck at that slide in the Office tab of the right sidebar, where the user edits slide text and can ask you to change one slide; your proposals come back through presentation_propose_slide_edit. Use after you create a deck or when the user gives you one to work on together. Changes are saved to a copy (<name>.edited.pptx); the original is never changed.",
+      "description": "Prepare a card for a .pptx in the task's working folder with its file name, slide count and thumbnails. If the user's client shows an edit action, they can open the deck in the Office sidebar, edit slide text and review proposals from presentation_propose_slide_edit. Include the exact input path once in your reply. If the client offers a file action, the user can try opening or downloading the file there. Use after creating a deck or to work on one together. Changes save to a separate copy (<name>.edited.pptx).",
       "parameters": {
         "type": "object",
         "properties": {
@@ -495,7 +495,7 @@
     },
     {
       "name": "presentation_propose_slide_edit",
-      "description": "Propose new text for text boxes on ONE slide of a .pptx. Nothing is written: the proposal appears in the Office tab of the right sidebar with a before/after view, and the user applies or discards it there (applied changes go to <name>.edited.pptx and can be undone). Answer a sidebar change request with its request_id — it pins the slide and version the user saw, even if they have moved on. For a change asked for in chat, pass input and slide instead. Give each changed text box's complete new paragraph list; '\\n' inside a paragraph is a line break; keep unchanged paragraphs word for word. Charts, tables, SmartArt, pictures, footers and animations are left as they are. Use this instead of document_edit whenever the user is editing the deck in the sidebar.",
+      "description": "Propose new text for text boxes on ONE slide of a .pptx. The tool prepares a proposal without writing to the file. If the Office sidebar is available, the user can compare the changes and apply or discard them there. Applied changes go to <name>.edited.pptx and can be undone. Answer a sidebar change request with its request_id — it pins the slide and version the user saw, even if they have moved on. For a change asked for in chat, pass input and slide instead. Give each changed text box's complete new paragraph list; '\\n' inside a paragraph is a line break; keep unchanged paragraphs word for word. Charts, tables, SmartArt, pictures, footers and animations are left as they are. Use this instead of document_edit whenever the user is editing the deck in the sidebar.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -553,7 +553,7 @@
     },
     {
       "name": "document_open",
-      "description": "Open a .docx or .xlsx as an Office file card. The user clicks the card to open the task sidebar editor. Word supports paragraph text and Excel supports ordinary cell values and formulas. Changes save to a separate edited copy. For PowerPoint use presentation_open.",
+      "description": "Prepare an Office file card for a .docx or .xlsx. If the user's client shows an edit action, they can open the task sidebar editor. Include the exact input path once in your reply. If the client offers a file action, the user can try opening or downloading the file there. Word supports paragraph text and Excel supports ordinary cell values and formulas. Changes save to a separate edited copy. For PowerPoint use presentation_open.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -605,7 +605,7 @@
     },
     {
       "name": "document_propose_edit",
-      "description": "Propose Word or Excel edits for user review in the Office sidebar. Use request_id for a sidebar request. For a chat request, use input, unit_id and range from document_read_section, with its exact base_version. Replace only items requested by the user. The user sees before/after and can apply or discard. Use this instead of document_edit during a sidebar editing session.",
+      "description": "Prepare Word or Excel edits without writing to the file. If the Office sidebar is available, the user can compare the changes and apply or discard them there. Use request_id for a sidebar request. For a chat request, use input, unit_id and range from document_read_section, with its exact base_version. Replace only items requested by the user. Use this instead of document_edit during a sidebar editing session.",
       "parameters": {
         "type": "object",
         "properties": {
