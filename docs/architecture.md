@@ -57,6 +57,15 @@ Worker requests carry the permission snapshot from dispatch. A later observation
 a request already submitted to the worker. Panel saves are user edits to sibling `.edited`
 copies, including after a user-picked file is adopted by an AI task.
 
+The receiving Office Files list gets source names from approved sync peers and polls while
+the panel is visible, every 30 seconds after successful requests. Refreshes wait up to 10 seconds
+for each peer in parallel. Failed peers keep their last-seen entries marked as stale and
+consecutive failures space refreshes 30, 60, then 120 seconds apart. The existing inbox protocol allows
+an optional expiry marker. Recently expired entries stay visible for about 10 minutes as
+in-memory display metadata, with no access to file operations. Older peers can omit the marker.
+Known limitation: there are no push notifications. The receiver discovers shares by opening
+Office Files and letting the list refresh.
+
 PPT saves serialize by canonical source within one plugin worker process. First saves use an
 exclusive link or an exclusive copy where links are unsupported, and recheck the parent and
 source fingerprint before retrying a name collision. The link is the preferred publication path.

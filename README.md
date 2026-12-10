@@ -49,11 +49,18 @@ It also installs an **office** skill that tells the AI how to edit Office files 
 
 ### Device sync prototype
 
-Use `office_sync_share` to grant one device access to a local DOCX or XLSX for 15 minutes. Grants are read-only by default. With explicit write access, `office_sync_edit` can read a section and save edits to a copy using the returned version. The issuing task can revoke the grant with `office_sync_revoke`. Write access follows the task state at sharing and any later state Office observes. If the share becomes read-only, including after the source plugin restarts, share it again to restore editing.
+1. **Set up both computers.** Install Office from the same source, enable device sync, and approve the receiving device in Cindy. Keep both computers online.
+2. **Ask the AI in the source task to share.** Name the PPTX, DOCX or XLSX and the receiving computer. Shares start read-only. Say explicitly if you want to edit. For example, “Share `report.docx` with my MacBook so I can edit it.”
+3. **Open the file on the receiving computer.** Choose **Office Files (Office 文件)** from the right sidebar's **+** menu, or from the context menu on a local task where the entry is available. Use the **+** menu for remote-device tasks, guests, archived tasks or restricted tasks. Shared files appear at the top with their source computer, access mode and time remaining. Presentations use the slide editor, and Word and Excel use the document editor.
+4. **Save on the source computer.** Save and Undo affect an edited copy beside the original on the source computer. The share lasts 15 minutes. The panel marks recently expired shares for about 10 minutes.
 
-To exercise the Word or Excel channel on one machine, use `peer: "loopback"` in the same task.
+- **The file is missing.** Check the plugin source, sync settings, device approval and connection on both computers. Open the panel and allow it to refresh, or click Refresh.
+- **The share expired.** Ask the AI in the source task to share it again.
+- **The share is read-only.** Ask for editable access in the source task. Write access follows the task state at sharing and any later state Office observes. If the share becomes read-only, including after a source plugin restart, share it again to restore editing.
 
-To edit a shared file by hand on the other computer, install Office from the same source and enable device sync on both computers. In the task containing the PPTX, DOCX or XLSX, use `office_sync_share` to select a file and its receiving computer. Set `writable: true` when editing is authorized. On the receiving computer, right-click any task and choose **Office 文件**: shared files are listed at the top, above the task's own files. **Office Files** in the right sidebar's **+** menu belongs to no task: it shows the same shared files and home-folder list for editing by hand; asking the AI about a home-folder file starts a new task, "Office · <file name>", where the AI works, and its proposal comes back to this panel for you to review (for a shared file, ask from a task on the source computer). Shared files name their folder on the source computer. Presentations open in the slide editor, Word and Excel files in the document editor. Save and Undo operate on the edited copy on the source computer. Share the file again when the grant expires.
+The **+** menu panel belongs to no task and also shows home-folder files. Asking the AI about a home-folder file starts an “Office · <file name>” task whose proposals return to the panel. To ask the AI about a shared file, use the task on the source computer.
+
+For Word and Excel, `office_sync_edit` can read a section and save edits to a copy with the returned version. Use `peer: "loopback"` in the same task to test on one computer. The issuing task can revoke a share with `office_sync_revoke`.
 
 ## Requirements
 

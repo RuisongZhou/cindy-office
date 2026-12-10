@@ -17,8 +17,14 @@
       open: 'Open', up: 'Up one folder', home: 'Home', task: 'Task', desktop: 'Desktop', documents: 'Documents', downloads: 'Downloads', reload: 'Refresh',
       panelNote: 'Not part of a task. Edit by hand, or ask the AI: a new task is started for that file and its proposal shows up here for you to review.',
       sharedTitle: 'Shared from other computers',
+      sharedEmpty: 'File on another computer? Ask the AI in the source task to share it with this computer.',
       readOnly: 'Read-only',
-      from: (device, folder, minutes) => `from ${device} · ${folder ? `in ${folder}` : 'in its task folder'} · ${minutes} min left`,
+      editable: 'Editable', otherComputer: 'Another computer',
+      shareExpired: 'Share expired. Share the file again from its source task.',
+      shareUnavailable: 'This share is no longer available. Ask the source task to share the file again.',
+      shareStale: 'Could not refresh right now',
+      from: (device, folder) => `from ${device}${folder ? ` · in ${folder}` : folder === '' ? ' · in its task folder' : ''}`,
+      minutesLeft: (minutes) => `${minutes} min left`,
       reveal: 'Show in folder', openFolder: 'Open this folder in the file manager',
       truncated: (n) => `Showing the first ${n} items of this folder.`,
       fellBack: 'The last folder is gone; showing your home folder.',
@@ -44,8 +50,14 @@
       open: '已打开', up: '上一级', home: '用户目录', task: '任务目录', desktop: '桌面', documents: '文稿', downloads: '下载', reload: '刷新',
       panelNote: '这里不属于任何任务，可以手动编辑；也可以直接请 AI 修改，插件会为这个文件新建一个任务，AI 的修改建议回到这里由你确认。',
       sharedTitle: '其他电脑共享来的',
+      sharedEmpty: '文件在另一台电脑上？让源任务里的 AI 把文件共享给这台电脑。',
       readOnly: '只读',
-      from: (device, folder, minutes) => `来自 ${device} · ${folder ? `位于 ${folder}` : '位于任务目录'} · 还剩 ${minutes} 分钟`,
+      editable: '可编辑', otherComputer: '另一台电脑',
+      shareExpired: '共享已过期，请在源任务重新共享。',
+      shareUnavailable: '此共享已不可用，请在源任务重新共享。',
+      shareStale: '暂时无法刷新',
+      from: (device, folder) => `来自 ${device}${folder ? ` · 位于 ${folder}` : folder === '' ? ' · 位于任务目录' : ''}`,
+      minutesLeft: (minutes) => `还剩 ${minutes} 分钟`,
       reveal: '打开所在目录', openFolder: '打开此文件夹',
       truncated: (n) => `只显示这个文件夹的前 ${n} 项。`,
       fellBack: '上次的文件夹已不存在，已回到用户目录。',
@@ -73,7 +85,18 @@
   const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
   let folder = null;   // the listed folder: { dir, crumbs, parent, home, workdir, shortcuts, folders, files, truncated, fellBack }
-  let shared = [];     // files other computers shared with this one; empty when none or unreachable
+  let shared = [];     // Last successfully fetched list of files shared with this computer.
+  let sharedRequest = null;
+  let sharedTimer = 0;
+  let lastSharedRefresh = -Infinity;
+  let sharedFailures = 0;
+  let lastSharedSection = null;
+  let lastSharedKey = '';
+  let panelVisible = typeof IntersectionObserver !== 'function';
+  let panelObserver;
+  const lifetime = new AbortController();
+  let teardownSignalAttached = false;
+  const SHARE_REFRESH_MS = 30000;
   let history = [];    // visited folder paths for Back navigation
   let histIndex = -1;
   let loadSeq = 0;
@@ -120,6 +143,7 @@
   const panelKind = () => P.embed?.kind === 'remote-ppt';
   const enabled = () => P.embed?.kind === 'sidebar' || panelKind();
   const isOpen = () => !panel.hidden;
+  const canRefreshShared = () => !lifetime.signal.aborted && enabled() && panelVisible && !document.hidden;
 
   function shortcutLabel(key) {
     const t = T();
@@ -313,6 +337,49 @@
     return copy.sort((a, b) => collator.compare(a.name, b.name));
   }
 
+  function renderShared() {
+    const section = panel.querySelector('.fb-shared');
+    if (!isOpen() || !section) return;
+    const t = T();
+    const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+    const now = Date.now();
+    const available = shared.map((doc) => ({ doc, ...window.describeOfficeShare(doc, now) })).filter((item) => item.visible);
+    const matches = available.filter(({ doc }) => (filterKind === 'all' || filterKind === (doc.editor || 'ppt')) &&
+      words.every((word) => doc.name.toLowerCase().includes(word)));
+    const key = JSON.stringify([P.lang, available.length > 0, opening, P.doc?.docId, matches]);
+    if (section === lastSharedSection && key === lastSharedKey) return;
+    lastSharedSection = section;
+    lastSharedKey = key;
+    const focused = section.contains(document.activeElement) ? document.activeElement.dataset.shareId : null;
+
+    if (!available.length) {
+      section.replaceChildren(h('div', { class: 'fb-hint', text: t.sharedEmpty }));
+      return;
+    }
+    if (!matches.length) {
+      section.replaceChildren();
+      return;
+    }
+    const rows = matches.map(({ doc, expired, minutes, mode }) => {
+      const kind = doc.editor || 'ppt';
+      const isCurrent = !expired && P.doc?.docId === doc.docId;
+      const source = t.from(cleanSyncDeviceName(doc.device, t.otherComputer), relativeSyncPath(doc.folder));
+      const sub = [source, expired ? t.shareExpired : t.minutesLeft(minutes), doc.stale ? t.shareStale : ''].filter(Boolean).join(' · ');
+      return h('button', {
+        class: `fb-row${isCurrent ? ' current' : ''}${expired ? ' expired' : ''}${doc.stale ? ' stale' : ''}`,
+        type: 'button', role: 'listitem', title: sub, 'data-share-id': doc.docId,
+        'aria-disabled': expired ? 'true' : null, disabled: Boolean(opening), onclick: () => chooseShared(doc),
+      },
+      h('span', { class: `fb-badge ${kind}`, text: t.badge[kind] }),
+      h('span', { class: 'fb-text' }, h('span', { class: 'fb-name', text: doc.name }), h('span', { class: 'fb-sub', text: sub })),
+      expired ? null : h('span', { class: 'fb-tag fb-share-badge', text: mode === 'editable' ? t.editable : t.readOnly }));
+    });
+    const lastCrumb = folder?.crumbs.at(-1);
+    section.replaceChildren(h('div', { class: 'fb-group', text: t.sharedTitle }), ...rows,
+      ...(lastCrumb ? [h('div', { class: 'fb-group', text: crumbLabel(lastCrumb, folder.crumbs.length - 1) })] : []));
+    if (focused) rows.find((row) => row.dataset.shareId === focused)?.focus({ preventScroll: true });
+  }
+
   function renderList() {
     const t = T();
     const list = panel.querySelector('.fb-list');
@@ -323,31 +390,7 @@
     const match = (text) => words.every((w) => text.toLowerCase().includes(w));
     const matchKind = (kind) => filterKind === 'all' || kind === filterKind;
     const current = P.doc && P.docs.find((d) => d.docId === P.doc.docId);
-    const rows = [];
-
-    const sharedShown = shared.filter((d) => d.expiresAt > Date.now() && match(d.name) && matchKind(d.editor || 'ppt'));
-    if (sharedShown.length) {
-      rows.push(h('div', { class: 'fb-group', text: t.sharedTitle }));
-      rows.push(...sharedShown.map((d) => {
-        const kind = d.editor || 'ppt';
-        const isCurrent = Boolean(current && current.docId === d.docId);
-        const device = d.device || String(d.path || '').split(' · ').slice(1).join(' · ') || '';
-        const minutes = Math.max(1, Math.round((d.expiresAt - Date.now()) / 60000));
-        const source = t.from(device, d.folder, minutes);
-        const sub = d.readOnly === true ? `${source} · ${t.readOnly}` : source;
-        return h('button', {
-          class: `fb-row${isCurrent ? ' current' : ''}`, type: 'button', role: 'listitem', title: sub,
-          disabled: Boolean(opening), onclick: () => chooseShared(d),
-        },
-        h('span', { class: `fb-badge ${kind}`, text: t.badge[kind] }),
-        h('span', { class: 'fb-text' }, h('span', { class: 'fb-name', text: d.name }), h('span', { class: 'fb-sub', text: sub })),
-        opening === d.docId ? h('span', { class: 'fb-tag', text: t.opening }) : isCurrent ? h('span', { class: 'fb-tag', text: t.open }) : null);
-      }));
-      if (folder) {
-        const lastCrumb = folder.crumbs[folder.crumbs.length - 1];
-        rows.push(h('div', { class: 'fb-group', text: crumbLabel(lastCrumb, folder.crumbs.length - 1) }));
-      }
-    }
+    const rows = [h('div', { class: 'fb-shared', role: 'presentation' })];
 
     if (error) {
       if (countEl) countEl.textContent = '';
@@ -387,6 +430,7 @@
       }));
     }
     list.replaceChildren(...rows);
+    renderShared();
     if (note) {
       const text = folder && !loading ? [folder.fellBack ? t.fellBack : '', folder.truncated ? t.truncated(folder.folders.length + folder.files.length) : ''].filter(Boolean).join(' ') : '';
       note.textContent = text;
@@ -438,9 +482,28 @@
     return go(history[histIndex], { fromHistory: true });
   }
 
+  function scheduleShared() {
+    clearTimeout(sharedTimer);
+    if (!canRefreshShared() || sharedRequest) return;
+    const delay = SHARE_REFRESH_MS * 2 ** Math.min(2, Math.max(0, sharedFailures - 1));
+    sharedTimer = setTimeout(loadShared, Math.max(0, delay - (Date.now() - lastSharedRefresh)));
+  }
+
   function loadShared() {
-    // Shares arrive over device sync and may take a few seconds; the folder shows first.
-    P.ask('shared', {}).then((data) => { shared = data.docs || []; }, () => { shared = []; }).finally(renderList);
+    if (!canRefreshShared() || sharedRequest) return;
+    renderShared();
+    sharedRequest = P.ask('shared', {}).then((data) => {
+      shared = data.docs || [];
+      sharedFailures = data.refreshFailed ? Math.min(sharedFailures + 1, 3) : 0;
+    }, () => {
+      shared = shared.map((doc) => ({ ...doc, stale: true }));
+      sharedFailures = Math.min(sharedFailures + 1, 3);
+    }).finally(() => {
+      sharedRequest = null;
+      lastSharedRefresh = Date.now();
+      if (canRefreshShared()) renderShared();
+      scheduleShared();
+    });
   }
 
   /** Show the list where the user left it (or in `targetDir`); read again each time, since files change. */
@@ -450,7 +513,7 @@
     document.body.classList.add('browsing');
     panel.hidden = false;
     render();
-    loadShared();
+    scheduleShared();
     const dir = typeof targetDir === 'string' && targetDir ? targetDir : (folder ? folder.dir : '');
     return go(dir, { fromHistory: Boolean(!targetDir && folder && history[histIndex] === folder.dir) });
   }
@@ -487,9 +550,22 @@
     try { await P.ask('reveal', { path: target }); } catch (e) { P.setStatus((e && e.message) || T().failed, true); }
   }
   const choose = (file) => openWith(file.path, () => P.ask('open-file', { path: file.path }));
-  const chooseShared = (doc) => openWith(doc.docId, async () => { await P.refreshList(); return { docId: doc.docId }; });
+  const chooseShared = (doc) => {
+    if (window.describeOfficeShare(doc).expired) {
+      renderShared();
+      return P.setStatus(T().shareExpired, true);
+    }
+    return openWith(doc.docId, async () => {
+      const { docs } = await P.refreshList();
+      if (window.describeOfficeShare(doc).expired) throw new Error(T().shareExpired);
+      if (!docs.some((item) => item.docId === doc.docId)) throw new Error(T().shareUnavailable);
+      return { docId: doc.docId };
+    });
+  };
 
-  button.addEventListener('click', () => (isOpen() ? close() : open()));
+  const listenerOptions = { signal: lifetime.signal };
+  button.addEventListener('click', () => (isOpen() ? close() : open()), listenerOptions);
+  document.addEventListener('visibilitychange', scheduleShared, listenerOptions);
   document.addEventListener('keydown', (e) => {
     if (!isOpen()) return;
     if (e.key === 'Escape') {
@@ -514,11 +590,15 @@
       e.preventDefault();
       go(folder.parent);
     }
-  });
+  }, listenerOptions);
 
   // A "Choose a file" button on the empty page.
   const emptyButton = h('button', { class: 'browse small', type: 'button', hidden: true, onclick: () => open() });
   P.els.empty.append(emptyButton);
+  lifetime.signal.addEventListener('abort', () => {
+    clearTimeout(sharedTimer);
+    panelObserver?.disconnect();
+  }, { once: true });
 
   window.OfficeFileBrowser = {
     open, close, isOpen,
@@ -526,10 +606,25 @@
     backToFile: close,
     /** Called by task.js once the page knows what it is (and on locale updates). */
     setup() {
+      if (!teardownSignalAttached && P.embed?.signal) {
+        teardownSignalAttached = true;
+        if (P.embed.signal.aborted) lifetime.abort();
+        else P.embed.signal.addEventListener('abort', () => lifetime.abort(), { once: true });
+      }
+      if (lifetime.signal.aborted) return;
       button.hidden = !enabled();
       emptyButton.hidden = !enabled();
       emptyButton.textContent = T().emptyButton;
       render();
+      if (enabled() && !panelObserver && typeof IntersectionObserver === 'function') {
+        // Cindy can hide a mounted sidebar tab without hiding the application window.
+        panelObserver = new IntersectionObserver(([entry]) => {
+          panelVisible = entry.isIntersecting && entry.intersectionRatio > 0;
+          scheduleShared();
+        });
+        panelObserver.observe(document.body);
+      }
+      scheduleShared();
     },
   };
 })();

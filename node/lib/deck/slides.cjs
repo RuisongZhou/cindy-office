@@ -65,11 +65,16 @@ async function openDeck(params) {
   const shownPages = visible.filter((s) => s.page).length;
   warmAhead({ ...record, family: 'impress' }, Math.max(0, ((slide && slide.page) || 1) - 1), shownPages);
   const first = deck.info.slides[0] ? pptx.slideModel(deck.files, deck.info, deck.info.slides[0]) : null;
+  let saveTo;
+  if (params.includeSaveTarget) {
+    try { saveTo = saveTarget(record); } catch { /* The optional name is advisory. */ }
+  }
   return {
     docId, name: record.name, path: record.display, slideCount: deck.info.slides.length,
     hiddenCount: deck.info.slides.filter((s) => s.hidden).length,
     slideId: slide ? slide.slideId : null, slide: slide ? slide.number : null,
     title: first ? first.title : '', editing: editingDisplay(record), readOnly: record.readOnly,
+    ...(saveTo ? { saveTo } : {}),
   };
 }
 

@@ -75,8 +75,7 @@
     if (m.type === 'progress') { if (entry && entry.onProgress) entry.onProgress(m.message); return; }
     if (m.type === 'result') {
       if (!entry) return;
-      pending.delete(m.reqId);
-      clearInterval(entry.timer);
+      entry.cleanup();
       if (m.ok) entry.resolve(m.data);
       else entry.reject(Object.assign(new Error(m.message || t.failed), { code: m.code }));
       return;
@@ -99,20 +98,32 @@
     return channelRequest(op, fields, onProgress);
   }
 
-  function channelRequest(op, fields, onProgress) {
+  function channelRequest(op, fields, onProgress, { timeout, signal } = {}) {
     const reqId = (crypto.randomUUID && crypto.randomUUID()) || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
     const message = Object.assign({ to: 'brain', reqId, session, op }, fields || {});
     return new Promise((resolve, reject) => {
       const entry = { resolve, reject, onProgress, acked: false, started: Date.now() };
+      let deadline;
+      const fail = (message) => { entry.cleanup(); reject(new Error(message)); };
+      const abort = () => fail(t.failed);
+      entry.cleanup = () => {
+        pending.delete(reqId);
+        clearInterval(entry.timer);
+        clearTimeout(deadline);
+        signal?.removeEventListener('abort', abort);
+      };
+      if (signal?.aborted) return abort();
       pending.set(reqId, entry);
+      signal?.addEventListener('abort', abort, { once: true });
+      if (timeout) deadline = setTimeout(() => fail(t.failed), timeout);
       const post = () => { if (!entry.acked && pending.has(reqId)) channel.postMessage(message); };
       wake().then(post);
       entry.timer = setInterval(() => {
         const age = Date.now() - entry.started;
         if (!entry.acked && age > 20000) {
-          clearInterval(entry.timer); pending.delete(reqId); reject(new Error(t.notRunning));
+          fail(t.notRunning);
         } else if (entry.acked && age > 16 * 60 * 1000) {
-          clearInterval(entry.timer); pending.delete(reqId); reject(new Error(t.failed));
+          fail(t.failed);
         } else if (!entry.acked) {
           wake().then(post);
         }

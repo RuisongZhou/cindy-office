@@ -960,7 +960,7 @@
     },
     {
       "name": "office_sync_status",
-      "description": "List Cindy sync peers for the experimental Office channel. Use only when the user requests an Office sync test, remote share, or remote edit.",
+      "description": "List approved devices when the user wants to access or edit an Office file on another computer, or requests a sync test. Asking to open or edit elsewhere is a reason to ask about sharing, not permission to share. Share only when explicitly requested or confirmed. Confirm the receiving device and mode, defaulting to read-only. Set writable:true only when the user explicitly asks to edit. Explain the prerequisites in the note if the device is missing.",
       "parameters": {
         "type": "object",
         "properties": {},
@@ -970,7 +970,7 @@
     },
     {
       "name": "office_sync_share",
-      "description": "Grant one explicitly selected device access to one DOCX, XLSX or PPTX in this local task for 15 minutes. Only use when the user explicitly names the file and device. Ask for writable access only when explicitly requested. This grant permits the selected device to save to an edited copy until revoked or expired. The file appears at the top of the file list in the receiving device's Office 文件 tab, where the user can view and edit it.",
+      "description": "Call only when the user explicitly requests sharing or explicitly agrees after being asked. If the user only asks to open or edit a file on another computer, ask whether they want to share it. Share one DOCX, XLSX or PPTX from this local task with the confirmed device for 15 minutes. Confirm the requested mode, defaulting to read-only. Set writable:true only when the user explicitly asks to edit. Report the receiving device, file, actual mode, expiry, expected save location when editable, and how to open it from the returned fields.",
       "parameters": {
         "type": "object",
         "properties": {

@@ -131,6 +131,12 @@ function requireTaskFolder(record, ctx) {
   if (realpath(ctx.workdir || '') !== record.root) fail('NOT_LOCAL', 'deckNotLocal');
 }
 
+function copyTarget(record, file) {
+  const ext = path.extname(record.path);
+  return file.file === record.editPath ? file.file
+    : util.firstFreePath(path.dirname(record.path), path.basename(record.path, ext) + '.edited', ext);
+}
+
 async function open(params) {
   await housekeeping();
   const sessionId = checkSession(params.sessionId);
@@ -157,7 +163,12 @@ async function open(params) {
       const mine = Object.entries(index).filter(([, r]) => r.sessionId === sessionId).sort((a, b) => b[1].lastUsed - a[1].lastUsed);
       for (const [id] of mine.slice(MAX_DOCS_PER_SESSION)) delete index[id];
     });
-    return { docId, name: record.name, path: record.display, kind: editor, unitId, units: file.model.units, editing: record.editDisplay || null };
+    let saveTo;
+    if (params.includeSaveTarget) {
+      try { saveTo = { name: path.basename(copyTarget(record, file)) }; } catch { /* The optional name is advisory. */ }
+    }
+    return { docId, name: record.name, path: record.display, kind: editor, unitId, units: file.model.units, editing: record.editDisplay || null,
+      ...(saveTo ? { saveTo } : {}) };
   });
 }
 
@@ -185,9 +196,7 @@ function state(params) {
     let lastUnitId = record.lastUnitId;
     try { if (view && lastUnitId) lastUnitId = file.model.viewOf(lastUnitId); } catch { lastUnitId = null; }
     // Where saves go: the edited copy being shown, or the name the first save will take.
-    const ext = path.extname(record.path);
-    const target = file.file === record.editPath ? file.file
-      : util.firstFreePath(path.dirname(record.path), path.basename(record.path, ext) + '.edited', ext);
+    const target = copyTarget(record, file);
     return {
       docId: params.docId, name: record.name, path: record.display, kind: record.editor,
       editing: file.file === record.editPath ? record.editDisplay : null,
@@ -299,9 +308,8 @@ function changesFor(edits, model) {
 
 async function commit(record, params, old, next, file, bytes, snapshot) {
   const dir = path.dirname(record.path);
-  const ext = path.extname(record.path);
   const replacing = file.file === record.editPath;
-  const target = replacing ? file.file : util.firstFreePath(dir, path.basename(record.path, ext) + '.edited', ext);
+  const target = copyTarget(record, file);
   verifyRecordedFile(record);
   verifyEditedTarget(record, target);
   const version = hash(bytes);

@@ -46,6 +46,14 @@ When a `.pptx`, `.docx` or `.xlsx` is ready for the user, call `presentation_ope
 
 Include the exact, known valid task-relative input path once in your reply, even if the card or preview tool call fails. If an edited copy exists, you may include its path too. The user can edit where the card or sidebar offers an edit action. If the client offers a file action, the user can try opening or downloading the file there. When the user says they are viewing from another computer, give the path first and explain that the card or sidebar may be unavailable.
 
+## Editing on another computer
+
+Offer device sharing when the user wants to edit on another computer, asks how to edit on their current computer, or is explicitly viewing the task from another computer. The client note can name the computer they are using. If the user has not requested sharing, mention the option once and wait. When they only need a copy, give the known file path so they can try the client's file link.
+
+1. Use `office_sync_status` to list approved devices. Match the receiver by name and ask the user to choose if there are multiple possible matches or no clear match. If the device is missing, say so. Both computers need Office from the same source, device sync enabled, and an approved connection in Cindy.
+2. Confirm whether they want read-only or editable access. Call `office_sync_share` for the requested file and confirmed device. Default to read-only and set `writable: true` only when the user explicitly asks to edit.
+3. In the user's language, briefly report the receiving computer, file, actual mode, expiry, and where to open it. If editable, give the expected copy name when available and say it is saved beside the original on the source computer. After expiry, share again from the source task when requested.
+
 ## Choosing how to work
 
 - New document from content: Cindy's built-in `make_docx`, `make_pptx`, `make_xlsx` and `render_pdf` are the quickest.

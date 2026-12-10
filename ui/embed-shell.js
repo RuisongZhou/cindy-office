@@ -43,6 +43,7 @@ const TEXT = {
 };
 const app = new App({ name: 'Office', version: '1.0.0' }, {}, { autoResize: document.body.classList.contains('inline') });
 const lifetime = new AbortController();
+E.signal = lifetime.signal;
 let deck = null;
 let documentCard = null;
 let ctx = {};
@@ -75,29 +76,23 @@ async function tool(name, args, onProgress, timeout) {
 }
 
 const callRemote = window.createRemotePptTransport(
-  (args, onProgress, timeout) => tool('office_remote_ppt_ui', args, onProgress, timeout),
+  (args, onProgress, timeout) => tool('office_remote_ppt_ui', args, onProgress, args.op === 'state' ? 20000 : timeout),
   () => new Error(T().syncExpired),
+  () => P.doc?.docId,
 );
 
-// Files other computers shared with this one, as last read for the editor tab's file list.
-// Requests about them travel over device sync; everything else stays with the task.
-let shared = [];
-const isShared = (docId) => typeof docId === 'string' && shared.some((d) => d.docId === docId);
-
 async function call(op, fields, onProgress, timeout) {
-  if (remotePpt) return callRemote(op, fields, onProgress, timeout);
+  if (remotePpt) {
+    if (op === 'shared') return callRemote('state', fields, onProgress, timeout);
+    const data = await callRemote(op, fields, onProgress, timeout);
+    return op === 'state' ? { ...data, docs: callRemote.openableFiles() } : data;
+  }
   if (sidebar) {
-    if (op === 'shared') {
-      const data = await callRemote('state', {}, onProgress, timeout);
-      shared = (data.docs || []).map((d) => ({ ...d, remote: true }));
-      return { docs: shared };
-    }
-    if (isShared(fields?.docId)) return callRemote(op, fields, onProgress, timeout);
+    if (op === 'shared') return callRemote('state', {}, onProgress, timeout);
+    if (callRemote.has(fields?.docId)) return callRemote(op, fields, onProgress, timeout);
     if (op === 'state') {
       const local = await tool('presentation_ui', { ...fields, op }, onProgress, timeout);
-      // Expired shares drop out of the list; the task's files keep their order.
-      shared = shared.filter((d) => d.expiresAt > Date.now());
-      return { ...local, docs: [...local.docs, ...shared] };
+      return { ...local, docs: [...local.docs, ...callRemote.openableFiles()] };
     }
   }
   const card = documentCard || deck;
