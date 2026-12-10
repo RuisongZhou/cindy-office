@@ -170,6 +170,7 @@ function close() {
   active = false;
   clearTimeout(pollTimer);
   if (modalOpenByUs) closeModal();
+  P.setSaveLine(null);
 
   docState = null;
   currentUnit = null;
@@ -211,6 +212,8 @@ function chrome() {
   syncLang();
   els.meta.textContent = docState?.readOnly ? T.readOnly : '';
   els.meta.title = els.meta.textContent;
+  // Files shared from another computer are saved there: no line for them.
+  P.setSaveLine(docState && docState.saveTo ? { docId: docState.docId, saveTo: docState.saveTo } : null);
   if (docState) {
     const tip = [docState.path || docState.name, docState.editing ? `→ ${docState.editing}` : ''].filter(Boolean).join(' ');
     if (tip) els.docs.title = tip;

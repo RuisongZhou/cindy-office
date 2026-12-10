@@ -13,6 +13,7 @@ async function loadState() {
   // Text models and images of slides whose version changed are stale.
   for (const [id, model] of models) { const meta = slideMeta(id); if (!meta || meta.version !== model.version) models.delete(id); }
   window.dispatchEvent(new Event('office-deck-changed'));
+  if (active) chrome();
   return deck;
 }
 
@@ -57,6 +58,7 @@ function closeDeck() {
   active = false;
   deck = null; currentId = null; composer = null; fallback = null;
   models.clear(); images.clear(); loading.clear();
+  P.setSaveLine(null);
   document.body.classList.remove('deck');
   editor.hidden = true;
   undoBtn.hidden = true;
@@ -90,7 +92,9 @@ async function loadImage(slideId) {
   try {
     const data = await P.ask('page', { docId, page: meta.page });
     if (!active || deckId() !== docId) return;
-    images.set(slideId, { version: meta.version, src: `data:${data.image.mimeType};base64,${data.image.data}` });
+    const src = await P.imageSrc(data.image);
+    if (!active || deckId() !== docId) return;
+    images.set(slideId, { version: meta.version, src });
     P.setDoc({ docId: data.docId, name: data.name, path: data.path, kind: data.kind, family: data.family, pageCount: data.pageCount, page: data.page, labels: null, modifiedAt: data.modifiedAt, renderer: data.renderer || null });
   } catch (error) {
     if (!active || deckId() !== docId) return;
@@ -222,7 +226,10 @@ async function loadSmalls() {
     const out = await P.ask('deck-thumbs', { docId, from: run[0].page, count: run.length });
     for (const image of generation === thumbnailGeneration && deckId() === docId ? out.images || [] : []) {
       const at = byPage.get(image.page);
-      if (at) { smalls.set(at.slideId, { version: at.version, src: `data:${image.mimeType};base64,${image.data}` }); got++; }
+      if (!at) continue;
+      const src = await P.imageSrc(image).catch(() => null);
+      if (generation !== thumbnailGeneration || deckId() !== docId) break;
+      if (src) { smalls.set(at.slideId, { version: at.version, src }); got++; }
     }
   } catch { /* marked below */ } finally {
     smallsLoading = false;

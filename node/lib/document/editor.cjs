@@ -192,9 +192,14 @@ function state(params) {
     const view = params.view === true;
     let lastUnitId = record.lastUnitId;
     try { if (view && lastUnitId) lastUnitId = file.model.viewOf(lastUnitId); } catch { lastUnitId = null; }
+    // Where saves go: the edited copy being shown, or the name the first save will take.
+    const ext = path.extname(record.path);
+    const target = file.file === record.editPath ? file.file
+      : util.firstFreePath(path.dirname(record.path), path.basename(record.path, ext) + '.edited', ext);
     return {
       docId: params.docId, name: record.name, path: record.display, kind: record.editor,
       editing: file.file === record.editPath ? record.editDisplay : null,
+      saveTo: { name: path.basename(target), path: path.join(path.dirname(record.display), path.basename(target)), exists: file.file === record.editPath },
       lastUnitId, units: view ? file.model.views : file.model.units, ...(view ? { sections: file.model.units } : {}),
       requests, undo: latest ? { id: latest.id, unitId: latest.unitId } : null,
     };

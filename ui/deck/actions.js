@@ -435,7 +435,7 @@ async function loadAfter(r) {
   afterImages.set(r.requestId, { state: 'loading' });
   try {
     const out = await P.ask('deck-proposal-preview', { docId: deckId(), requestId: r.requestId });
-    afterImages.set(r.requestId, { state: 'done', src: `data:${out.image.mimeType};base64,${out.image.data}` });
+    afterImages.set(r.requestId, { state: 'done', src: await P.imageSrc(out.image) });
   } catch (error) {
     afterImages.set(r.requestId, { state: 'failed', message: error.message });
   }

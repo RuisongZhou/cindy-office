@@ -108,12 +108,47 @@ function isExecutable(p) {
   try { fs.accessSync(p, fs.constants.X_OK); return true; } catch { return false; }
 }
 
+// Content hashes by file identity (device, inode, size, change times): every page of a preview
+// asks for the hash of the same file, and a large deck takes tens of milliseconds to read.
+const knownHashes = new Map();
 async function sha256File(file) {
+  const before = await fsp.stat(file);
+  const id = `${file}|${before.dev}|${before.ino}|${before.size}|${before.mtimeMs}|${before.ctimeMs}`;
+  if (knownHashes.has(id)) return knownHashes.get(id);
   const hash = crypto.createHash('sha256');
   await new Promise((resolve, reject) => {
     fs.createReadStream(file).on('data', (d) => hash.update(d)).on('error', reject).on('end', resolve);
   });
-  return hash.digest('hex');
+  const digest = hash.digest('hex');
+  const after = await fsp.stat(file).catch(() => null);
+  // A file changed while it was read is hashed again next time.
+  if (after && after.size === before.size && after.mtimeMs === before.mtimeMs && after.ctimeMs === before.ctimeMs) {
+    if (knownHashes.size >= 200) knownHashes.delete(knownHashes.keys().next().value);
+    knownHashes.set(id, digest);
+  }
+  return digest;
+}
+
+// Work shared by everyone who asks for the same thing while it runs (one export of a document
+// for all its pages, one picture of a page). Each caller's progress callback hears the work's
+// progress, so a caller that joined late is not timed out for silence.
+const flights = new Map();
+function shared(key, run, tick) {
+  let flight = flights.get(key);
+  if (!flight) {
+    const ticks = new Set();
+    flight = { ticks };
+    flight.promise = Promise.resolve()
+      .then(() => run((...args) => { for (const fn of ticks) { try { fn(...args); } catch { /* a caller gone */ } } }))
+      .finally(() => { if (flights.get(key) === flight) flights.delete(key); });
+    flights.set(key, flight);
+  }
+  if (typeof tick === 'function') {
+    flight.ticks.add(tick);
+    const drop = () => flight.ticks.delete(tick);
+    flight.promise.then(drop, drop);
+  }
+  return flight.promise;
 }
 
 function randomId(bytes = 16) {
@@ -203,6 +238,7 @@ module.exports = {
   isDir,
   isExecutable,
   sha256File,
+  shared,
   randomId,
   makeTempDir,
   removeQuietly,

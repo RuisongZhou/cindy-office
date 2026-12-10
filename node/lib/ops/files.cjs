@@ -149,6 +149,12 @@ async function reveal(params) {
   const home = homeDir();
   const real = typeof params.path === 'string' && path.isAbsolute(params.path) ? realpath(params.path) : null;
   if (!real || !baseOf(real, home, workdir)) throw new OfficeError('NOT_FOUND', t('notFound', String(params.path || '')));
+  await showInFileManager(real);
+  return { result: { revealed: true } };
+}
+
+/** Select a file (or open a folder) in Finder / Explorer / the file manager. */
+async function showInFileManager(real) {
   const stat = await fsp.stat(real);
   let command;
   let args;
@@ -168,7 +174,6 @@ async function reveal(params) {
     child.once('error', () => reject(new OfficeError('REVEAL_FAILED', t('revealFailed'))));
     child.once('spawn', () => { child.unref(); resolve(); });
   });
-  return { result: { revealed: true } };
 }
 
-module.exports = { listDir, home, reveal };
+module.exports = { listDir, home, reveal, showInFileManager };

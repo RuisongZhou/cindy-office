@@ -43,8 +43,9 @@ function hasPdfRasterizer(eng) {
  * Produce a cached PDF for `source`:
  * - PDF inputs return themselves immediately.
  * - Office inputs use Microsoft Office when installed and a PDF rasterizer is available.
- * - When Microsoft Office is unavailable (or fails on a modern .docx/.xlsx/.pptx), returns
- *   `{ fallback: true, notes }` so callers render directly via bundled OfficeCLI.
+ * - When no Microsoft Office app handles the file (or no PDF rasterizer exists) and it is a
+ *   modern .docx/.xlsx/.pptx, returns `{ fallback: true, notes }` so callers render directly via
+ *   bundled OfficeCLI. When the Office app is installed but fails, its error is thrown.
  */
 async function tryOfficePdf(eng, source, mode, tick, { requireRasterizer = true } = {}) {
   if (source.family === 'pdf') {
@@ -61,12 +62,10 @@ async function tryOfficePdf(eng, source, mode, tick, { requireRasterizer = true 
     if (canFallback) return { fallback: true, notes };
     throw new OfficeError('ENGINE_UNAVAILABLE', t('msRequiredForFormat', formats.extOf(source.path)), t('msRequiredHint'));
   }
+  // Office is installed for this file: pictures come from it or not at all. When it fails, the
+  // error (what went wrong, what to do) is shown instead of a picture from bundled OfficeCLI.
   if (office.skipped) {
-    if (canFallback) {
-      notes.push(t('noteOfficeFallback', office.label, office.skipped.message));
-      return { fallback: true, notes };
-    }
-    throw new OfficeError(office.skipped.code || 'OFFICE_NOT_RESPONDING', office.skipped.message);
+    throw new OfficeError(office.skipped.code || 'OFFICE_NOT_RESPONDING', office.skipped.message, office.skipped.hint);
   }
 
   const contentHash = await util.sha256File(source.path);
@@ -80,25 +79,21 @@ async function tryOfficePdf(eng, source, mode, tick, { requireRasterizer = true 
     return { file: cached, cached: true, key, engine: 'office', renderer, notes };
   }
 
-  let result;
-  try {
-    result = await msoffice.save(office.key, source.path, 'pdf', { tick });
-  } catch (error) {
-    if (canFallback && error instanceof OfficeError) {
-      notes.push(t('noteOfficeFallback', office.label, error.message));
-      return { fallback: true, notes };
+  // One export per document: the pages asked for while Office works wait for the same PDF
+  // (each used to export the whole document again, one after another in Office's queue).
+  await util.shared(`office-pdf|${cached}`, async (progress) => {
+    if (util.isFile(cached)) return;
+    const result = await msoffice.save(office.key, source.path, 'pdf', { tick: progress });
+    try {
+      const produced = result.files.find((f) => f.toLowerCase().endsWith('.pdf'));
+      if (!produced) throw new OfficeError('CONVERSION_FAILED', t('noPdfProduced'));
+      await fsp.mkdir(dirs().pdf, { recursive: true });
+      await fsp.rename(produced, cached).catch(async () => { await fsp.copyFile(produced, cached); });
+    } finally {
+      await util.removeQuietly(result.work);
     }
-    throw error;
-  }
-  try {
-    const produced = result.files.find((f) => f.toLowerCase().endsWith('.pdf'));
-    if (!produced) throw new OfficeError('CONVERSION_FAILED', t('noPdfProduced'));
-    await fsp.mkdir(dirs().pdf, { recursive: true });
-    await fsp.rename(produced, cached).catch(async () => { await fsp.copyFile(produced, cached); });
-  } finally {
-    await util.removeQuietly(result.work);
-  }
-  util.trimDirectory(dirs().pdf, 1024 * 1024 * 1024, 300).catch(() => {});
+    util.trimDirectory(dirs().pdf, 1024 * 1024 * 1024, 300).catch(() => {});
+  }, tick);
   return { file: cached, cached: false, key, engine: 'office', renderer, notes };
 }
 

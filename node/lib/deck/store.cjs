@@ -100,6 +100,12 @@ function editingDisplay(record) {
   return record.editPath && util.isFile(record.editPath) ? record.editDisplay : null;
 }
 
+/** Where saves go, for the sidebar: { name, path } of the edited copy (to be) written. */
+function saveTarget(record) {
+  const target = copyTarget(record);
+  return { name: path.basename(target), path: path.join(path.dirname(record.display), path.basename(target)), exists: util.isFile(target) };
+}
+
 /** Where saved changes go: the existing edited copy, or a new free name next to the original. */
 function copyTarget(record) {
   if (record.editPath && util.isFile(record.editPath)) return record.editPath;
@@ -219,5 +225,5 @@ async function writeSlide(record, deck, slide, changes, meta) {
 
 module.exports = {
   readState, writeState, undoFile, serial, recordFor, followReadOnly, updateRecord, loadDeck, editingDisplay,
-  copyTarget, assertWritable, writeCopy, requestView, cleanChanges, writeSlide,
+  copyTarget, saveTarget, assertWritable, writeCopy, requestView, cleanChanges, writeSlide,
 };

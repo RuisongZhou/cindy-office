@@ -193,11 +193,11 @@ async function proposalPreview(params, tick) {
     if (pdfDoc.fallback) {
       const info = await officecli.documentInfo(file, 'impress', { cwd: scratch, tick });
       if (!slide.page || slide.page > info.pageCount) throw new OfficeError('RENDER_FAILED', t('noPages'));
-      image = await previewOfficeCliImage(eng, source, slide.page, null, info.version, tick);
+      image = await previewOfficeCliImage(eng, source, slide.page, null, info.version, tick, { chunked: params.chunked === true });
     } else {
       const info = await pdf.inspect(pdfDoc.file);
       if (!slide.page || slide.page > info.pageCount) throw new OfficeError('RENDER_FAILED', t('noPages'));
-      image = await previewImage(eng, pdfDoc, info, slide.page, tick, 'impress');
+      image = await previewImage(eng, pdfDoc, info, slide.page, tick, 'impress', { chunked: params.chunked === true });
     }
     return { requestId: request.requestId, slideId: slide.slideId, image };
   } finally {

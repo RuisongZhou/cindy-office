@@ -91,6 +91,11 @@ button:focus-visible,select:focus-visible,#viewer:focus-visible,textarea:focus-v
   overflow-wrap:anywhere;
 }
 .meta:empty{display:none}
+/* ---- where the open file's changes are saved ---- */
+.saveto{display:flex;align-items:center;gap:8px;min-width:0;padding:3px 8px 3px 12px;border-top:1px solid var(--line-subtle);background:var(--soft);color:var(--muted);font-size:12px;line-height:1.4}
+.saveto[hidden]{display:none}
+.saveto .saveto-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.saveto button{height:22px;padding:0 8px;border-radius:6px;font-size:12px;font-weight:500;color:var(--fg);flex-shrink:0}
 
 /* ---- main viewport ---- */
 #viewer{

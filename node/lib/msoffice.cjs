@@ -49,9 +49,10 @@ const WIN_SAVE_FORMATS = {
 };
 
 const OPEN_SECONDS = 45;
-const FALLBACK_OPEN_SECONDS = 15;
 const SAVE_SECONDS = 600;
-const SKIP_MS = 10 * 60 * 1000;
+// After Office fails, later requests in this window fail at once with the same message instead
+// of each waiting for it again; short, so the user can retry soon after fixing Office.
+const SKIP_MS = 30 * 1000;
 const IDLE_QUIT_MS = 2 * 60 * 1000;
 const OPEN_TIMEOUT = 9001; // our own AppleScript error number
 
@@ -233,7 +234,14 @@ async function status(force = false) {
 const quote = (text) => `"${String(text).replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`;
 
 /** The macOS AppleScript that opens argv[0] (named argv[1]), saves it as argv[2] and closes it. */
-function scriptFor(key, format, recalc, openSeconds = OPEN_SECONDS) {
+// Files in these formats cannot carry macros.
+const MACRO_FREE = new Set(['.docx', '.dotx', '.xlsx', '.xltx', '.pptx', '.potx', '.ppsx']);
+
+/**
+ * AppleScript that opens argv's file with the Office app `key` and saves it as `format`.
+ * `input` (the original file name) decides whether macros need to be switched off first.
+ */
+function scriptFor(key, format, recalc, openSeconds = OPEN_SECONDS, input = '') {
   const id = quote(APPS[key].bundle);
   const fmt = SAVE_FORMATS[key][format];
   const wait = (getter) => [
@@ -252,8 +260,14 @@ function scriptFor(key, format, recalc, openSeconds = OPEN_SECONDS) {
   const quiet = { word: 'alerts none', excel: 'false' }[key];
   lines.push('    set oldAlerts to missing value', '    set oldSecurity to missing value');
   if (quiet) lines.push('    try', '      set oldAlerts to display alerts', `      set display alerts to ${quiet}`, '    end try');
-  lines.push('    try', '      set oldSecurity to automation security', '      set automation security to msoAutomationSecurityForceDisable',
-    '    on error', '      set oldSecurity to missing value', '    end try');
+  // PowerPoint 16.115 for Mac refuses to open any file (error -9074) once automation security is
+  // set to force-disable, and it never reports the setting back. A file that cannot carry macros
+  // needs no switch; a macro-enabled one keeps it (and falls back to OfficeCLI when refused).
+  const macroFree = MACRO_FREE.has(path.extname(String(input)).toLowerCase());
+  if (!(key === 'powerpoint' && macroFree)) {
+    lines.push('    try', '      set oldSecurity to automation security', '      set automation security to msoAutomationSecurityForceDisable',
+      '    on error', '      set oldSecurity to missing value', '    end try');
+  }
   if (key === 'word') {
     lines.push('    try',
       `      with timeout of ${openSeconds} seconds`, '        open (POSIX file inPath)', '      end timeout',
@@ -469,7 +483,9 @@ function stagingRoot() {
  * Candidate macOS staging roots in preference order:
  * 1. Office's shared group container (no Office sandbox prompt; requires macOS Full Disk Access on newer macOS).
  * 2. The app's own sandbox container when it already exists.
- * 3. Plugin cache and temp directories.
+ * Nothing else: Office for Mac is sandboxed, so a copy anywhere else (the plugin's cache, or the
+ * temporary folder under /var/folders) makes it stop on a "grant file access" window. When neither
+ * container can be written, Office is skipped and modern files use bundled OfficeCLI.
  */
 function stagingCandidates(key, checkDir = util.isDir) {
   const list = [{ root: stagingRoot(), sandboxed: true }];
@@ -477,9 +493,6 @@ function stagingCandidates(key, checkDir = util.isDir) {
   if (checkDir(appData)) {
     list.push({ root: path.join(appData, 'tmp', 'cindy-office-kit'), sandboxed: true });
   }
-  const dirs = pluginDirs();
-  list.push({ root: path.join(dirs.cache, 'ms-office'), sandboxed: false });
-  list.push({ root: path.join(dirs.temp, 'ms-office'), sandboxed: false });
   return list;
 }
 
@@ -502,7 +515,7 @@ async function createStagingWork(key, label, ops = {}) {
     }
     try {
       const work = await makeDir(candidate.root, 'job-');
-      return { work, sandboxed: candidate.sandboxed, fellBack: sawPermissionError };
+      return { work, fellBack: sawPermissionError };
     } catch (error) {
       if (isPermissionError(error)) {
         sawPermissionError = true;
@@ -512,7 +525,7 @@ async function createStagingWork(key, label, ops = {}) {
     }
   }
   const error = diskAccessError(label);
-  skipped[key] = { at: Date.now(), code: error.code, message: error.message };
+  skipped[key] = { at: Date.now(), code: error.code, message: error.message, hint: error.hint };
   throw error;
 }
 
@@ -540,7 +553,7 @@ function saveWin(key, input, format, { recalc = false, tick } = {}) {
         const { skip, error } = result.code === 0 && !result.timedOut
           ? { skip: false, error: new OfficeError('OFFICE_FAILED', t('msNoOutput', label)) }
           : winFailureOf(key, result);
-        if (skip) skipped[key] = { at: Date.now(), code: error.code, message: error.message };
+        if (skip) skipped[key] = { at: Date.now(), code: error.code, message: error.message, hint: error.hint };
         throw error;
       }
       delete skipped[key];
@@ -562,8 +575,11 @@ function save(key, input, format, options = {}) {
   const { recalc = false, tick } = options;
   const label = APPS[key].label;
   return inQueue(key, async () => {
+    // Requests queued behind one that just failed get its error instead of waiting again.
+    const recent = skipReason(key);
+    if (recent) throw new OfficeError(recent.code || 'OFFICE_NOT_RESPONDING', recent.message, recent.hint);
     clearTimeout(idleTimers[key]);
-    const { work, sandboxed, fellBack } = await createStagingWork(key, label);
+    const { work } = await createStagingWork(key, label);
     if (!(await isRunning(key))) launchedByUs[key] = true;
     try {
       const id = util.randomId(6);
@@ -572,20 +588,14 @@ function save(key, input, format, options = {}) {
       await fsp.copyFile(input, path.join(work, docName));
       const outPath = path.join(work, outName);
       if (tick) tick(t('tickOffice', label));
-      const openSeconds = sandboxed ? OPEN_SECONDS : FALLBACK_OPEN_SECONDS;
       const result = await util.run('/usr/bin/osascript',
-        osaArgs(scriptFor(key, format, recalc, openSeconds), [path.join(work, docName), docName, outPath, outName]),
-        { timeoutMs: (openSeconds + SAVE_SECONDS + 30) * 1000, onTick: tick ? () => tick(t('tickOfficeStill', label)) : undefined });
+        osaArgs(scriptFor(key, format, recalc, OPEN_SECONDS, input), [path.join(work, docName), docName, outPath, outName]),
+        { timeoutMs: (OPEN_SECONDS + SAVE_SECONDS + 30) * 1000, onTick: tick ? () => tick(t('tickOfficeStill', label)) : undefined });
       if (result.code !== 0 || result.timedOut || !util.isFile(outPath)) {
         const { skip, error } = result.code === 0 && !result.timedOut
           ? { skip: false, error: new OfficeError('OFFICE_FAILED', t('msNoOutput', label)) }
           : failureOf(key, result);
-        if (!sandboxed && fellBack && error.code !== 'OFFICE_NOT_ALLOWED') {
-          const diskErr = diskAccessError(label);
-          skipped[key] = { at: Date.now(), code: diskErr.code, message: diskErr.message };
-          throw diskErr;
-        }
-        if (skip) skipped[key] = { at: Date.now(), code: error.code, message: error.message };
+        if (skip) skipped[key] = { at: Date.now(), code: error.code, message: error.message, hint: error.hint };
         throw error;
       }
       delete skipped[key];

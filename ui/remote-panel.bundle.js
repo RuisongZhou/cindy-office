@@ -17,6 +17,8 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
       modified: (d) => `modified ${d}`, fit: 'Fit',
       prev: 'Previous', next: 'Next', refresh: 'Reload', zoomIn: 'Zoom in', zoomOut: 'Zoom out', zoomFit: 'Fit to width',
       docs: 'Documents', pages: 'Go to page',
+      saveTo: (name) => `Saved to: ${name}`, saveToNew: (path) => `${path} — created next to the original the first time you save`,
+      reveal: /Mac/i.test(navigator.platform || navigator.userAgent) ? 'Show in Finder' : /Win/i.test(navigator.platform || navigator.userAgent) ? 'Show in Explorer' : 'Show in folder',
       updated: 'Updated', missing: 'File not found.',
       notRunning: 'Office plugin unavailable.', failed: 'Could not load this page.',
       alt: (name, unit, i) => `${name}, ${unit} ${i}`,
@@ -30,6 +32,8 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
       modified: (d) => `修改于 ${d}`, fit: '适合',
       prev: '上一页', next: '下一页', refresh: '刷新', zoomIn: '放大', zoomOut: '缩小', zoomFit: '适合宽度',
       docs: '文档列表', pages: '跳转页面',
+      saveTo: (name) => `保存到：${name}`, saveToNew: (path) => `${path}（第一次保存时在原文件旁创建）`,
+      reveal: /Mac/i.test(navigator.platform || navigator.userAgent) ? '在访达中显示' : /Win/i.test(navigator.platform || navigator.userAgent) ? '在资源管理器中显示' : '打开所在目录',
       updated: '已更新', missing: '文件不存在。',
       notRunning: 'Office 插件无响应。', failed: '加载失败。',
       alt: (name, unit, i) => `${name} 第 ${i} ${unit}`,
@@ -120,6 +124,49 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     });
   }
 
+  /**
+   * A page image as an <img> source. A slide too large for one reply arrives as { chunks } and is
+   * fetched piece by piece, then drawn here by Cindy's own browser engine.
+   */
+  async function imageSrc(image, onProgress) {
+    if (!image) throw new Error(t.failed);
+    if (typeof image.data === 'string') return `data:${image.mimeType};base64,${image.data}`;
+    const id = image.chunks && image.chunks.id;
+    if (typeof id !== 'string') throw new Error(t.failed);
+    const parts = [];
+    let offset = 0;
+    for (let guard = 0; offset !== null && guard < 200; guard++) {
+      const piece = await ask('image-chunk', { chunk: id, offset }, onProgress);
+      if (!piece || typeof piece.data !== 'string') throw new Error(t.failed);
+      parts.push(piece.data);
+      offset = piece.next;
+    }
+    if (offset !== null) throw new Error(t.failed);
+    return `data:${image.mimeType};base64,${parts.join('')}`;
+  }
+
+  // ------------------------------------------------------------------ where changes are saved
+  // Under the file name, while an editor shows a file of this computer: the edited copy changes go
+  // to, and a button that shows it in Finder (Explorer). saveTo: { name, path, exists } or null.
+  let saveInfo = null;
+  function setSaveLine(info) {
+    saveInfo = info && info.saveTo && info.docId ? info : null;
+    const line = $('saveTo');
+    if (!line) return;
+    line.hidden = !saveInfo;
+    if (!saveInfo) return;
+    const name = $('saveToName');
+    name.textContent = t.saveTo(saveInfo.saveTo.name);
+    name.title = saveInfo.saveTo.exists ? saveInfo.saveTo.path : t.saveToNew(saveInfo.saveTo.path);
+    const button = $('saveToReveal');
+    button.textContent = t.reveal;
+    button.title = t.reveal;
+  }
+  if ($('saveToReveal')) $('saveToReveal').onclick = async () => {
+    if (!saveInfo) return;
+    try { await ask('reveal-save', { docId: saveInfo.docId }); } catch (error) { setStatus((error && error.message) || t.failed, true); }
+  };
+
   // ------------------------------------------------------------------ rendering
 
   function unitWord(d) {
@@ -173,7 +220,9 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     if (doc) els.docs.value = doc.docId;
     els.docs.classList.toggle('single', docs.length <= 1);
 
-    if (hooks.active && hooks.active()) {
+    const editing = Boolean(hooks.active && hooks.active());
+    if (!editing) setSaveLine(null); // only the editors save
+    if (editing) {
       hooks.chrome();
     } else if (doc) {
       const tip = [doc.path || doc.name, doc.kind, t.count(doc.pageCount, unitWord())];
@@ -235,7 +284,9 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
       const previous = doc;
       doc = { docId: data.docId, name: data.name, path: data.path, kind: data.kind, family: data.family, pageCount: data.pageCount, page: data.page, labels: data.labels || null, modifiedAt: data.modifiedAt, revision: data.revision, renderer: data.renderer || null };
       if (!previous || previous.docId !== doc.docId) els.viewer.scrollTo(0, 0);
-      els.img.src = `data:${data.image.mimeType};base64,${data.image.data}`;
+      const src = await imageSrc(data.image);
+      if (mine !== seq) return;
+      els.img.src = src;
       els.img.width = data.image.width;
       els.img.height = data.image.height;
       els.img.alt = t.alt(doc.name, unitWord(), doc.page);
@@ -446,7 +497,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
   }, { passive: true });
 
   window.OfficePreview = {
-    hooks, session, els, ask, channelRequest, loadPage, openDoc, setStatus, setBusy, renderChrome, refreshList,
+    hooks, session, els, ask, channelRequest, imageSrc, setSaveLine, loadPage, openDoc, setStatus, setBusy, renderChrome, refreshList,
     get t() { return t; }, get lang() { return lang; }, get doc() { return doc; }, get docs() { return docs; },
     get busy() { return busy; }, clearDoc() { doc = null; els.img.hidden = true; renderChrome(); },
     embed, loadLocale, start,
@@ -1478,6 +1529,7 @@ async function loadState() {
   // Text models and images of slides whose version changed are stale.
   for (const [id, model] of models) { const meta = slideMeta(id); if (!meta || meta.version !== model.version) models.delete(id); }
   window.dispatchEvent(new Event('office-deck-changed'));
+  if (active) chrome();
   return deck;
 }
 
@@ -1522,6 +1574,7 @@ function closeDeck() {
   active = false;
   deck = null; currentId = null; composer = null; fallback = null;
   models.clear(); images.clear(); loading.clear();
+  P.setSaveLine(null);
   document.body.classList.remove('deck');
   editor.hidden = true;
   undoBtn.hidden = true;
@@ -1555,7 +1608,9 @@ async function loadImage(slideId) {
   try {
     const data = await P.ask('page', { docId, page: meta.page });
     if (!active || deckId() !== docId) return;
-    images.set(slideId, { version: meta.version, src: `data:${data.image.mimeType};base64,${data.image.data}` });
+    const src = await P.imageSrc(data.image);
+    if (!active || deckId() !== docId) return;
+    images.set(slideId, { version: meta.version, src });
     P.setDoc({ docId: data.docId, name: data.name, path: data.path, kind: data.kind, family: data.family, pageCount: data.pageCount, page: data.page, labels: null, modifiedAt: data.modifiedAt, renderer: data.renderer || null });
   } catch (error) {
     if (!active || deckId() !== docId) return;
@@ -1687,7 +1742,10 @@ async function loadSmalls() {
     const out = await P.ask('deck-thumbs', { docId, from: run[0].page, count: run.length });
     for (const image of generation === thumbnailGeneration && deckId() === docId ? out.images || [] : []) {
       const at = byPage.get(image.page);
-      if (at) { smalls.set(at.slideId, { version: at.version, src: `data:${image.mimeType};base64,${image.data}` }); got++; }
+      if (!at) continue;
+      const src = await P.imageSrc(image).catch(() => null);
+      if (generation !== thumbnailGeneration || deckId() !== docId) break;
+      if (src) { smalls.set(at.slideId, { version: at.version, src }); got++; }
     }
   } catch { /* marked below */ } finally {
     smallsLoading = false;
@@ -2637,7 +2695,7 @@ async function loadAfter(r) {
   afterImages.set(r.requestId, { state: 'loading' });
   try {
     const out = await P.ask('deck-proposal-preview', { docId: deckId(), requestId: r.requestId });
-    afterImages.set(r.requestId, { state: 'done', src: `data:${out.image.mimeType};base64,${out.image.data}` });
+    afterImages.set(r.requestId, { state: 'done', src: await P.imageSrc(out.image) });
   } catch (error) {
     afterImages.set(r.requestId, { state: 'failed', message: error.message });
   }
@@ -2692,6 +2750,8 @@ function chrome() {
   syncLang();
   els.meta.textContent = deck && deck.readOnly ? T.readOnly : '';
   els.meta.title = els.meta.textContent;
+  // Files shared from another computer are saved there: no line for them.
+  P.setSaveLine(deck && deck.saveTo ? { docId: deck.docId, saveTo: deck.saveTo } : null);
   if (deck) {
     const tip = [deck.path, deck.editing ? `→ ${deck.editing}` : ''].filter(Boolean).join(' ');
     if (tip) els.docs.title = tip;
@@ -6725,6 +6785,7 @@ function close() {
   active = false;
   clearTimeout(pollTimer);
   if (modalOpenByUs) closeModal();
+  P.setSaveLine(null);
 
   docState = null;
   currentUnit = null;
@@ -6766,6 +6827,8 @@ function chrome() {
   syncLang();
   els.meta.textContent = docState?.readOnly ? T.readOnly : '';
   els.meta.title = els.meta.textContent;
+  // Files shared from another computer are saved there: no line for them.
+  P.setSaveLine(docState && docState.saveTo ? { docId: docState.docId, saveTo: docState.saveTo } : null);
   if (docState) {
     const tip = [docState.path || docState.name, docState.editing ? `→ ${docState.editing}` : ''].filter(Boolean).join(' ');
     if (tip) els.docs.title = tip;

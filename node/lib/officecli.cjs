@@ -34,12 +34,61 @@ function dataDir() {
   return path.join(home, '.local', 'share', 'cindy-office-kit', 'officecli');
 }
 
+// OfficeCLI takes screenshots with a Chrome-family browser, which it looks for on PATH before
+// /Applications. Started with OfficeCLI's private HOME, Chrome looks for the macOS keychain there,
+// finds none and asks the user to create one ("找不到用于储存 Chrome 的钥匙串"). A launcher named
+// google-chrome, first on PATH, starts the real browser without the keychain and with a throwaway
+// profile of its own, so neither the keychain nor the user's browser profile is touched.
+const MAC_BROWSERS = [
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/Applications/Chromium.app/Contents/MacOS/Chromium',
+  '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+];
+let launcherDir;
+function browserLauncher() {
+  if (process.platform !== 'darwin') return null;
+  if (launcherDir !== undefined) return launcherDir;
+  launcherDir = null;
+  const browser = [...MAC_BROWSERS, ...MAC_BROWSERS.map((p) => path.join(os.homedir(), p))].find((p) => util.isFile(p));
+  if (!browser) return null;
+  try {
+    const dir = path.join(dataDir(), 'bin');
+    const profiles = path.join(dataDir(), 'browser-profiles');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.mkdirSync(profiles, { recursive: true });
+    const q = (text) => `'${String(text).replace(/'/g, `'\\''`)}'`;
+    const script = [
+      '#!/bin/sh',
+      '# Written by the Cindy Office plugin: OfficeCLI screenshots without the macOS keychain.',
+      `profile=$(/usr/bin/mktemp -d ${q(path.join(profiles, 'run-XXXXXX'))}) || exit 1`,
+      `${q(browser)} --use-mock-keychain --password-store=basic --user-data-dir="$profile" --no-first-run --no-default-browser-check "$@"`,
+      'code=$?',
+      '/bin/rm -rf "$profile"',
+      'exit $code',
+      '',
+    ].join('\n');
+    const file = path.join(dir, 'google-chrome');
+    let current = null;
+    try { current = fs.readFileSync(file, 'utf8'); } catch { /* first use */ }
+    if (current !== script) {
+      const tmp = `${file}.${util.randomId(4)}.tmp`;
+      fs.writeFileSync(tmp, script, { mode: 0o755 });
+      fs.renameSync(tmp, file);
+    }
+    fs.chmodSync(file, 0o755);
+    launcherDir = dir;
+  } catch { /* screenshots fall back to OfficeCLI's own browser lookup */ }
+  return launcherDir;
+}
+
 /** Environment for every OfficeCLI run: nothing outside the plugin's folder changes. */
 function runEnv() {
   const home = path.join(dataDir(), 'home');
   fs.mkdirSync(home, { recursive: true });
+  const launcher = browserLauncher();
   return {
     ...process.env,
+    ...(launcher ? { PATH: [launcher, process.env.PATH || '/usr/bin:/bin'].join(path.delimiter) } : {}),
     HOME: home,
     OFFICECLI_SKIP_UPDATE: '1',
     OFFICECLI_NO_AUTO_INSTALL: '1',
@@ -434,11 +483,78 @@ async function viewHtml(file, outFile, { cwd, page, tick } = {}) {
   return { file: outFile, version: found.version };
 }
 
+// ------------------------------------------------ residents for the plugin's own copies
+// Each OfficeCLI command reads the whole document again (about half a second for a large deck);
+// a resident keeps it in memory, and a slide then takes about 0.2 s, several at once. Residents
+// are only started for the copies the plugin prepares for its pictures (render copies), which
+// nothing else reads or writes: a resident holds its file and writes it back. At most two run,
+// each closed after a short idle time and when the worker exits (on its own, OfficeCLI keeps one
+// for 12 minutes).
+const RESIDENT_IDLE_MS = 45 * 1000;
+const MAX_RESIDENTS = 2;
+const residents = new Map(); // file -> { ready: Promise<boolean>, timer, found }
+
+function residentAllowed(file) {
+  const root = path.join(paths.dirs().temp, 'render-copies');
+  const rel = path.relative(root, file);
+  return Boolean(rel) && !rel.startsWith('..') && !path.isAbsolute(rel) && !rel.includes(path.sep);
+}
+
+function closeResident(file) {
+  const resident = residents.get(file);
+  if (!resident) return;
+  residents.delete(file);
+  clearTimeout(resident.timer);
+  resident.ready.then((open) => (open ? runCli(resident.found, ['close', file, '--json'], { timeoutMs: 30000 }) : null)).catch(() => {});
+}
+
+function idleLater(file, resident) {
+  clearTimeout(resident.timer);
+  resident.timer = setTimeout(() => {
+    if (residents.get(file) !== resident) return;
+    if (resident.busy > 0) idleLater(file, resident);
+    else closeResident(file);
+  }, RESIDENT_IDLE_MS);
+  if (resident.timer.unref) resident.timer.unref();
+}
+
+/** Run `command` with `file` kept in a resident when it is a render copy (otherwise as is). */
+async function withResident(found, file, command) {
+  if (!residentAllowed(file)) return command();
+  let resident = residents.get(file);
+  if (!resident) {
+    while (residents.size >= MAX_RESIDENTS) {
+      const [oldest, other] = residents.entries().next().value;
+      if (other.busy > 0) break;
+      closeResident(oldest);
+    }
+    resident = { found, timer: null, busy: 0 };
+    resident.ready = runCli(found, ['open', file, '--json'], { timeoutMs: 30000 })
+      .then((r) => envelope(r).success !== false).catch(() => false);
+    residents.set(file, resident);
+  }
+  resident.busy++;
+  try {
+    await resident.ready;
+    return await command();
+  } finally {
+    resident.busy--;
+    idleLater(file, resident);
+  }
+}
+
+process.once('exit', () => {
+  for (const [file, resident] of residents) {
+    try { require('node:child_process').spawnSync(resident.found.path, ['close', file, '--json'], { env: runEnv(), timeout: 5000, stdio: 'ignore' }); } catch { /* it exits on its own */ }
+  }
+  residents.clear();
+});
+
 /** Render one .pptx slide to an SVG string (fast, no browser required). */
 async function viewSvg(file, page, { cwd, tick } = {}) {
   const found = requireOfficeCli(await detect());
   const args = ['view', file, 'svg', '--page', String(page), '--json'];
-  const env = envelope(await runCli(found, args, { cwd, timeoutMs: 60000, tick }));
+  const env = envelope(await withResident(found, file, () => runCli(found, args, { cwd, timeoutMs: 60000, tick })));
   const svg = typeof env.data === 'string' ? env.data : typeof env.text === 'string' ? env.text : '';
   if (env.success === false || !svg.trim().startsWith('<svg')) {
     throw failure(env, t('ocRenderFailed'));
@@ -452,10 +568,22 @@ async function viewSvg(file, page, { cwd, tick } = {}) {
  * Page count and labels for modern Office files when Microsoft Office is unavailable.
  * Returns { pageCount, labels, version }.
  */
+// Page counts by content: each page of a preview asks, and OfficeCLI reads the whole file to
+// answer (about a second for a large deck, longer for a long Word document).
+const knownInfo = new Map();
 async function documentInfo(file, family, { cwd, tick } = {}) {
   const found = requireOfficeCli(await detect());
+  const key = `${await util.sha256File(file)}|${family}|${found.version}`;
+  if (knownInfo.has(key)) return knownInfo.get(key);
+  const info = await util.shared(`oc-info|${key}`, (progress) => readDocumentInfo(found, file, family, { cwd, tick: progress }), tick);
+  if (knownInfo.size >= 100) knownInfo.delete(knownInfo.keys().next().value);
+  knownInfo.set(key, info);
+  return info;
+}
+
+async function readDocumentInfo(found, file, family, { cwd, tick } = {}) {
   if (family === 'impress') {
-    const env = envelope(await runCli(found, ['view', file, 'stats', '--json'], { cwd, timeoutMs: 60000, tick }));
+    const env = envelope(await withResident(found, file, () => runCli(found, ['view', file, 'stats', '--json'], { cwd, timeoutMs: 60000, tick })));
     if (env.success === false || !env.data) throw failure(env, t('ocReadFailed'));
     const count = Number(env.data.slides) || 0;
     return { pageCount: count, labels: null, version: found.version };
@@ -555,6 +683,8 @@ async function status() {
 }
 
 module.exports = {
+  residentAllowed,
+  browserLauncher,
   inspect,
   edit,
   check,

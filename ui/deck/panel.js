@@ -15,6 +15,8 @@ function chrome() {
   syncLang();
   els.meta.textContent = deck && deck.readOnly ? T.readOnly : '';
   els.meta.title = els.meta.textContent;
+  // Files shared from another computer are saved there: no line for them.
+  P.setSaveLine(deck && deck.saveTo ? { docId: deck.docId, saveTo: deck.saveTo } : null);
   if (deck) {
     const tip = [deck.path, deck.editing ? `→ ${deck.editing}` : ''].filter(Boolean).join(' ');
     if (tip) els.docs.title = tip;

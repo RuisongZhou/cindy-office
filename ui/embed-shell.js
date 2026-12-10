@@ -545,6 +545,22 @@ async function startPreviewStrip() {
     loadSmalls();
   }
 
+  /** A thumbnail as an <img> source; a large slide SVG is fetched in pieces. */
+  async function cardImageSrc(image) {
+    if (typeof image.data === 'string') return `data:${image.mimeType};base64,${image.data}`;
+    const id = image.chunks && image.chunks.id;
+    if (typeof id !== 'string') return null;
+    const parts = [];
+    let offset = 0;
+    for (let guard = 0; offset !== null && guard < 200; guard++) {
+      const piece = await call('image-chunk', { chunk: id, offset }, undefined, 60000);
+      if (!piece || typeof piece.data !== 'string') return null;
+      parts.push(piece.data);
+      offset = piece.next;
+    }
+    return offset === null ? `data:${image.mimeType};base64,${parts.join('')}` : null;
+  }
+
   /** Small pictures for the slides near the visible part of the row, a few at a time. */
   async function loadSmalls() {
     if (loading || lifetime.signal.aborted) return;
@@ -560,7 +576,10 @@ async function startPreviewStrip() {
       const out = await call('deck-thumbs', { docId: deck.docId, from: run[0].page, count: run.length }, undefined, 60000);
       for (const image of out.images || []) {
         const at = byPage.get(image.page);
-        if (at) { smalls.set(at.slideId, { version: at.version, src: `data:${image.mimeType};base64,${image.data}` }); got++; }
+        if (!at) continue;
+        const src = await cardImageSrc(image).catch(() => null);
+        if (lifetime.signal.aborted) break;
+        if (src) { smalls.set(at.slideId, { version: at.version, src }); got++; }
       }
     } catch { /* marked below */ } finally {
       loading = false;

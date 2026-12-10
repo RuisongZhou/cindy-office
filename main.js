@@ -123,6 +123,7 @@ const TEXT = {
     dataObject: 'data must be an object of placeholder values.',
     noTask: 'There is no task whose sidebar can show the preview.',
     panelTaskTitle: (name) => `Office · ${name}`,
+    revealNotLocal: 'The file is on the computer running this task. Show it in the folder there.',
     panelAskUnavailable: 'This version of Cindy cannot start a task from the Office panel. Update Cindy, or open the file from a task.',
     panelTaskFailed: (detail) => `Could not start a task for this file${detail ? ` (${detail})` : ''}.`,
     sidebarUnavailable: (detail) => `The preview could not be opened in the sidebar (${detail || 'no window'}).`,
@@ -210,6 +211,7 @@ const TEXT = {
     dataObject: 'data 必须是由占位符值组成的对象。',
     noTask: '没有可以在侧栏显示预览的任务。',
     panelTaskTitle: (name) => `Office · ${name}`,
+    revealNotLocal: '文件在运行这个任务的电脑上，请在那台电脑上打开所在位置。',
     panelAskUnavailable: '当前 Cindy 版本无法从 Office 侧栏新建任务。请更新 Cindy，或在任务里打开这个文件。',
     panelTaskFailed: (detail) => `无法为这个文件新建任务${detail ? `（${detail}）` : ''}。`,
     sidebarUnavailable: (detail) => `无法在侧栏打开预览（${detail || '没有窗口'}）。`,
@@ -1182,10 +1184,13 @@ function servePage(pageChannel, handlers, needsSession) {
 // The task sidebar (ui/task.html) reaches these operations over BroadcastChannel.
 const PAGE_OPS = {
   state: (m) => worker('office/preview-state', { sessionId: m.session }, m.reqId),
-  page: (m) => worker('office/preview-page', Object.assign({ sessionId: m.session, docId: m.docId, page: m.page },
+  // chunked: a slide too large for one reply comes back as { chunks } and the page fetches it
+  // with image-chunk, then draws the SVG itself (no external browser).
+  page: (m) => worker('office/preview-page', Object.assign({ sessionId: m.session, docId: m.docId, page: m.page, chunked: true },
     m.refresh === true ? { refresh: true } : {}, m.remember === false ? { remember: false } : {}), m.reqId),
   check: (m) => worker('office/preview-check', { sessionId: m.session, docId: m.docId, revision: m.revision }, m.reqId),
   forget: (m) => worker('office/preview-forget', { sessionId: m.session, docId: m.docId }, m.reqId),
+  'image-chunk': (m) => worker('office/image-chunk', { id: m.chunk, offset: m.offset }, m.reqId),
 };
 
 // ------------------------------------------- Office page and slide card (MCP Apps pages)
@@ -1347,8 +1352,15 @@ const UI_OPS = {
   // The task may enter or leave plan mode at any time: what the editor shows follows this call.
   'deck-state': async (m) => Object.assign(await stateWithProgress(m), { readOnly: m.access.readOnly !== false || m.access.local !== true }),
   'deck-slide': (m) => worker('deck/slide', { sessionId: m.session, docId: m.docId, slideId: m.slideId, remember: m.remember === true }, m.reqId),
-  'deck-thumbs': (m) => worker('deck/thumbs', { sessionId: m.session, docId: m.docId, from: m.from, count: m.count }, m.reqId),
-  'deck-proposal-preview': (m) => worker('deck/proposal-preview', { sessionId: m.session, docId: m.docId, requestId: m.requestId }, m.reqId),
+  'deck-thumbs': (m) => worker('deck/thumbs', { sessionId: m.session, docId: m.docId, from: m.from, count: m.count, chunked: true }, m.reqId),
+  'deck-proposal-preview': (m) => worker('deck/proposal-preview', { sessionId: m.session, docId: m.docId, requestId: m.requestId, chunked: true }, m.reqId),
+  'image-chunk': PAGE_OPS['image-chunk'],
+  // "Show in Finder" under the file name: the edited copy (or the original it will sit next to),
+  // on the computer that has the file.
+  'reveal-save': (m) => {
+    if (m.access.local !== true) throw new ToolError('NOT_LOCAL', t('revealNotLocal'));
+    return worker('office/reveal-save', { sessionId: m.session, docId: m.docId }, m.reqId);
+  },
   'deck-export': (m) => worker('deck/export', { sessionId: m.session, docId: m.docId, offset: m.offset }, m.reqId),
   'deck-ask': (m) => askAi(m),
   'deck-cancel': (m) => cancelRequest(m),
@@ -1405,8 +1417,8 @@ const UI_OPS = {
     return rest;
   },
 };
-const UI_FIELDS = ['docId', 'slideId', 'remember', 'from', 'count', 'page', 'refresh', 'revision', 'baseVersion', 'changes', 'instruction', 'selection', 'replaces', 'requestId', 'action', 'offset', 'unitId', 'range', 'edits', 'targetId', 'path', 'mediaId'];
-const UI_DOCLESS = new Set(['state', 'nav', 'files', 'open-file', 'reveal']);
+const UI_FIELDS = ['chunk', 'docId', 'slideId', 'remember', 'from', 'count', 'page', 'refresh', 'revision', 'baseVersion', 'changes', 'instruction', 'selection', 'replaces', 'requestId', 'action', 'offset', 'unitId', 'range', 'edits', 'targetId', 'path', 'mediaId'];
+const UI_DOCLESS = new Set(['state', 'nav', 'files', 'open-file', 'reveal', 'image-chunk']);
 
 servePage(channel, PAGE_OPS, true);
 
@@ -1417,7 +1429,7 @@ const remotePanel = new BroadcastChannel('office-kit-remote-ppt');
 // panel then follows the request there, and the user reviews the AI's proposal in the panel.
 const PANEL_SESSION = 'office-panel';
 const PANEL_OPS = new Set(['state', 'page', 'check', 'files', 'open-file', 'reveal', 'deck-state', 'deck-slide', 'deck-save', 'deck-undo',
-  'doc-state', 'doc-unit', 'doc-save', 'doc-undo', 'doc-media',
+  'doc-state', 'doc-unit', 'doc-save', 'doc-undo', 'doc-media', 'image-chunk', 'reveal-save',
   'deck-ask', 'deck-cancel', 'deck-resolve', 'deck-proposal-preview', 'doc-ask', 'doc-cancel', 'doc-resolve']);
 const PANEL_ASK = new Set(['deck-ask', 'doc-ask']);
 

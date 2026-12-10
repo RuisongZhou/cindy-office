@@ -11,12 +11,13 @@ const officecli = require('../officecli.cjs');
 const pdf = require('../pdf.cjs');
 const zip = require('../zip.cjs');
 const pptx = require('../pptx.cjs');
+const renderCopy = require('./render-copy.cjs');
 const { housekeeping, tryOfficePdf } = require('../ops/shared.cjs');
-const { withIndex, checkSession, effectivePath, previewOfficeCliImage, MAX_DOCS_PER_SESSION } = require('../ops/preview.cjs');
+const { withIndex, checkSession, effectivePath, previewOfficeCliImage, warmAhead, MAX_DOCS_PER_SESSION } = require('../ops/preview.cjs');
 const { dirs, resolveInput, resolvePicked } = require('../paths.cjs');
 const { t } = require('../i18n.cjs');
 const {
-  readState, writeState, undoFile, serial, recordFor, followReadOnly, updateRecord, loadDeck, editingDisplay,
+  readState, writeState, undoFile, serial, recordFor, followReadOnly, updateRecord, loadDeck, editingDisplay, saveTarget,
   assertWritable, requestView, cleanChanges, writeSlide, writeCopy,
 } = require('./store.cjs');
 
@@ -60,6 +61,9 @@ async function openDeck(params) {
     const mine = Object.entries(index).filter(([, r]) => r.sessionId === sessionId).sort((a, b) => b[1].lastUsed - a[1].lastUsed);
     for (const [id] of mine.slice(MAX_DOCS_PER_SESSION)) delete index[id];
   });
+  // Start drawing the slides now (and Microsoft Office's export with them), before the sidebar asks.
+  const shownPages = visible.filter((s) => s.page).length;
+  warmAhead({ ...record, family: 'impress' }, Math.max(0, ((slide && slide.page) || 1) - 1), shownPages);
   const first = deck.info.slides[0] ? pptx.slideModel(deck.files, deck.info, deck.info.slides[0]) : null;
   return {
     docId, name: record.name, path: record.display, slideCount: deck.info.slides.length,
@@ -97,7 +101,7 @@ async function deckState(params) {
   const undo = [...state.history].reverse().find((h) => !h.undone);
   return {
     history,
-    docId: params.docId, name: record.name, path: record.display, editing: editingDisplay(record), readOnly: record.readOnly === true,
+    docId: params.docId, name: record.name, path: record.display, editing: editingDisplay(record), saveTo: saveTarget(record), readOnly: record.readOnly === true,
     slides: slideList(deck), lastSlideId: record.lastSlideId || null, requests, size: { width: deck.info.width, height: deck.info.height },
     undo: undo ? { id: undo.id, slideId: undo.slideId, source: undo.source, at: undo.at } : null,
   };
@@ -123,16 +127,17 @@ async function thumbnails(params, tick) {
   const count = Number.isInteger(params.count) && params.count > 0 ? Math.min(params.count, MAX_THUMBS_PER_REPLY) : MAX_THUMBS_PER_REPLY;
 
   if (pdfDoc.fallback) {
-    const info = await officecli.documentInfo(file, 'impress', { cwd: record.root, tick });
+    const info = await officecli.documentInfo(await renderCopy.renderCopy(file), 'impress', { cwd: record.root, tick });
     const to = Math.min(info.pageCount, from + count - 1);
     const images = [];
     let budget = 800 * 1024;
     for (let page = from; page <= to; page++) {
       tick(t('tickThumbs', page, info.pageCount));
-      const img = await previewOfficeCliImage(eng, source, page, null, info.version, tick);
-      if (img.data.length > budget && images.length > 0) break;
-      budget -= img.data.length;
-      images.push({ page, data: img.data, mimeType: img.mimeType });
+      const img = await previewOfficeCliImage(eng, source, page, null, info.version, tick, { chunked: params.chunked === true });
+      const cost = img.data ? img.data.length : 1024;
+      if (cost > budget && images.length > 0) break;
+      budget -= cost;
+      images.push({ page, mimeType: img.mimeType, ...(img.data ? { data: img.data } : { chunks: img.chunks }) });
     }
     return { pageCount: info.pageCount, images, next: images.length && images[images.length - 1].page < info.pageCount ? images[images.length - 1].page + 1 : null };
   }
@@ -148,8 +153,7 @@ async function thumbnails(params, tick) {
     let out = [`${base}.jpg`, `${base}.png`].find(util.isFile);
     if (!out) {
       tick(t('tickThumbs', page, info.pageCount));
-      const r = await pdf.renderPage(eng, info, pdfDoc.file, page, { dpi: 144, maxSide: THUMB_LONG_SIDE, format: 'jpeg', quality: 70, outFile: `${base}.jpg`, renderer: 'auto' });
-      out = r.file;
+      out = await util.shared(`${base}.jpg`, async () => (await pdf.renderPage(eng, info, pdfDoc.file, page, { dpi: 144, maxSide: THUMB_LONG_SIDE, format: 'jpeg', quality: 70, outFile: `${base}.jpg`, renderer: 'auto' })).file, tick);
     }
     const data = (await fsp.readFile(out)).toString('base64');
     if (data.length > budget) break;

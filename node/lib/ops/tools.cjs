@@ -11,6 +11,7 @@ const formats = require('../formats.cjs');
 const engines = require('../engines.cjs');
 const msoffice = require('../msoffice.cjs');
 const officecli = require('../officecli.cjs');
+const renderCopy = require('../deck/render-copy.cjs');
 const pdf = require('../pdf.cjs');
 const ooxml = require('../ooxml.cjs');
 const { dirs, resolveInput, resolveOutput, display } = require('../paths.cjs');
@@ -96,7 +97,9 @@ async function renderWithOfficeCli(eng, source, params, notes, tick) {
           shot = await officecli.renderScreenshot(source.path, source.family, outFile, { cwd: source.root, tick });
         }
       } else {
-        shot = await officecli.renderScreenshot(source.path, source.family, outFile, { cwd: source.root, page, tick });
+        // Slides are drawn from a copy prepared for OfficeCLI (see deck/render-copy.cjs).
+        const drawn = source.family === 'impress' ? await renderCopy.renderCopy(source.path) : source.path;
+        shot = await officecli.renderScreenshot(drawn, source.family, outFile, { cwd: source.root, page, tick });
       }
       rendered.push({ page, label: labels ? labels[page - 1] : undefined, path: shot.file, width: shot.width, height: shot.height });
       if (images.length < 2) {

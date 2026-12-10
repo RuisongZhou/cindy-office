@@ -47,6 +47,8 @@ const METHODS = {
   'office/preview-page': ops.previewPage,
   'office/preview-check': ops.previewCheck,
   'office/preview-forget': ops.previewForget,
+  'office/image-chunk': ops.imageChunk,
+  'office/reveal-save': ops.revealSave,
   'office/panel-docs': ops.panelDocs,
   'office/panel-owner': ops.panelOwner,
   'office/panel-merge': ops.panelMerge,

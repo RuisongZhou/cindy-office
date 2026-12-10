@@ -3,7 +3,7 @@
 
 const fsp = require('node:fs/promises');
 const path = require('node:path');
-const { run, OfficeError, isFile, makeTempDir, removeQuietly } = require('./util.cjs');
+const { run, OfficeError, isFile, makeTempDir, removeQuietly, shared } = require('./util.cjs');
 const { pluginDirs, installHints } = require('./engines.cjs');
 const { t } = require('./i18n.cjs');
 
@@ -22,8 +22,27 @@ async function loadPdf(file) {
   }
 }
 
+// The last few PDFs read: every page of a preview inspects the same exported PDF.
+const inspected = new Map();
 /** Page count and sizes in points (rotation applied). */
 async function inspect(file) {
+  const stat = await fsp.stat(file).catch(() => null);
+  const id = stat ? `${file}|${stat.ino}|${stat.size}|${stat.mtimeMs}` : null;
+  if (id && inspected.has(id)) {
+    const known = inspected.get(id);
+    inspected.delete(id);
+    inspected.set(id, known);
+    return known;
+  }
+  const info = id ? await shared(`pdf-inspect|${id}`, () => inspectNow(file)) : await inspectNow(file);
+  if (id) {
+    if (inspected.size >= 4) inspected.delete(inspected.keys().next().value);
+    inspected.set(id, info);
+  }
+  return info;
+}
+
+async function inspectNow(file) {
   const doc = await loadPdf(file);
   const pages = doc.getPages().map((page) => {
     const { width, height } = page.getSize();

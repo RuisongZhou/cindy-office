@@ -16,11 +16,16 @@ const pdf = require('../pdf.cjs');
 const { dirs, realpath, resolveInput, homeDisplay } = require('../paths.cjs');
 const { t } = require('../i18n.cjs');
 const { housekeeping, tryOfficePdf, pageLabels, PREVIEW_LONG_SIDE, MAX_PREVIEW_BASE64 } = require('./shared.cjs');
+const renderCopy = require('../deck/render-copy.cjs');
 
 const MAX_DOCS_PER_SESSION = 12;
 const SESSION_RE = /^[A-Za-z0-9._:-]{1,128}$/;
 const DOC_RE = /^[0-9a-f]{32}$/;
-const MAX_SVG_BYTES = Math.floor(MAX_PREVIEW_BASE64 / 4) * 3;
+// A slide SVG too large for one reply is fetched in pieces by the page, which draws it itself
+// (Cindy's own browser engine) instead of a screenshot through an external browser.
+const SVG_CHUNK_BYTES = 600 * 1024; // a multiple of 3: the base64 pieces join into one string
+const MAX_CHUNKED_SVG = 48 * 1024 * 1024;
+const CHUNK_ID_RE = /^[0-9a-f]{64}-p\d{1,5}-(?:oc|vec)\.svg$/;
 const PREVIEW_VARIANTS = [PREVIEW_LONG_SIDE, 1200, 900].map((longSide) => ({ longSide, format: 'jpeg', quality: 80 }));
 const OFFICE_PREVIEW_VARIANTS = [
   { longSide: 2400, format: 'png', cacheSuffix: '-png' },
@@ -66,36 +71,47 @@ function sessionRecord(index, docId, sessionId) {
   return record;
 }
 
-async function previewVector(pdftocairo, pdfDoc, info, page, pagesDir, tick) {
-  const file = path.join(pagesDir, `${pdfDoc.key}-p${page}-pdf.svg`);
+async function previewVector(pdftocairo, pdfDoc, info, page, pagesDir, tick, options = {}) {
+  // An empty file records a page too large to draw as a vector picture.
+  const file = path.join(pagesDir, `${pdfDoc.key}-p${page}-vec.svg`);
   let svg = await fsp.readFile(file, 'utf8').catch(() => null);
   if (svg === null) {
-    const pageNumber = String(page);
-    tick(t('tickRendering', page));
-    const reply = await util.run(pdftocairo, ['-f', pageNumber, '-l', pageNumber, '-svg', pdfDoc.file, '-'], {
-      timeoutMs: 15000, maxCapture: MAX_SVG_BYTES + 1,
-    });
-    if (reply.timedOut || reply.code !== 0) return null;
-    svg = reply.truncated || Buffer.byteLength(reply.stdout) > MAX_SVG_BYTES ? '' : reply.stdout;
-    if (svg && !svg.trimEnd().endsWith('</svg>')) return null;
-    const staging = `${file}.${util.randomId(4)}.tmp`;
-    try {
-      await fsp.writeFile(staging, svg);
-      await fsp.rename(staging, file);
-    } finally { await util.removeQuietly(staging); }
+    svg = await util.shared(file, async (progress) => {
+      const pageNumber = String(page);
+      progress(t('tickRendering', page));
+      const reply = await util.run(pdftocairo, ['-f', pageNumber, '-l', pageNumber, '-svg', pdfDoc.file, '-'], {
+        timeoutMs: 30000, maxCapture: MAX_CHUNKED_SVG + 1,
+      });
+      if (reply.timedOut || reply.code !== 0) return null;
+      const drawn = reply.truncated || Buffer.byteLength(reply.stdout) > MAX_CHUNKED_SVG ? '' : reply.stdout;
+      if (drawn && !drawn.trimEnd().endsWith('</svg>')) return null;
+      const staging = `${file}.${util.randomId(4)}.tmp`;
+      try {
+        await fsp.writeFile(staging, drawn);
+        await fsp.rename(staging, file);
+      } finally { await util.removeQuietly(staging); }
+      return drawn;
+    }, tick);
   }
   if (!svg) return null;
-  const data = Buffer.from(svg).toString('base64');
-  if (data.length > MAX_PREVIEW_BASE64) return null;
   const { width, height } = pdf.pixelSize(info.pages[page - 1], 96, Infinity);
-  return { data, mimeType: 'image/svg+xml', width, height };
+  const bytes = Buffer.byteLength(svg, 'utf8');
+  if (Math.ceil(bytes / 3) * 4 <= MAX_PREVIEW_BASE64) {
+    return { data: Buffer.from(svg, 'utf8').toString('base64'), mimeType: 'image/svg+xml', width, height };
+  }
+  if (options.chunked === true) return { chunks: { id: path.basename(file), size: bytes }, mimeType: 'image/svg+xml', width, height };
+  return null;
 }
 
-async function previewImage(eng, pdfDoc, info, page, tick, family) {
+/**
+ * Picture of one page of an exported PDF: slides as vector SVG when Poppler is there (in pieces
+ * when options.chunked and too large for one reply), otherwise and for documents a raster image.
+ */
+async function previewImage(eng, pdfDoc, info, page, tick, family, options = {}) {
   const pagesDir = dirs().pages;
   await fsp.mkdir(pagesDir, { recursive: true });
   if (family === 'impress' && eng.poppler?.pdftocairo) {
-    const vector = await previewVector(eng.poppler.pdftocairo, pdfDoc, info, page, pagesDir, tick).catch(() => null);
+    const vector = await previewVector(eng.poppler.pdftocairo, pdfDoc, info, page, pagesDir, tick, options).catch(() => null);
     if (vector) return vector;
   }
   const variants = ['writer', 'calc', 'impress'].includes(family) ? OFFICE_PREVIEW_VARIANTS : PREVIEW_VARIANTS;
@@ -105,10 +121,12 @@ async function previewImage(eng, pdfDoc, info, page, tick, family) {
     const candidates = format === 'png' ? [outFile] : [outFile, `${base}.png`];
     let file = candidates.find(util.isFile);
     if (!file) {
-      tick(t('tickRendering', page));
       try {
-        const rendered = await pdf.renderPage(eng, info, pdfDoc.file, page, { dpi: 600, maxSide: longSide, format, quality, outFile, renderer: 'auto', onTick: () => tick(t('tickRendering', page)) });
-        file = rendered.file;
+        file = await util.shared(outFile, async (progress) => {
+          progress(t('tickRendering', page));
+          const rendered = await pdf.renderPage(eng, info, pdfDoc.file, page, { dpi: 600, maxSide: longSide, format, quality, outFile, renderer: 'auto', onTick: () => progress(t('tickRendering', page)) });
+          return rendered.file;
+        }, tick);
       } catch (error) {
         if (longSide <= PREVIEW_LONG_SIDE) throw error;
         continue;
@@ -125,12 +143,21 @@ async function previewImage(eng, pdfDoc, info, page, tick, family) {
   throw new OfficeError('RENDER_FAILED', t('pageTooLarge', page));
 }
 
-/** OfficeCLI preview image for modern .pptx (fast SVG) or .docx/.xlsx (cached PNG screenshot). */
-async function previewOfficeCliImage(eng, source, page, labels, version, tick) {
+/**
+ * OfficeCLI preview image for modern .pptx (fast SVG) or .docx/.xlsx (cached PNG screenshot).
+ * options.chunked: the caller (a sidebar page on this computer) can fetch a large slide SVG in
+ * pieces with imageChunk; the image then carries { chunks: { id, size } } instead of data.
+ */
+async function previewOfficeCliImage(eng, source, page, labels, version, tick, options = {}) {
   const pagesDir = dirs().pages;
   await fsp.mkdir(pagesDir, { recursive: true });
   const contentHash = await util.sha256File(source.path);
-  const key = crypto.createHash('sha256').update(`${contentHash}|oc|${version}|${source.family}`).digest('hex');
+  // Slides are drawn from a copy prepared for OfficeCLI (see deck/render-copy.cjs); its version
+  // is part of the key, so pictures drawn before a change to the copy are not reused.
+  const deck = source.family === 'impress' && formats.isModernOffice(source.path);
+  const key = crypto.createHash('sha256').update(`${contentHash}|oc|${version}|${source.family}${deck ? `|rc${renderCopy.PREPARE_VERSION}` : ''}`).digest('hex');
+  let copy = null;
+  const drawn = () => (deck ? (copy = copy || renderCopy.renderCopy(source.path)) : Promise.resolve(source.path));
 
   if (source.family === 'impress') {
     const svgFile = path.join(pagesDir, `${key}-p${page}-oc.svg`);
@@ -138,44 +165,49 @@ async function previewOfficeCliImage(eng, source, page, labels, version, tick) {
     let width = 1920;
     let height = 1080;
     if (!svg) {
-      tick(t('tickRendering', page));
-      const res = await officecli.viewSvg(source.path, page, { cwd: source.root, tick });
+      const res = await util.shared(svgFile, async (progress) => {
+        progress(t('tickRendering', page));
+        const made = await officecli.viewSvg(await drawn(), page, { cwd: source.root, tick: progress });
+        const tmp = `${svgFile}.${util.randomId(4)}.tmp`;
+        try {
+          await fsp.writeFile(tmp, made.svg, 'utf8');
+          await fsp.rename(tmp, svgFile);
+        } finally { await util.removeQuietly(tmp); }
+        return made;
+      }, tick);
       svg = res.svg;
       width = res.width;
       height = res.height;
-      const tmp = `${svgFile}.${util.randomId(4)}.tmp`;
-      try {
-        await fsp.writeFile(tmp, svg, 'utf8');
-        await fsp.rename(tmp, svgFile);
-      } finally { await util.removeQuietly(tmp); }
     } else {
       width = Number((svg.match(/\bwidth="(\d+(?:\.\d+)?)"/) || [])[1]) || 1920;
       height = Number((svg.match(/\bheight="(\d+(?:\.\d+)?)"/) || [])[1]) || 1080;
     }
-    const data = Buffer.from(svg, 'utf8').toString('base64');
-    if (data.length <= MAX_PREVIEW_BASE64) {
-      return { data, mimeType: 'image/svg+xml', width: Math.round(width), height: Math.round(height) };
+    const bytes = Buffer.byteLength(svg, 'utf8');
+    if (Math.ceil(bytes / 3) * 4 <= MAX_PREVIEW_BASE64) {
+      return { data: Buffer.from(svg, 'utf8').toString('base64'), mimeType: 'image/svg+xml', width: Math.round(width), height: Math.round(height) };
+    }
+    if (options.chunked === true && bytes <= MAX_CHUNKED_SVG) {
+      return { chunks: { id: path.basename(svgFile), size: bytes }, mimeType: 'image/svg+xml', width: Math.round(width), height: Math.round(height) };
     }
   }
 
   const pngFile = path.join(pagesDir, `${key}-p${page}-oc.png`);
   let size = await officecli.readPngSize(pngFile);
   if (!size) {
-    tick(t('tickRendering', page));
-    const sheetName = source.family === 'calc' && labels && page > 1 ? labels[page - 1] : null;
-    try {
-      const shot = await officecli.renderScreenshot(source.path, source.family, pngFile, {
-        cwd: source.root, page, ...(sheetName ? { range: `${sheetName}!A1:Z50` } : {}), tick,
-      });
-      size = { width: shot.width, height: shot.height };
-    } catch (error) {
-      if (sheetName) {
-        const shot = await officecli.renderScreenshot(source.path, source.family, pngFile, { cwd: source.root, tick });
-        size = { width: shot.width, height: shot.height };
-      } else {
-        throw error;
+    size = await util.shared(pngFile, async (progress) => {
+      progress(t('tickRendering', page));
+      const sheetName = source.family === 'calc' && labels && page > 1 ? labels[page - 1] : null;
+      try {
+        const shot = await officecli.renderScreenshot(await drawn(), source.family, pngFile, {
+          cwd: source.root, page, ...(sheetName ? { range: `${sheetName}!A1:Z50` } : {}), tick: progress,
+        });
+        return { width: shot.width, height: shot.height };
+      } catch (error) {
+        if (!sheetName) throw error;
+        const shot = await officecli.renderScreenshot(source.path, source.family, pngFile, { cwd: source.root, tick: progress });
+        return { width: shot.width, height: shot.height };
       }
-    }
+    }, tick);
   }
   const pngBuf = await fsp.readFile(pngFile);
   const pngB64 = pngBuf.toString('base64');
@@ -195,8 +227,43 @@ async function previewOfficeCliImage(eng, source, page, labels, version, tick) {
   throw new OfficeError('RENDER_FAILED', t('pageTooLarge', page));
 }
 
+/**
+ * Show where an open file's changes are saved: its edited copy when there is one, otherwise the
+ * original (the copy will be written next to it). Only files recorded for this session.
+ */
+async function revealSave(params) {
+  const sessionId = checkSession(params.sessionId);
+  const record = await withIndex((index) => ({ dirty: false, value: sessionRecord(index, params.docId, sessionId) }));
+  const target = [record.editPath, record.path].find((file) => file && util.isFile(file) && realpath(file) === file);
+  if (!target) throw new OfficeError('NOT_FOUND', t('movedFile', record.name), t('movedFileHint'));
+  await require('./files.cjs').showInFileManager(target);
+  return { result: { revealed: true, edited: target === record.editPath } };
+}
+
+/** One piece of a large slide SVG, base64: { data, next } (next is null after the last piece). */
+async function imageChunk(params) {
+  const id = typeof params.id === 'string' && CHUNK_ID_RE.test(params.id) ? params.id : null;
+  const offset = Number.isSafeInteger(params.offset) && params.offset >= 0 && params.offset % SVG_CHUNK_BYTES === 0 ? params.offset : null;
+  if (!id || offset === null) throw new OfficeError('INVALID_ARGS', t('unknownPreview'));
+  const file = path.join(dirs().pages, id);
+  let handle;
+  try { handle = await fsp.open(file, 'r'); } catch {
+    throw new OfficeError('PREVIEW_EXPIRED', t('previewExpired'), t('previewExpiredHint'));
+  }
+  try {
+    const { size } = await handle.stat();
+    if (offset >= size) throw new OfficeError('INVALID_ARGS', t('unknownPreview'));
+    const buffer = Buffer.alloc(Math.min(SVG_CHUNK_BYTES, size - offset));
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, offset);
+    const next = offset + bytesRead < size ? offset + bytesRead : null;
+    return { result: { data: buffer.subarray(0, bytesRead).toString('base64'), next, size } };
+  } finally {
+    await handle.close();
+  }
+}
+
 /** Render `page` of a recorded document; withImage:false only prepares and counts pages. */
-async function renderRecord(record, page, tick, withImage) {
+async function renderRecord(record, page, tick, withImage, options = {}) {
   const eng = await engines.detectEngines();
   const real = realpath(effectivePath(record));
   if (!real || !util.isFile(real)) {
@@ -206,7 +273,9 @@ async function renderRecord(record, page, tick, withImage) {
   const source = { path: real, family: record.family, root: record.root, display: record.display };
   const pdfDoc = await tryOfficePdf(eng, source, 'render', tick);
   if (pdfDoc.fallback) {
-    const info = await officecli.documentInfo(source.path, source.family, { cwd: source.root, tick });
+    // A deck is counted from the copy its slides are drawn from (held in memory by OfficeCLI).
+    const counted = source.family === 'impress' && formats.isModernOffice(source.path) ? await renderCopy.renderCopy(source.path) : source.path;
+    const info = await officecli.documentInfo(counted, source.family, { cwd: source.root, tick });
     if (!info.pageCount) throw new OfficeError('RENDER_FAILED', t('noPages'));
     const current = Math.min(Math.max(1, Number.isInteger(page) ? page : 1), info.pageCount);
     const view = {
@@ -222,7 +291,7 @@ async function renderRecord(record, page, tick, withImage) {
       revision: fileRevision(stat),
       renderer: `OfficeCLI ${info.version || ''}`.trim(),
     };
-    if (withImage) view.image = await previewOfficeCliImage(eng, source, current, info.labels, info.version, tick);
+    if (withImage) view.image = await previewOfficeCliImage(eng, source, current, info.labels, info.version, tick, options);
     return { view, stat: { mtimeMs: stat.mtimeMs, size: stat.size } };
   }
 
@@ -242,8 +311,43 @@ async function renderRecord(record, page, tick, withImage) {
     revision: fileRevision(stat),
     renderer: pdfDoc.renderer,
   };
-  if (withImage) view.image = await previewImage(eng, pdfDoc, info, current, tick, record.family);
+  if (withImage) view.image = await previewImage(eng, pdfDoc, info, current, tick, record.family, options);
   return { view, stat: { mtimeMs: stat.mtimeMs, size: stat.size } };
+}
+
+// ------------------------------------------------------------ pages drawn ahead
+// While a page is looked at, the next ones are drawn in the background (two at a time), so
+// paging and scrolling find them ready. Opening a deck starts this at its first slide, which also
+// starts Microsoft Office's export before the sidebar asks for a page. A page asked for while it
+// is being drawn ahead waits for that drawing instead of starting another.
+const AHEAD = { impress: 12, writer: 3, calc: 2 };
+const WARM_AT_ONCE = 2;
+const warmJobs = new Map(); // id -> { record, page, options }
+let warmRunning = 0;
+const warmDoc = (record) => `${record.path}|${record.editPath || ''}`;
+
+/** Draw pages after `page` (up to the family's look-ahead) in the background. */
+function warmAhead(record, page, pageCount, options = {}) {
+  if (!record || !record.path || !Number.isInteger(pageCount) || pageCount < 1) return;
+  const doc = warmDoc(record);
+  // The reader moved on: pages queued for an earlier position of this file give way.
+  for (const [id, job] of warmJobs) if (job.doc === doc) warmJobs.delete(id);
+  const last = Math.min(pageCount, page + (AHEAD[record.family] || 3));
+  for (let p = Math.max(1, page + 1); p <= last; p++) {
+    warmJobs.set(`${doc}|${p}`, { doc, record, page: p, options: { ...options, chunked: true } });
+  }
+  pumpWarm();
+}
+
+function pumpWarm() {
+  while (warmRunning < WARM_AT_ONCE && warmJobs.size) {
+    const [id, job] = warmJobs.entries().next().value;
+    warmJobs.delete(id);
+    warmRunning++;
+    renderRecord(job.record, job.page, () => {}, true, job.options)
+      .catch(() => { /* shown, with its error, when the page is asked for */ })
+      .finally(() => { warmRunning--; pumpWarm(); });
+  }
 }
 
 function docSummary(docId, record) {
@@ -269,6 +373,7 @@ async function previewOpen(params, tick) {
   };
   const page = Number.isInteger(params.page) ? params.page : (existing ? existing[1].lastPage : 1);
   const { view, stat } = await renderRecord(base, page, tick, true);
+  warmAhead(base, view.page, view.pageCount);
   await withIndex((index) => {
     const current = index[docId] || base;
     const renderedCurrent = current.editPath === base.editPath;
@@ -296,7 +401,8 @@ async function previewPage(params, tick) {
   const sessionId = checkSession(params.sessionId);
   const record = await withIndex((index) => ({ dirty: false, value: sessionRecord(index, params.docId, sessionId) }));
   const changed = await fileChanged(record);
-  const { view, stat } = await renderRecord(record, params.page, tick, true);
+  const { view, stat } = await renderRecord(record, params.page, tick, true, { chunked: params.chunked === true });
+  warmAhead(record, view.page, view.pageCount);
   if (params.remember !== false) {
     await withIndex((index) => {
       if (!index[params.docId]) return { dirty: false };
@@ -410,7 +516,7 @@ async function panelAdopt(params) {
 }
 
 module.exports = {
-  previewOpen, previewState, previewPage, previewCheck, previewForget, panelDocs, panelOwner, panelMerge, panelAdopt,
+  previewOpen, previewState, previewPage, previewCheck, previewForget, imageChunk, revealSave, panelDocs, panelOwner, panelMerge, panelAdopt,
   // shared with the presentation, Word and Excel editors
-  withIndex, checkSession, sessionRecord, previewImage, previewOfficeCliImage, effectivePath, docSummary, MAX_DOCS_PER_SESSION,
+  withIndex, checkSession, sessionRecord, previewImage, previewOfficeCliImage, effectivePath, docSummary, warmAhead, MAX_DOCS_PER_SESSION,
 };

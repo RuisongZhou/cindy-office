@@ -28,7 +28,8 @@ fs.writeFileSync(path.join(fakeBin, 'open'), `#!/bin/sh\necho "$@" >> "${openLog
 
 // The worker, as cindy.node.request reaches it.
 const child = spawn(process.execPath, [path.join(ROOT, 'node', 'worker.cjs')], {
-  env: { ...process.env, PATH: `${fakeBin}${path.delimiter}${process.env.PATH}`, HOME: path.join(sandbox, 'home'), TMPDIR: path.join(sandbox, 'tmp') },
+  // Microsoft Office stays out: with the stand-in HOME it would ask the user for file access.
+  env: { ...process.env, OFFICE_KIT_NO_MSOFFICE: '1', PATH: `${fakeBin}${path.delimiter}${process.env.PATH}`, HOME: path.join(sandbox, 'home'), TMPDIR: path.join(sandbox, 'tmp') },
   stdio: ['pipe', 'pipe', 'inherit'],
 });
 const pending = new Map();
@@ -104,12 +105,25 @@ async function presentation() {
   const opened = await tool('pptx: open', 'presentation_open', { input: 'deck.pptx' });
   const docId = opened._meta.officeDeck.docId;
   const state = await ui('pptx: state', 'deck-state', { docId });
+  check('pptx: before saving, changes are said to go to an edited copy next to the file',
+    state.saveTo && state.saveTo.name === 'deck.edited.pptx' && state.saveTo.exists === false, state.saveTo);
   const slideId = state.slides[0].slideId;
   const slide = await ui('pptx: read slide', 'deck-slide', { docId, slideId });
   const shape = slide.shapes.find((s) => s.editable);
   const changes = [{ shapeId: shape.id, paragraphs: shape.paragraphs.map((p) => `${p.text} (edited)`) }];
   await ui('pptx: save', 'deck-save', { docId, slideId, baseVersion: slide.version, changes });
   await ui('pptx: stale save refused', 'deck-save', { docId, slideId, baseVersion: slide.version, changes }, true);
+  const savedState = await ui('pptx: state after saving', 'deck-state', { docId });
+  check('pptx: after saving, the edited copy exists', savedState.saveTo && savedState.saveTo.name === 'deck.edited.pptx' && savedState.saveTo.exists === true, savedState.saveTo);
+  if (process.platform === 'darwin') {
+    fs.rmSync(openLog, { force: true });
+    await ui('pptx: show the saved copy in Finder', 'reveal-save', { docId });
+    await waitFor(() => fs.existsSync(openLog));
+    check('pptx: Finder selects the edited copy', fs.existsSync(openLog) && fs.readFileSync(openLog, 'utf8').trim() === `-R ${path.join(work, 'deck.edited.pptx')}`,
+      fs.existsSync(openLog) ? fs.readFileSync(openLog, 'utf8') : null);
+  }
+  await tool('pptx: showing the copy from another computer is refused', 'presentation_ui', { op: 'reveal-save', docId }, true,
+    { ...session, workdir_is_local: false });
   await ui('pptx: undo', 'deck-undo', { docId });
   const fresh = await ui('pptx: read slide again', 'deck-slide', { docId, slideId });
   const asked = await ui('pptx: ask AI', 'deck-ask', { docId, slideId, baseVersion: fresh.version, instruction: 'Shorter' });
@@ -123,6 +137,8 @@ async function document(input, value) {
   const opened = await tool(`${input}: open`, 'document_open', { input });
   const docId = opened._meta.officeDocument.docId;
   const state = await ui(`${input}: state`, 'doc-state', { docId });
+  const ext = path.extname(input);
+  check(`${input}: changes are said to go to an edited copy`, state.saveTo && state.saveTo.name === `${path.basename(input, ext)}.edited${ext}` && state.saveTo.exists === false, state.saveTo);
   const unit = await ui(`${input}: read section`, 'doc-unit', { docId, unitId: state.lastUnitId });
   if (input.endsWith('.docx')) {
     check(`${input}: page view spans multiple AI sections`, state.units.length === 1 && state.sections.length > 1 && unit.units.length === state.sections.length, { views: state.units, sections: state.sections });
@@ -259,8 +275,13 @@ async function msOfficeStaging() {
   const { OfficeError } = require(path.join(ROOT, 'node', 'lib', 'util.cjs'));
   const eperm = () => Object.assign(new Error('EPERM: operation not permitted'), { code: 'EPERM' });
   const cands = msoffice.stagingCandidates('powerpoint', () => true);
-  check('msoffice: staging candidates order (group -> app container -> cache -> temp)',
-    cands.length === 4 && cands[0].sandboxed && cands[1].sandboxed && cands[1].root.includes('com.microsoft.Powerpoint') && !cands[2].sandboxed && !cands[3].sandboxed, cands);
+  const pptScript = (file) => msoffice.scriptFor('powerpoint', 'pdf', false, 45, file).join('\n');
+  check('msoffice: PowerPoint opens a .pptx without forcing macros off (16.115 refuses to open then)',
+    !pptScript('/x/a.pptx').includes('msoAutomationSecurityForceDisable') && pptScript('/x/a.pptm').includes('msoAutomationSecurityForceDisable'));
+  check('msoffice: Word and Excel still force macros off',
+    ['word', 'excel'].every((key) => msoffice.scriptFor(key, 'pdf', false, 45, '/x/a.docx').join('\n').includes('msoAutomationSecurityForceDisable')));
+  check('msoffice: staging only inside Office containers (group -> app container), never /var or the plugin cache',
+    cands.length === 2 && cands[0].root.includes('Group Containers') && cands[1].root.includes('com.microsoft.Powerpoint'), cands);
 
   // Primary EPERM falls back to the app's own sandbox container first.
   const hitApp = await msoffice.createStagingWork('powerpoint', 'PowerPoint', {
@@ -268,15 +289,7 @@ async function msOfficeStaging() {
     pruneOlderThan: async () => { throw eperm(); },
     makeTempDir: async (root) => { if (root === cands[0].root) throw eperm(); return path.join(root, 'job-1'); },
   });
-  check('msoffice: Group Containers EPERM falls back to app container', hitApp.work === path.join(cands[1].root, 'job-1') && hitApp.sandboxed && hitApp.fellBack, hitApp);
-
-  // Both sandboxed roots EPERM -> falls back to writable cache dir with sandboxed:false.
-  const hitCache = await msoffice.createStagingWork('powerpoint', 'PowerPoint', {
-    candidates: cands,
-    pruneOlderThan: async () => {},
-    makeTempDir: async (root) => { if (root === cands[0].root || root === cands[1].root) throw eperm(); return path.join(root, 'job-2'); },
-  });
-  check('msoffice: both containers EPERM fall back to cache', hitCache.work === path.join(cands[2].root, 'job-2') && !hitCache.sandboxed && hitCache.fellBack, hitCache);
+  check('msoffice: Group Containers EPERM falls back to app container', hitApp.work === path.join(cands[1].root, 'job-1') && hitApp.fellBack, hitApp);
 
   // Every candidate EPERM -> throws actionable OFFICE_DISK_ACCESS OfficeError.
   let diskErr = null;
@@ -289,6 +302,63 @@ async function msOfficeStaging() {
   } catch (err) { diskErr = err; }
   check('msoffice: all EPERM throws OFFICE_DISK_ACCESS with Full Disk Access hint',
     diskErr instanceof OfficeError && diskErr.code === 'OFFICE_DISK_ACCESS' && /Full Disk Access|完全磁盘访问权限/.test(diskErr.hint || ''), diskErr);
+
+  // With Office installed, a failing Office is reported instead of a picture from OfficeCLI.
+  const { tryOfficePdf } = require(path.join(ROOT, 'node', 'lib', 'ops', 'shared.cjs'));
+  const realPick = msoffice.pick;
+  const eng = { platform: 'darwin', quicklook: { qlmanage: '/usr/bin/qlmanage', sips: '/usr/bin/sips' } };
+  const deckSource = { path: path.join(work, 'deck.pptx'), family: 'impress', root: work, display: 'deck.pptx' };
+  try {
+    msoffice.pick = async () => ({ key: 'powerpoint', label: 'PowerPoint', version: '16', skipped: { code: 'OFFICE_NOT_RESPONDING', message: 'PowerPoint did not respond.', hint: 'Close its window.' } });
+    let thrown = null;
+    try { await tryOfficePdf(eng, deckSource, 'render', () => {}); } catch (error) { thrown = error; }
+    check('msoffice: a failing PowerPoint is reported, not replaced by OfficeCLI',
+      thrown instanceof OfficeError && thrown.code === 'OFFICE_NOT_RESPONDING' && thrown.hint === 'Close its window.', thrown && { code: thrown.code, hint: thrown.hint });
+    msoffice.pick = async () => null;
+    const without = await tryOfficePdf(eng, deckSource, 'render', () => {});
+    check('msoffice: without the Office app, OfficeCLI draws the pictures', without.fallback === true, without);
+  } finally {
+    msoffice.pick = realPick;
+  }
+
+  // Pages asked for at once share one Office export (each used to export the whole file again).
+  // Run apart, with the sandbox as home, so the PDF it makes stays out of the real cache.
+  const probe = path.join(sandbox, 'tmp', 'export-once.cjs');
+  fs.writeFileSync(probe, `
+    const fs = require('node:fs');
+    const path = require('node:path');
+    const msoffice = require(${JSON.stringify(path.join(ROOT, 'node', 'lib', 'msoffice.cjs'))});
+    const { tryOfficePdf } = require(${JSON.stringify(path.join(ROOT, 'node', 'lib', 'ops', 'shared.cjs'))});
+    let saves = 0;
+    msoffice.pick = async () => ({ key: 'powerpoint', label: 'PowerPoint', version: '16' });
+    msoffice.save = async (key, file, format, { tick }) => {
+      saves++;
+      const work = fs.mkdtempSync(path.join(process.env.TMPDIR, 'save-'));
+      tick('exporting');
+      await new Promise((r) => setTimeout(r, 300));
+      tick('exporting');
+      fs.writeFileSync(path.join(work, 'out.pdf'), '%PDF-1.4 test');
+      return { work, files: [path.join(work, 'out.pdf')] };
+    };
+    const eng = { platform: 'darwin', quicklook: { qlmanage: '/usr/bin/qlmanage', sips: '/usr/bin/sips' } };
+    const source = { path: ${JSON.stringify(path.join(work, 'deck.pptx'))}, family: 'impress', root: ${JSON.stringify(work)}, display: 'deck.pptx' };
+    const heard = [0, 0, 0, 0];
+    (async () => {
+      const first = tryOfficePdf(eng, source, 'render', () => heard[0]++);
+      await new Promise((r) => setTimeout(r, 100));
+      const later = [1, 2, 3].map((i) => tryOfficePdf(eng, source, 'render', () => heard[i]++));
+      const docs = await Promise.all([first, ...later]);
+      const again = await tryOfficePdf(eng, source, 'render', () => {});
+      console.log(JSON.stringify({ saves, heard, same: new Set(docs.map((d) => d.file)).size, exists: fs.existsSync(docs[0].file), cachedAfter: again.cached }));
+    })().catch((e) => { console.log(JSON.stringify({ error: String(e && e.stack || e) })); });
+  `);
+  const probeOut = require('node:child_process').spawnSync(process.execPath, [probe], {
+    env: { ...process.env, HOME: path.join(sandbox, 'home'), TMPDIR: path.join(sandbox, 'tmp') }, encoding: 'utf8', timeout: 30000,
+  });
+  let once = {};
+  try { once = JSON.parse(probeOut.stdout.trim().split('\n').pop()); } catch { once = { stdout: probeOut.stdout, stderr: probeOut.stderr }; }
+  check('speed: four pages asked for at once share one Office export', once.saves === 1 && once.same === 1 && once.exists && once.cachedAfter === true, once);
+  check('speed: a page that joined the export late still hears its progress', Array.isArray(once.heard) && once.heard[0] >= 2 && once.heard.slice(1).every((n) => n >= 1), once.heard);
 
   // Windows COM static checks (no Windows host required).
   const detectPs = msoffice.winDetectScript();
@@ -780,6 +850,129 @@ async function panelAsksTheAi() {
   await panel('panel: apply the deck proposal', 'deck-resolve', { docId: deck.docId, requestId: deckRequest, action: 'apply' });
 }
 
+/** A noisy PNG (it does not compress), so a slide holding it is too large for one reply. */
+function noisyPng(width, height) {
+  const zlib = require('node:zlib');
+  const { crc32 } = require(path.join(ROOT, 'node', 'lib', 'zip.cjs'));
+  const chunk = (type, data) => {
+    const head = Buffer.alloc(8); head.writeUInt32BE(data.length, 0); head.write(type, 4, 'ascii');
+    const crc = Buffer.alloc(4); crc.writeUInt32BE(crc32(Buffer.concat([Buffer.from(type, 'ascii'), data])) >>> 0, 0);
+    return Buffer.concat([head, data, crc]);
+  };
+  const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(width, 0); ihdr.writeUInt32BE(height, 4); ihdr[8] = 8; ihdr[9] = 2;
+  const rows = require('node:crypto').randomBytes((width * 3 + 1) * height);
+  for (let i = 0; i < rows.length; i += width * 3 + 1) rows[i] = 0; // filter byte of each row
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(rows)), chunk('IEND', Buffer.alloc(0))]);
+}
+
+/** A slide whose SVG is too large for one reply reaches the page in pieces: no screenshot. */
+async function largeSlide() {
+  const { execFileSync } = require('node:child_process');
+  const dir = path.join(sandbox, 'tmp', 'big-deck');
+  fs.mkdirSync(dir, { recursive: true });
+  execFileSync('unzip', ['-q', '-o', path.join(work, 'deck.pptx'), '-d', dir]);
+  fs.mkdirSync(path.join(dir, 'ppt', 'media'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'ppt', 'media', 'big.png'), noisyPng(640, 480));
+  const rels = path.join(dir, 'ppt', 'slides', '_rels', 'slide1.xml.rels');
+  fs.writeFileSync(rels, fs.readFileSync(rels, 'utf8').replace('</Relationships>',
+    '<Relationship Id="rIdBig" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/big.png"/></Relationships>'));
+  const slideXml = path.join(dir, 'ppt', 'slides', 'slide1.xml');
+  fs.writeFileSync(slideXml, fs.readFileSync(slideXml, 'utf8').replace('</p:spTree>',
+    '<p:pic><p:nvPicPr><p:cNvPr id="99" name="Big"/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="rIdBig"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>' +
+    '<p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="3048000" cy="2286000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic></p:spTree>'));
+  const big = path.join(work, 'big.pptx');
+  execFileSync('zip', ['-q', '-r', '-X', big, '.'], { cwd: dir });
+  const opened = await tool('large slide: open', 'presentation_open', { input: 'big.pptx' });
+  const docId = opened._meta.officeDeck.docId;
+  const page = await ui('large slide: page', 'page', { docId, page: 1 });
+  const image = page.image || {};
+  check('large slide: SVG sent in pieces, not a screenshot', image.mimeType === 'image/svg+xml' && !image.data && image.chunks && image.chunks.size > 900 * 1024,
+    { mimeType: image.mimeType, chunks: image.chunks, data: typeof image.data });
+  let offset = 0; const parts = [];
+  while (offset !== null && parts.length < 100) {
+    const piece = await ui('large slide: fetch a piece', 'image-chunk', { chunk: image.chunks && image.chunks.id, offset });
+    parts.push(Buffer.from(piece.data || '', 'base64'));
+    offset = piece.next === undefined ? null : piece.next;
+  }
+  const svg = Buffer.concat(parts);
+  check('large slide: pieces join into the whole SVG', svg.length === image.chunks.size && /<svg[\s>]/.test(svg.subarray(0, 4096).toString('utf8')), { got: svg.length });
+  await ui('large slide: a made-up piece is refused', 'image-chunk', { chunk: '../previews.json', offset: 0 }, true);
+  await ui('large slide: an unaligned offset is refused', 'image-chunk', { chunk: image.chunks.id, offset: 5 }, true);
+  const thumbs = await ui('large slide: thumbnails', 'deck-thumbs', { docId, from: 1, count: 2 });
+  check('large slide: its thumbnail comes in pieces too', thumbs.images && thumbs.images[0] && thumbs.images[0].chunks && !thumbs.images[0].data, thumbs.images && thumbs.images.map((i) => ({ page: i.page, chunks: Boolean(i.chunks) })));
+  const { browserLauncher } = require(path.join(ROOT, 'node', 'lib', 'officecli.cjs'));
+  if (process.platform === 'darwin' && browserLauncher()) {
+    const launcher = fs.readFileSync(path.join(browserLauncher(), 'google-chrome'), 'utf8');
+    check('screenshots: the browser starts without the macOS keychain', launcher.includes('--use-mock-keychain') && launcher.includes('--password-store=basic') && launcher.includes('--user-data-dir='));
+  }
+}
+
+/** Slides drawn by OfficeCLI come from a copy that fixes what it draws unlike PowerPoint. */
+async function deckRenderCopy() {
+  const rc = require(path.join(ROOT, 'node', 'lib', 'deck', 'render-copy.cjs'));
+  const bullet = (face, char) => rc.plainBullets(`<a:buFont typeface="${face}" pitchFamily="2" charset="2"/><a:buChar char="${char}"/>`);
+  check('render copy: Wingdings bullets become Unicode',
+    bullet('Wingdings', 'p').includes('char="□"') && bullet('Wingdings', 'l').includes('char="●"') && bullet('Wingdings', '&#xF070;').includes('char="□"')
+      && bullet('Symbol', '·').includes('char="•"') && bullet('Wingdings', 'Z').includes('char="•"') && bullet('Wingdings', 'p').includes('typeface="Arial"'),
+    [bullet('Wingdings', 'p'), bullet('Symbol', '·')]);
+  check('render copy: ordinary bullets stay', bullet('Arial', '•') === '<a:buFont typeface="Arial" pitchFamily="2" charset="2"/><a:buChar char="•"/>');
+  const layout = '<p:sp><p:nvSpPr><p:cNvPr id="2" name="Title"/><p:cNvSpPr/><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:txBody><a:p><a:pPr lvl="0"/><a:r><a:t>Click to edit</a:t></a:r><a:fld id="{1}" type="slidenum"><a:t>‹#›</a:t></a:fld><a:endParaRPr/></a:p></p:txBody></p:sp>'
+    + '<p:sp><p:nvSpPr><p:cNvPr id="3" name="Logo"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:txBody><a:p><a:r><a:t>Keep me</a:t></a:r></a:p></p:txBody></p:sp>';
+  const silent = rc.silentPlaceholders(layout);
+  check('render copy: placeholder prompts cleared, formatting and other text kept',
+    !silent.includes('Click to edit') && !silent.includes('‹#›') && silent.includes('<a:pPr lvl="0"/>') && silent.includes('Keep me'), silent);
+  const styled = rc.styleFills('<p:sp><p:spPr><a:xfrm/><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr><p:style><a:lnRef idx="2"><a:schemeClr val="accent1"/></a:lnRef><a:fillRef idx="1"><a:schemeClr val="accent1"/></a:fillRef></p:style></p:sp>');
+  check('render copy: theme fill and outline written on the shape',
+    styled.includes('</a:prstGeom><a:solidFill><a:schemeClr val="accent1"/></a:solidFill><a:ln w="19050">'), styled);
+  const own = '<p:sp><p:spPr><a:prstGeom prst="rect"/><a:noFill/></p:spPr><p:style><a:fillRef idx="1"><a:schemeClr val="accent1"/></a:fillRef></p:style></p:sp>';
+  check('render copy: a shape with its own fill keeps it', rc.styleFills(own) === own);
+
+  // A deck built on a template: a logo picture and prompt text on the layout, a Wingdings bullet
+  // and a bar filled by the theme on the slide.
+  const { execFileSync } = require('node:child_process');
+  const dir = path.join(sandbox, 'tmp', 'template-deck');
+  fs.mkdirSync(dir, { recursive: true });
+  execFileSync('unzip', ['-q', '-o', path.join(work, 'deck.pptx'), '-d', dir]);
+  fs.mkdirSync(path.join(dir, 'ppt', 'media'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'ppt', 'media', 'logo.png'), noisyPng(16, 16));
+  const edit = (part, fn) => { const file = path.join(dir, part); fs.writeFileSync(file, fn(fs.readFileSync(file, 'utf8'))); };
+  edit('ppt/slideLayouts/_rels/slideLayout2.xml.rels', (x) => x.replace('</Relationships>',
+    '<Relationship Id="rIdLogo" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/logo.png"/></Relationships>'));
+  edit('ppt/slideLayouts/slideLayout2.xml', (x) => x.replace('</p:spTree>',
+    '<p:pic><p:nvPicPr><p:cNvPr id="90" name="Logo"/><p:cNvPicPr/><p:nvPr userDrawn="1"/></p:nvPicPr><p:blipFill><a:blip r:embed="rIdLogo"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>'
+    + '<p:spPr><a:xfrm><a:off x="10000000" y="0"/><a:ext cx="914400" cy="914400"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>'
+    + '<p:sp><p:nvSpPr><p:cNvPr id="91" name="Title"/><p:cNvSpPr/><p:nvPr><p:ph type="title"/></p:nvPr></p:nvSpPr><p:spPr><a:xfrm><a:off x="500000" y="500000"/><a:ext cx="8000000" cy="900000"/></a:xfrm></p:spPr>'
+    + '<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"/><a:t>Click to edit Master title style</a:t></a:r></a:p></p:txBody></p:sp></p:spTree>'));
+  edit('ppt/slides/slide1.xml', (x) => x.replace('</p:spTree>',
+    '<p:sp><p:nvSpPr><p:cNvPr id="95" name="Bar"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="0" y="6000000"/><a:ext cx="12192000" cy="500000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>'
+    + '<p:style><a:lnRef idx="2"><a:schemeClr val="accent1"><a:shade val="50000"/></a:schemeClr></a:lnRef><a:fillRef idx="1"><a:schemeClr val="accent1"/></a:fillRef><a:effectRef idx="0"><a:schemeClr val="accent1"/></a:effectRef><a:fontRef idx="minor"><a:schemeClr val="lt1"/></a:fontRef></p:style>'
+    + '<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang="en-US"><a:solidFill><a:srgbClr val="FFFFFF"/></a:solidFill></a:rPr><a:t>Bar title</a:t></a:r></a:p></p:txBody></p:sp>'
+    + '<p:sp><p:nvSpPr><p:cNvPr id="96" name="List"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="500000" y="4000000"/><a:ext cx="6000000" cy="600000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>'
+    + '<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:pPr marL="342900" indent="-342900"><a:buFont typeface="Wingdings" pitchFamily="2" charset="2"/><a:buChar char="p"/></a:pPr><a:r><a:rPr lang="en-US"/><a:t>Square bullet</a:t></a:r></a:p></p:txBody></p:sp></p:spTree>'));
+  const templ = path.join(work, 'template.pptx');
+  execFileSync('zip', ['-q', '-r', '-X', templ, '.'], { cwd: dir });
+  const before = fs.readFileSync(templ);
+  const opened = await tool('render copy: open a template deck', 'presentation_open', { input: 'template.pptx' });
+  const page = await ui('render copy: draw slide 1 with OfficeCLI', 'page', { docId: opened._meta.officeDeck.docId, page: 1 });
+  const svg = Buffer.from((page.image && page.image.data) || '', 'base64').toString('utf8');
+  check('render copy: the slide shows the layout logo, not its prompt text',
+    /<image\b/.test(svg) && !svg.includes('Click to edit Master title style'), { images: (svg.match(/<image\b/g) || []).length, prompt: svg.includes('Click to edit') });
+  check('render copy: the Wingdings bullet is a hollow square', svg.includes('□') && !/>p<\/span>/.test(svg));
+  check('render copy: the theme-filled bar is coloured', /fill="#4472C4"/i.test(svg), (svg.match(/fill="#[0-9A-F]{6}"/gi) || []).slice(0, 8));
+  check('render copy: the file itself is unchanged', Buffer.compare(before, fs.readFileSync(templ)) === 0);
+
+  // OfficeCLI keeps the deck in memory between slides, but only the plugin's copy, never the
+  // user's file (a resident holds its file and writes it back).
+  const { residentAllowed } = require(path.join(ROOT, 'node', 'lib', 'officecli.cjs'));
+  check('speed: no resident for a file in the task folder', !residentAllowed(templ) && !residentAllowed(path.join(work, 'deck.pptx')));
+  if (process.platform !== 'win32') {
+    const held = require('node:child_process').spawnSync('pgrep', ['-fl', '__resident-serve__'], { encoding: 'utf8' }).stdout
+      .split('\n').filter((line) => line.includes(sandbox));
+    check('speed: the deck is drawn from a copy held in memory, the user\'s file is not held',
+      held.length > 0 && held.every((line) => line.includes(`${path.sep}render-copies${path.sep}`) && !line.includes(work)), held);
+  }
+}
+
 async function revealPackages() {
   const home = fs.realpathSync(path.join(sandbox, 'home'));
   const dir = path.join(home, 'Reveal');
@@ -821,6 +1014,8 @@ async function revealPackages() {
     await deckInheritedStyle();
     await revealPackages();
     await panelAsksTheAi();
+    await largeSlide();
+    await deckRenderCopy();
     await bundledOfficeCli();
     await presentation();
     await document('sample-report.docx', 'Edited paragraph');
@@ -839,6 +1034,17 @@ async function revealPackages() {
     }
   } finally {
     child.stdin.end();
+    await new Promise((resolve) => {
+      if (child.exitCode !== null) return resolve();
+      child.once('exit', resolve);
+      setTimeout(() => { child.kill(); resolve(); }, 3000); // Cindy stops the worker with a signal
+    });
+    if (process.platform !== 'win32') {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      const left = require('node:child_process').spawnSync('pgrep', ['-fl', '__resident-serve__'], { encoding: 'utf8' }).stdout
+        .split('\n').filter((line) => line.includes(sandbox));
+      check('speed: no OfficeCLI resident is left once the worker exits', left.length === 0, left);
+    }
     fs.rmSync(sandbox, { recursive: true, force: true });
   }
   console.log(failures ? `${failures} check(s) failed` : 'all checks passed');
