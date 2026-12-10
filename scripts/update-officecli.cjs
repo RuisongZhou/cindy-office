@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// Check for new iOfficeAI/OfficeCLI releases, download & verify all 6 platform binaries + notices
+// Check for new iOfficeAI/OfficeCLI releases, download & verify the bundled platform binaries + notices
 // against upstream SHA256SUMS / GitHub asset digests, update node/vendor/officecli.lock.json,
 // and optionally bump the patch version & releaseNotes in ghost.json.
 //
@@ -21,12 +21,11 @@ const LOCK_PATH = path.join(ROOT, 'node', 'vendor', 'officecli.lock.json');
 const VENDOR_DIR = path.join(ROOT, 'node', 'vendor', 'officecli');
 const MANIFEST_PATH = path.join(ROOT, 'ghost.json');
 
+// Bundled platforms only (each binary adds about 12 MB to the package). Elsewhere users install
+// OfficeCLI themselves and choose it in the plugin settings; Windows on Arm runs the x64 build.
 const ASSET_NAMES = [
-  'officecli-linux-arm64',
   'officecli-linux-x64',
   'officecli-mac-arm64',
-  'officecli-mac-x64',
-  'officecli-win-arm64.exe',
   'officecli-win-x64.exe',
 ];
 
@@ -123,6 +122,14 @@ async function writeGithubOutputs(filePath, pairs) {
   await writeFile(filePath, `${lines.join('\n')}\n`, { flag: 'a' });
 }
 
+/** Binaries of platforms no longer bundled are removed, so they do not end up in the package. */
+async function removeUnlisted(names) {
+  const { readdir } = require('node:fs/promises');
+  for (const name of await readdir(VENDOR_DIR).catch(() => [])) {
+    if (/^officecli-/.test(name) && !names.includes(name)) await rm(path.join(VENDOR_DIR, name), { force: true });
+  }
+}
+
 function bumpPatchVersion(version) {
   const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(String(version || ''));
   if (!m) throw new Error(`Cannot bump non-semver version: ${version}`);
@@ -184,6 +191,7 @@ async function applyUpdate(release, currentLock, bumpPatch) {
     for (const { staged, target } of stagedFiles) {
       await rename(staged, target);
     }
+    await removeUnlisted(ASSET_NAMES);
 
     const lock = {
       version: release.version,

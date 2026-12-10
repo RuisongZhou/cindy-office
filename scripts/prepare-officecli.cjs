@@ -3,7 +3,7 @@
 // Maintainer-only build step. The installed plugin uses these files offline.
 const { createHash } = require('node:crypto');
 const { createReadStream, createWriteStream } = require('node:fs');
-const { chmod, lstat, mkdir, mkdtemp, rename, rm } = require('node:fs/promises');
+const { chmod, lstat, mkdir, mkdtemp, readdir, rename, rm } = require('node:fs/promises');
 const path = require('node:path');
 const { Readable } = require('node:stream');
 const { pipeline } = require('node:stream/promises');
@@ -50,6 +50,10 @@ async function prepare() {
     const failures = results.filter((item) => item.status === 'rejected');
     if (failures.length) throw new AggregateError(failures.map((item) => item.reason), 'OfficeCLI preparation failed');
     for (const { value } of results) if (value) await rename(value.staged, value.target);
+    // Binaries of platforms no longer bundled would otherwise still be packed.
+    for (const name of await readdir(output)) {
+      if (/^officecli-/.test(name) && !Object.hasOwn(assets, name)) await rm(path.join(output, name), { force: true });
+    }
     console.log(`OfficeCLI ${version}: verified ${files.length} files in ${output}`);
   } finally {
     await rm(stage, { recursive: true, force: true });

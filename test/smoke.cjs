@@ -424,6 +424,82 @@ async function bundledOfficeCli() {
   check('inspect: deck.pptx has 4 slides', inspected && inspected.data && inspected.data.slides === 4, inspected);
 }
 
+/** A request from the plugin's settings page. */
+async function settings(label, op, args, expectError = false) {
+  const end = channels.get('office-kit-settings');
+  const reqId = `s${++callId}`;
+  end.onmessage({ data: { to: 'brain', reqId, op, ...args } });
+  const found = () => end.replies.find((m) => m.reqId === reqId && m.type === 'result');
+  for (let i = 0; i < 2400 && !found(); i++) await new Promise((resolve) => setTimeout(resolve, 50));
+  const reply = found();
+  const ok = Boolean(reply && reply.ok) !== expectError;
+  if (!ok) failures++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}${ok ? '' : ` -> ${JSON.stringify(reply).slice(0, 300)}`}`);
+  return (reply && reply.data) || {};
+}
+
+/**
+ * Only Linux x64, macOS Apple silicon and Windows x64 carry OfficeCLI in the package; elsewhere
+ * the user installs it and chooses it in the settings, which check it before it is used.
+ */
+async function ownOfficeCli() {
+  const oc = require(path.join(ROOT, 'node', 'lib', 'officecli.cjs'));
+  const lock = require(path.join(ROOT, 'node', 'vendor', 'officecli.lock.json'));
+  check('own officecli: three platforms bundled', Object.keys(lock.assets).sort().join() === 'officecli-linux-x64,officecli-mac-arm64,officecli-win-x64.exe', Object.keys(lock.assets));
+  check('own officecli: Intel Mac and Linux Arm are not bundled, Windows on Arm runs the x64 build',
+    oc.bundledAssetName('darwin', 'x64') === null && oc.bundledAssetName('linux', 'arm64') === null
+      && oc.bundledAssetName('win32', 'arm64') === 'officecli-win-x64.exe' && oc.bundledAssetName('darwin', 'arm64') === 'officecli-mac-arm64'
+      && oc.releaseAssetName('darwin', 'x64') === 'officecli-mac-x64');
+  check('own officecli: version comparison', oc.versionAtLeast('1.0.164', '1.0.164') && oc.versionAtLeast('1.1.0', '1.0.164') && !oc.versionAtLeast('1.0.99', '1.0.164'));
+
+  const before = await settings('own officecli: status', 'engines', { refresh: true });
+  check('own officecli: status names the platform, the minimum version and the release page',
+    before.officecli && before.officecli.platform && before.officecli.minVersion === oc.MIN_VERSION && /releases$/.test(before.officecli.releasesUrl) && before.officecli.chosen === null, before.officecli);
+
+  const own = path.join(sandbox, 'home', 'own');
+  fs.mkdirSync(own, { recursive: true });
+  const script = (name, body, mode = 0o755) => { const file = path.join(own, name); fs.writeFileSync(file, `#!/bin/sh\n${body}\n`, { mode }); return file; };
+  const tried = async (label, file, step) => {
+    const r = await settings(label, 'oc-choose', { path: file });
+    check(`${label}: refused at "${step}"`, r.check && r.check.ok === false && r.check.problem === step && r.status && r.status.source === 'bundled', r.check);
+  };
+  await tried('own officecli: a relative path', 'officecli', 'path');
+  await tried('own officecli: nothing there', path.join(own, 'missing'), 'path');
+  if (process.platform !== 'win32') {
+    await tried('own officecli: not executable', script('plain', 'echo 1.0.200', 0o644), 'path');
+    await tried('own officecli: not OfficeCLI', script('other', 'echo hello'), 'version');
+    await tried('own officecli: too old', script('old', 'echo 1.0.100'), 'version');
+    await tried('own officecli: reports a version but cannot do the work', script('fake', 'case "$1" in --version) echo 1.0.200;; *) exit 3;; esac'), 'run-create');
+
+    // A real OfficeCLI somewhere else passes and is used from then on.
+    const copy = path.join(own, 'officecli');
+    fs.copyFileSync(oc.bundledExecutable(), copy);
+    fs.chmodSync(copy, 0o755);
+    const chosen = await settings('own officecli: choose a real OfficeCLI', 'oc-choose', { path: copy });
+    check('own officecli: it passes every step and is used', chosen.check && chosen.check.ok === true
+      && ['path', 'version', 'run'].every((step) => chosen.check.steps.some((s) => s.step === step && s.ok))
+      && chosen.status.source === 'custom' && chosen.status.chosen && chosen.status.chosen.path === copy, chosen);
+    const inspected = await tool('own officecli: the AI tools use it', 'document_inspect', { input: 'deck.pptx', view: 'stats' });
+    check('own officecli: it reads the deck', inspected && inspected.data && inspected.data.slides === 4, inspected);
+
+    // Replaced by something that no longer passes: back to the bundled one, and the settings say why.
+    fs.rmSync(copy);
+    script('officecli', 'echo 1.0.100');
+    const broken = await settings('own officecli: status after it was replaced', 'engines', { refresh: true });
+    check('own officecli: a chosen binary that changed is checked again and not used when it fails',
+      broken.officecli.source === 'bundled' && broken.officecli.chosen && /1\.0\.100/.test(broken.officecli.chosen.problem || ''), broken.officecli);
+
+    // Binaries in the usual places are offered.
+    const offered = path.join(fakeBin, 'officecli');
+    fs.writeFileSync(offered, '#!/bin/sh\necho 1.0.300\n', { mode: 0o755 });
+    const list = await settings('own officecli: list the ones found', 'oc-candidates', {});
+    check('own officecli: one on PATH is offered with its version', (list.candidates || []).some((c) => c.path === offered && c.version === '1.0.300'), list);
+    fs.rmSync(offered);
+  }
+  const reset = await settings('own officecli: back to automatic', 'oc-choose', { path: null });
+  check('own officecli: automatic again uses the bundled one', reset.status && reset.status.source === 'bundled' && reset.status.chosen === null, reset.status);
+}
+
 async function wordImages() {
   const zip = require(path.join(ROOT, 'node', 'lib', 'zip.cjs'));
   const baseBytes = fs.readFileSync(path.join(work, 'sample-report.docx'));
@@ -1017,6 +1093,7 @@ async function revealPackages() {
     await largeSlide();
     await deckRenderCopy();
     await bundledOfficeCli();
+    await ownOfficeCli();
     await presentation();
     await document('sample-report.docx', 'Edited paragraph');
     await document('budget.xlsx', '42');

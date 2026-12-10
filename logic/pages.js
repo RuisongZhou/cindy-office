@@ -371,8 +371,14 @@ MODEL_TOOLS.presentation_ui = async function (msg, args, ctx) {
   return uiData(data);
 };
 
-// The settings page only reads what is installed on this computer; nothing is downloaded.
+// The settings page reads what is installed on this computer and lets the user pick an OfficeCLI
+// they installed themselves (checked before it is used). Nothing is downloaded.
 const settingsChannel = new BroadcastChannel('office-kit-settings');
 servePage(settingsChannel, {
   engines: (m) => worker('office/status', { refresh: m.refresh === true }, m.reqId),
+  'oc-candidates': (m) => worker('office/officecli-candidates', {}, m.reqId),
+  'oc-choose': (m) => worker('office/officecli-choose', {
+    path: typeof m.path === 'string' ? m.path.slice(0, 4096) : null,
+    save: m.save !== false,
+  }, m.reqId),
 }, false);

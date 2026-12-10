@@ -57,7 +57,7 @@ GitHub：[RuisongZhou/cindy-office](https://github.com/RuisongZhou/cindy-office)
 
 ## 需要什么
 
-- **内置 OfficeCLI**（已随插件打包，无需额外安装）：负责现代 `.docx`、`.xlsx`、`.pptx` 的结构读写、精确编辑、文档体检、模板填充、HTML/SVG 导出、`.xlsx` 公式重算，以及未安装 Microsoft Office 时的渲染与预览。
+- **OfficeCLI**：负责现代 `.docx`、`.xlsx`、`.pptx` 的结构读写、精确编辑、文档体检、模板填充、HTML/SVG 导出、`.xlsx` 公式重算，以及未安装 Microsoft Office 时的渲染与预览。插件为 Linux x64、Apple 芯片的 macOS 和 Windows x64 内置了它（Windows ARM 电脑运行 x64 版）。其他系统（例如 Intel 芯片的 Mac、ARM 上的 Linux）请从 [OfficeCLI 官方发布页](https://github.com/iOfficeAI/OfficeCLI/releases) 下载对应文件（`officecli-mac-x64`、`officecli-linux-arm64` 等），再在插件设置的「使用自己安装的 OfficeCLI」里选择它并点「校验并使用」。插件会先校验：必须是可以运行的 OfficeCLI 1.0.164 或更新版本，并能新建、编辑、读取和画出一张测试幻灯片。在任何系统上都可以用同一设置改用自己安装的 OfficeCLI。插件自己不会下载 OfficeCLI。
 - **Microsoft Office**（可选，支持 macOS 与 Windows）：本机已安装时优先用于原生渲染、预览、PDF 与原生格式转换、旧版 `.doc/.xls/.ppt` 转换和 Excel 重算。macOS 上每个应用首次使用时系统会询问是否允许 Cindy 控制它。
 - **Poppler**（可选）：用于更清晰的 PDF 页面渲染（macOS 可通过 `brew install poppler` 安装）；macOS 未装 Poppler 时自动使用 QuickLook。
 
@@ -69,7 +69,7 @@ GitHub：[RuisongZhou/cindy-office](https://github.com/RuisongZhou/cindy-office)
 - 文件转换、渲染、预览和手动编辑在运行任务的设备上处理。这些操作不会把文档发送给 AI 模型。
 - 发送幻灯片修改请求或追问时，当前任务的 AI 会收到你输入的要求、该页文字（包括选区以外的文字）、文件路径，以及相关的历史请求和建议。任务使用云端模型时，这些内容可能离开设备进行处理。
 - 只读写任务工作目录里的文件。转换结果写在原文件旁边，除非你要求，否则不会覆盖已有文件；计划模式下输出放在临时文件夹。
-- Microsoft Office 在后台处理文件副本，期间关闭提示框、禁用宏；macOS 上插件打开的应用空闲两分钟后自动退出，Windows 上 COM 实例在任务结束后立即释放。内置 OfficeCLI 离线运行、不留后台进程、不自动更新，配置放在插件自己的文件夹里。
+- Microsoft Office 在后台处理文件副本，期间关闭提示框、禁用宏；macOS 上插件打开的应用空闲两分钟后自动退出，Windows 上 COM 实例在任务结束后立即释放。OfficeCLI 离线运行、不自动更新，配置放在插件自己的文件夹里；画幻灯片期间它可能短暂留在后台，45 秒不用或插件停止时就退出。
 - 幻灯片修改和 AI 请求按任务、按演示文稿分开保存，别的任务看不到也无法应用。最近 30 次修改的撤销快照保存在用户缓存目录。
 - 渲染出的页面在临时文件夹保留一天；转换出的 PDF 和预览图缓存在用户缓存目录（`cindy-office-kit`）里，有容量上限。
 

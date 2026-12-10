@@ -160,6 +160,43 @@
     overflow-wrap: anywhere;
   }
 
+
+  .hint.warn { color: var(--error-fg, #b42318); }
+  .own {
+    margin: 12px 0 0;
+    padding: 12px 0 0;
+    border-top: 1px solid var(--border-default, #e4e4e0);
+  }
+  .own-title { font-size: 13px; font-weight: 600; }
+  .own-desc { margin: 4px 0 0; font-size: 12.5px; line-height: 1.5; color: var(--text-secondary, #5c5c58); overflow-wrap: anywhere; }
+  .found { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
+  .found button {
+    height: auto; min-height: 26px; max-width: 100%; padding: 3px 10px; border-radius: 8px;
+    font: 12px/1.4 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; text-align: left; overflow-wrap: anywhere;
+  }
+  .found button .v { color: var(--text-secondary, #5c5c58); margin-left: 6px; font-family: var(--font-ui, system-ui, sans-serif); }
+  .pick { display: flex; gap: 8px; margin: 10px 0 0; }
+  .pick input {
+    flex: 1; min-width: 0; height: 30px; padding: 0 10px; border-radius: 8px;
+    border: 1px solid var(--border-default, #e4e4e0); background: transparent; color: var(--text-primary, #1a1a1a);
+    font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  .pick input:focus-visible { outline: 2px solid var(--focus-ring, #4c8bf5); outline-offset: 1px; }
+  .pick button { flex: none; }
+  .steps { list-style: none; margin: 10px 0 0; padding: 0; font-size: 12.5px; line-height: 1.6; }
+  .steps li::before { content: "✓"; display: inline-block; width: 18px; color: var(--status-success, #2a8552); }
+  .steps li.bad::before { content: "✕"; color: var(--error-fg, #b42318); }
+  .steps li .d { color: var(--text-secondary, #5c5c58); margin-left: 6px; overflow-wrap: anywhere; }
+  .steps li.bad .d { color: var(--error-fg, #b42318); }
+  #oc-result[data-tone="success"] { color: var(--status-success, #2a8552); }
+  #oc-result[data-tone="error"] { color: var(--error-fg, #b42318); }
+  button.link {
+    height: auto; margin: 8px 0 0; padding: 0; border: 0; border-radius: 0; background: none;
+    color: var(--text-secondary, #5c5c58); font-size: 12.5px; text-decoration: underline; text-underline-offset: 2px;
+  }
+  button.link:hover:not(:disabled) { background: none; color: var(--text-primary, #1a1a1a); }
+  @media (max-width: 420px) { .pick { flex-direction: column; } .pick button { align-self: flex-start; } }
+
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; }
   }
@@ -198,8 +235,22 @@
     <dl class="facts" id="oc-facts" hidden>
       <dt id="oc-label-version"></dt><dd id="oc-version"></dd>
       <dt id="oc-label-source"></dt><dd id="oc-source"></dd>
+      <dt id="oc-label-path"></dt><dd id="oc-path" class="mono"></dd>
     </dl>
     <p class="hint" id="oc-hint" hidden></p>
+    <p class="hint warn" id="oc-problem" hidden></p>
+    <div class="own" id="oc-own">
+      <div class="own-title" id="oc-own-title"></div>
+      <p class="own-desc" id="oc-own-desc"></p>
+      <div class="found" id="oc-found" hidden></div>
+      <div class="pick">
+        <input type="text" id="oc-input" spellcheck="false" autocomplete="off" autocapitalize="off">
+        <button type="button" id="oc-check"></button>
+      </div>
+      <ul class="steps" id="oc-steps" hidden></ul>
+      <p class="hint" id="oc-result" hidden></p>
+      <button type="button" class="link" id="oc-reset" hidden></button>
+    </div>
     <p class="foot" id="oc-foot"></p>
   </section>
 

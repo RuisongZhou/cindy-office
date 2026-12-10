@@ -37,7 +37,7 @@ joins the files below in this order. They share one script scope; only `core.js`
 | `document/` | the Word / Excel editor (`editor.cjs`), reading / writing the package (`content.cjs`), and formatting (`word-look.cjs`, `excel-look.cjs`) |
 | `i18n.cjs`, `i18n/` | the worker's text; `en.cjs` and `zh.cjs` have the same keys |
 | `pptx.cjs`, `ooxml.cjs`, `xml.cjs`, `zip.cjs`, `pdf.cjs` | file formats |
-| `engines.cjs`, `msoffice.cjs`, `officecli.cjs` | the programs that do the work (Microsoft Office on macOS/Windows and bundled OfficeCLI) |
+| `engines.cjs`, `msoffice.cjs`, `officecli.cjs` | the programs that do the work (Microsoft Office on macOS/Windows, and OfficeCLI: bundled for Linux x64, macOS arm64 and Windows x64, or one the user chose and the settings checked, kept in the plugin's data folder) |
 
 `node/vendor/` holds third-party code (pdf-lib) and is kept exactly as published.
 

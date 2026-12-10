@@ -99,11 +99,25 @@ function runEnv() {
 
 // --------------------------------------------------------------------------- detection
 
-function bundledAssetName(plat = process.platform, arch = process.arch) {
+// Only the common platforms carry OfficeCLI in the package (Linux x64, macOS Apple silicon,
+// Windows x64): each binary adds about 12 MB to it. Elsewhere the user installs OfficeCLI from its
+// official release page and picks it in the plugin's settings, where it is checked before use.
+const MIN_VERSION = '1.0.164';
+const RELEASES_URL = 'https://github.com/iOfficeAI/OfficeCLI/releases';
+
+/** The release file name OfficeCLI publishes for a platform (bundled or not), or null. */
+function releaseAssetName(plat = process.platform, arch = process.arch) {
   const osTag = { darwin: 'mac', linux: 'linux', win32: 'win' }[plat];
-  if (!osTag) return null;
-  const name = `officecli-${osTag}-${arch}${plat === 'win32' ? '.exe' : ''}`;
-  return Object.hasOwn(bundled.assets, name) ? name : null;
+  if (!osTag || !['x64', 'arm64'].includes(arch)) return null;
+  return `officecli-${osTag}-${arch}${plat === 'win32' ? '.exe' : ''}`;
+}
+
+function bundledAssetName(plat = process.platform, arch = process.arch) {
+  const name = releaseAssetName(plat, arch);
+  if (name && Object.hasOwn(bundled.assets, name)) return name;
+  // Windows on Arm runs x64 programs (emulated, slower): the x64 build stands in.
+  if (plat === 'win32' && arch === 'arm64' && Object.hasOwn(bundled.assets, 'officecli-win-x64.exe')) return 'officecli-win-x64.exe';
+  return null;
 }
 
 function bundledExecutable(plat = process.platform, arch = process.arch) {
@@ -111,8 +125,9 @@ function bundledExecutable(plat = process.platform, arch = process.arch) {
   return name ? path.join(__dirname, '..', 'vendor', 'officecli', name) : null;
 }
 
+/** Places a user may have put OfficeCLI: PATH, the usual program folders, Downloads (release name). */
 function systemCandidates() {
-  const name = win ? 'officecli.exe' : 'officecli';
+  const names = [win ? 'officecli.exe' : 'officecli', releaseAssetName()].filter(Boolean);
   const home = os.homedir();
   const dirs = (process.env.PATH || process.env.Path || '').split(path.delimiter)
     .map((dir) => (win ? dir.replace(/^"(.*)"$/, '$1') : dir))
@@ -123,7 +138,8 @@ function systemCandidates() {
   } else {
     dirs.push('/opt/homebrew/bin', '/usr/local/bin', path.join(home, '.local', 'bin'), path.join(home, 'bin'));
   }
-  return [...new Set(dirs)].map((dir) => path.join(dir, name));
+  dirs.push(path.join(home, 'Downloads'));
+  return [...new Set(dirs)].flatMap((dir) => names.map((name) => path.join(dir, name)));
 }
 
 /** `officecli --version`, run once per binary and remembered across worker restarts. */
@@ -137,14 +153,112 @@ function probeVersion(file) {
   });
 }
 
+function versionAtLeast(version, min) {
+  const a = String(version || '').split('.').map(Number);
+  const b = String(min).split('.').map(Number);
+  for (let i = 0; i < 3; i++) {
+    if ((a[i] || 0) !== (b[i] || 0)) return (a[i] || 0) > (b[i] || 0);
+  }
+  return true;
+}
+
+// ------------------------------------------------------------ the user's own OfficeCLI
+// Saved in the plugin's data folder: { path, version, size, mtimeMs } of a binary that passed the
+// check. A binary changed since (updated, replaced) is checked again before it is used.
+const settingsFile = () => path.join(dataDir(), 'settings.json');
+function readChosen() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(settingsFile(), 'utf8'));
+    return saved && typeof saved.path === 'string' && path.isAbsolute(saved.path) ? saved : null;
+  } catch { return null; }
+}
+async function writeChosen(value) {
+  await fsp.mkdir(dataDir(), { recursive: true });
+  const tmp = `${settingsFile()}.${util.randomId(4)}.tmp`;
+  await fsp.writeFile(tmp, JSON.stringify(value || {}));
+  await fsp.rename(tmp, settingsFile());
+}
+
+/**
+ * Check that `file` is an OfficeCLI this plugin can use: an executable file, version MIN_VERSION
+ * or later, and able to create a deck, add a slide, count it and draw it (in a scratch folder).
+ * Returns { ok, version, steps: [{ step, ok, detail }], problem }.
+ */
+async function verifyBinary(file) {
+  const steps = [];
+  const fail = (step, detail) => { steps.push({ step, ok: false, detail }); return { ok: false, steps, problem: step, detail }; };
+  const pass = (step, detail) => steps.push({ step, ok: true, ...(detail ? { detail } : {}) });
+  if (typeof file !== 'string' || !path.isAbsolute(file.trim())) return fail('path', t('ocPickAbsolute'));
+  file = file.trim();
+  let stat;
+  try { stat = await fsp.stat(file); } catch { return fail('path', t('ocPickMissing')); }
+  if (!stat.isFile()) return fail('path', t('ocPickNotFile'));
+  if (!win && !util.isExecutable(file)) return fail('path', t('ocPickNotExecutable', cleanLog(file)));
+  pass('path');
+  let version = null;
+  try {
+    const r = await util.run(file, ['--version'], { env: runEnv(), timeoutMs: 20000 });
+    const m = `${r.stdout}\n${r.stderr}`.match(/(\d+\.\d+\.\d+)/);
+    version = r.code === 0 && m ? m[1] : null;
+    if (!version) return fail('version', t('ocPickNoVersion', cleanLog((r.stderr || r.stdout || '').trim().split('\n').pop() || '')));
+  } catch (error) {
+    return fail('version', t('ocPickNoRun', cleanLog(error && error.message || error)));
+  }
+  if (!versionAtLeast(version, MIN_VERSION)) return fail('version', t('ocPickTooOld', version, MIN_VERSION));
+  pass('version', version);
+  const scratch = await util.makeTempDir(paths.dirs().work, 'oc-check-');
+  try {
+    const deck = path.join(scratch, 'check.pptx');
+    const found = { path: file, version };
+    const step = async (name, args, accept) => {
+      const r = await runCli(found, args, { cwd: scratch, timeoutMs: 60000 });
+      const env = envelope(r);
+      if (env.success === false || !accept(env)) {
+        const err = env.error || {};
+        throw Object.assign(new Error(cleanLog(typeof err === 'string' ? err : err.error || env.message || env.text || '')), { step: name });
+      }
+    };
+    await step('create', ['create', deck, '--locale', 'en-US', '--json'], () => util.isFile(deck));
+    await step('edit', ['add', deck, '/', '--type', 'slide', '--json'], () => true);
+    await step('read', ['view', deck, 'stats', '--json'], (env) => Number(env.data && env.data.slides) === 1);
+    await step('draw', ['view', deck, 'svg', '--page', '1', '--json'], (env) => typeof env.data === 'string' && env.data.trim().startsWith('<svg'));
+    pass('run');
+  } catch (error) {
+    return fail(error.step ? `run-${error.step}` : 'run', t('ocPickRunFailed', error.message || ''));
+  } finally {
+    await util.removeQuietly(scratch);
+  }
+  return { ok: true, version, steps };
+}
+
+/** The chosen binary when it is still the one that passed the check (or passes it again). */
+async function chosenBinary() {
+  const saved = readChosen();
+  if (!saved) return null;
+  let stat;
+  try { stat = await fsp.stat(saved.path); } catch { return { saved, problem: t('ocPickMissing') }; }
+  if (stat.size === saved.size && stat.mtimeMs === saved.mtimeMs && saved.version) {
+    return { saved, found: { path: saved.path, version: saved.version, source: 'custom' } };
+  }
+  const check = await verifyBinary(saved.path);
+  if (!check.ok) return { saved, problem: check.detail };
+  await writeChosen({ path: saved.path, version: check.version, size: stat.size, mtimeMs: stat.mtimeMs }).catch(() => {});
+  return { saved, found: { path: saved.path, version: check.version, source: 'custom' } };
+}
+
 let detected = null;
 let detectedAt = 0;
-/** Locate the bundled OfficeCLI (or a system fallback in an unprepared dev checkout). */
+let chosenProblem = null;
+/** Locate OfficeCLI: the one the user chose in settings, else the bundled one, else one on this computer. */
 async function detect(force) {
   if (!force && detected !== null && Date.now() - detectedAt < 30000) return detected;
   let found = false;
+  chosenProblem = null;
+  const chosen = await chosenBinary().catch(() => null);
+  if (chosen && chosen.found) found = chosen.found;
+  else if (chosen) chosenProblem = { path: chosen.saved.path, problem: chosen.problem };
   const packaged = bundledExecutable();
-  if (packaged && util.isExecutable(packaged)) {
+  if (!found && packaged && util.isExecutable(packaged)) {
     const version = await probeVersion(packaged);
     if (version) found = { path: packaged, version, source: 'bundled' };
   }
@@ -152,7 +266,7 @@ async function detect(force) {
     for (const file of systemCandidates()) {
       if (!util.isExecutable(file)) continue;
       const version = await probeVersion(file);
-      if (version) { found = { path: file, version, source: 'system' }; break; }
+      if (version && versionAtLeast(version, MIN_VERSION)) { found = { path: file, version, source: 'system' }; break; }
     }
   }
   detected = found;
@@ -160,8 +274,38 @@ async function detect(force) {
   return detected;
 }
 
+/** Settings: check a binary and, when it passes, use it from now on (path null: back to automatic). */
+async function choose(params) {
+  if (params.path === null || params.path === '') {
+    await writeChosen({});
+    await detect(true);
+    return { result: { chosen: null, status: await status() } };
+  }
+  const check = await verifyBinary(params.path);
+  if (check.ok && params.save !== false) {
+    const file = params.path.trim();
+    const stat = await fsp.stat(file);
+    await writeChosen({ path: file, version: check.version, size: stat.size, mtimeMs: stat.mtimeMs });
+    await detect(true);
+  }
+  return { result: { check, status: await status() } };
+}
+
+/** Settings: OfficeCLI binaries found in the usual places, for the user to pick from. */
+async function candidates() {
+  const list = [];
+  const seen = new Set();
+  for (const file of systemCandidates()) {
+    if (seen.has(file) || !util.isFile(file)) continue;
+    seen.add(file);
+    list.push({ path: file, display: cleanLog(file), version: util.isExecutable(file) || win ? await probeVersion(file) : null });
+  }
+  return { result: { candidates: list.slice(0, 8) } };
+}
+
 function requireOfficeCli(found) {
   if (!found) {
+    if (!bundledAssetName()) throw new OfficeError('OFFICECLI_UNAVAILABLE', t('ocMissingOwn'), t('ocMissingOwnHint', releaseAssetName() || 'officecli'));
     throw new OfficeError('OFFICECLI_UNAVAILABLE', t('ocMissing'), t('ocMissingHint'));
   }
   return found;
@@ -677,13 +821,28 @@ async function recalculateWorkbook(sourcePath, { cwd, tick } = {}) {
 
 async function status() {
   const found = await detect(true);
+  const saved = readChosen();
+  const platform = {
+    os: process.platform, arch: process.arch, asset: releaseAssetName(),
+    bundled: Boolean(bundledAssetName()), emulated: Boolean(bundledAssetName()) && bundledAssetName() !== releaseAssetName(),
+  };
+  const common = {
+    platform, minVersion: MIN_VERSION, releasesUrl: RELEASES_URL,
+    chosen: saved ? { path: saved.path, display: cleanLog(saved.path), ...(chosenProblem && chosenProblem.path === saved.path ? { problem: chosenProblem.problem } : {}) } : null,
+  };
   return found
-    ? { available: true, version: found.version, path: cleanLog(found.path), source: found.source }
-    : { available: false, bundledVersion: bundled.version, install: t('ocInstallHint') };
+    ? { available: true, version: found.version, path: cleanLog(found.path), source: found.source, ...common }
+    : { available: false, bundledVersion: bundled.version, install: t(platform.bundled ? 'ocInstallHint' : 'ocInstallOwnHint', releaseAssetName() || 'officecli'), ...common };
 }
 
 module.exports = {
   residentAllowed,
+  verifyBinary,
+  choose,
+  candidates,
+  releaseAssetName,
+  versionAtLeast,
+  MIN_VERSION,
   browserLauncher,
   inspect,
   edit,

@@ -129,7 +129,7 @@ jobs:
           - **OfficeCLI**: \`${PREV}\` -> \`${LATEST}\`
           - **Plugin version**: \`${PLUGIN_VER}\`
           - **Verification**:
-            - Verified all 6 platform binaries against upstream \`SHA256SUMS\` and GitHub API digests
+            - Verified the bundled platform binaries (Linux x64, macOS arm64, Windows x64) against upstream \`SHA256SUMS\` and GitHub API digests
             - Ran \`node scripts/build.cjs\`, \`test/pptx-overlap.cjs\`, \`test/sync.cjs\`, and \`OFFICE_KIT_NO_MSOFFICE=1 node test/smoke.cjs --no-render\`
             - Built \`.cindy\` artifact attached to the workflow run (\`office-kit-${PLUGIN_VER}\`)
           EOF

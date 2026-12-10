@@ -40,6 +40,10 @@ When a message says it is a change request from the Office editor in the sidebar
 
 `document_status` shows which engines are available on this computer.
 
+## Show the finished file to the user
+
+When you create or finish a `.pptx`, `.docx` or `.xlsx` for the user to look at, by any route (`make_pptx`, a python script, another skill), open it with this plugin before you answer, so the user gets the whole file and an **Edit** button instead of a single page: `presentation_open` for a deck, `document_open` for Word and Excel. Do it once the file is final, not after every intermediate save, and skip scratch files the user did not ask to see. Use `document_preview` instead only when the user asks to see the file in the sidebar right away. Do not list rendered page images in place of this; render pages (`document_render`) only to check layout yourself.
+
 ## Choosing how to work
 
 - New document from content: Cindy's built-in `make_docx`, `make_pptx`, `make_xlsx` and `render_pdf` are the quickest.
