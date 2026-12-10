@@ -23,6 +23,7 @@ function sessionContext(args) {
     workdir: raw.workdir || null,
     local: raw.workdir_is_local === true,
     readOnly: typeof raw.workdir_is_read_only === 'boolean' ? raw.workdir_is_read_only : null,
+    archived: raw.archived === true,
   };
 }
 

@@ -49,7 +49,7 @@ GitHub：[RuisongZhou/cindy-office](https://github.com/RuisongZhou/cindy-office)
 
 ### 设备同步原型
 
-用 `office_sync_share` 为本机任务中的单个 DOCX 或 XLSX 建立 15 分钟授权。默认只读。显式允许写入时，接收方可以保存到编辑副本。用 `office_sync_edit` 先读取段落组或单元格区域，再带上返回的版本保存。`office_sync_revoke` 可在授权来源任务撤销授权。
+用 `office_sync_share` 为本机任务中的单个 DOCX 或 XLSX 建立 15 分钟授权。默认只读。显式允许写入时，接收方可以保存到编辑副本。用 `office_sync_edit` 先读取段落组或单元格区域，再带上返回的版本保存。`office_sync_revoke` 可在授权来源任务撤销授权。写权限以共享时刻及此后 Office 观察到的任务状态为准。共享转为只读后（包括源插件重启），需重新共享才能恢复编辑。
 
 单机验证 Word 或 Excel 时，在同一任务中把两个工具的 `peer` 均设为 `loopback`。
 

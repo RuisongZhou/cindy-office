@@ -988,15 +988,25 @@ async function largeSlide() {
   check('large slide: SVG sent in pieces, not a screenshot', image.mimeType === 'image/svg+xml' && !image.data && image.chunks && image.chunks.size > 900 * 1024,
     { mimeType: image.mimeType, chunks: image.chunks, data: typeof image.data });
   let offset = 0; const parts = [];
+  const chunk = image.chunks.id;
   while (offset !== null && parts.length < 100) {
-    const piece = await ui('large slide: fetch a piece', 'image-chunk', { chunk: image.chunks && image.chunks.id, offset });
+    const piece = await ui('large slide: fetch a piece', 'image-chunk', { chunk, docId, offset });
     parts.push(Buffer.from(piece.data || '', 'base64'));
     offset = piece.next === undefined ? null : piece.next;
   }
   const svg = Buffer.concat(parts);
   check('large slide: pieces join into the whole SVG', svg.length === image.chunks.size && /<svg[\s>]/.test(svg.subarray(0, 4096).toString('utf8')), { got: svg.length });
-  await ui('large slide: a made-up piece is refused', 'image-chunk', { chunk: '../previews.json', offset: 0 }, true);
-  await ui('large slide: an unaligned offset is refused', 'image-chunk', { chunk: image.chunks.id, offset: 5 }, true);
+  await ui('large slide: a made-up piece is refused', 'image-chunk', { chunk: '../previews.json', docId, offset: 0 }, true);
+  await ui('large slide: an unaligned offset is refused', 'image-chunk', { chunk, docId, offset: 5 }, true);
+  const readChunk = (id, context, document = docId) => callTool('presentation_ui', { op: 'image-chunk', chunk: id, docId: document, offset: 0 }, context);
+  const missing = await readChunk(chunk.replace(/^./, chunk.startsWith('0') ? '1' : '0'), session);
+  const otherTask = await readChunk(chunk, { ...session, session_id: 'other-task' });
+  const otherDoc = await readChunk(chunk, session, '0'.repeat(32));
+  check('large slide: another task or document gets the same error as a missing chunk',
+    missing.result?.structuredContent?.code === 'PREVIEW_EXPIRED' && otherTask.result?.isError === true &&
+      otherDoc.result?.isError === true &&
+      JSON.stringify(otherTask.result.structuredContent) === JSON.stringify(missing.result.structuredContent) &&
+      JSON.stringify(otherDoc.result.structuredContent) === JSON.stringify(missing.result.structuredContent));
   const thumbs = await ui('large slide: thumbnails', 'deck-thumbs', { docId, from: 1, count: 2 });
   check('large slide: its thumbnail comes in pieces too', thumbs.images && thumbs.images[0] && thumbs.images[0].chunks && !thumbs.images[0].data, thumbs.images && thumbs.images.map((i) => ({ page: i.page, chunks: Boolean(i.chunks) })));
   const { browserLauncher } = require(path.join(ROOT, 'node', 'lib', 'officecli.cjs'));

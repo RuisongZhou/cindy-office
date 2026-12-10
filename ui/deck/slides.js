@@ -90,9 +90,10 @@ async function loadImage(slideId) {
   loading.add(slideId);
   const docId = deckId();
   try {
-    const data = await P.ask('page', { docId, page: meta.page });
-    if (!active || deckId() !== docId) return;
-    const src = await P.imageSrc(data.image);
+    const { data, src } = await P.retryPreview(async () => {
+      const data = await P.ask('page', { docId, page: meta.page });
+      return { data, src: active && deckId() === docId ? await P.imageSrc(data.image) : null };
+    });
     if (!active || deckId() !== docId) return;
     images.set(slideId, { version: meta.version, src });
     P.setDoc({ docId: data.docId, name: data.name, path: data.path, kind: data.kind, family: data.family, pageCount: data.pageCount, page: data.page, labels: null, modifiedAt: data.modifiedAt, renderer: data.renderer || null });
@@ -227,7 +228,12 @@ async function loadSmalls() {
     for (const image of generation === thumbnailGeneration && deckId() === docId ? out.images || [] : []) {
       const at = byPage.get(image.page);
       if (!at) continue;
-      const src = await P.imageSrc(image).catch(() => null);
+      let next = image;
+      const src = await P.retryPreview(async () => {
+        const current = next || (await P.ask('deck-thumbs', { docId, from: image.page, count: 1 })).images?.[0];
+        next = null;
+        return current ? P.imageSrc(current) : null;
+      }).catch(() => null);
       if (generation !== thumbnailGeneration || deckId() !== docId) break;
       if (src) { smalls.set(at.slideId, { version: at.version, src }); got++; }
     }

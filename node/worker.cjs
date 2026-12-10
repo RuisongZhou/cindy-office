@@ -108,7 +108,7 @@ async function handle(request) {
       return;
     }
     process.stderr.write(`[office-kit] ${request.method} failed: ${error && error.stack || error}\n`);
-    write({ jsonrpc: '2.0', id: request.id, result: { ok: false, code: 'INTERNAL_ERROR', message: t('unexpected', String(error && error.message || error).slice(0, 300)) } });
+    write({ jsonrpc: '2.0', id: request.id, result: { ok: false, code: 'INTERNAL_ERROR', message: t('unexpected') } });
   }
 }
 

@@ -22,7 +22,7 @@ module.exports = {
 
   resultTooLarge: '结果太大，无法返回。',
   resultTooLargeHint: '少渲染几页，或调低 dpi。',
-  unexpected: (m) => `意外错误：${m}`,
+  unexpected: 'Office 无法完成此操作。详情请查看插件日志。',
 
   outputExists: (p) => `输出文件已存在：${p}`,
   outputExistsHint: '换一个输出路径；用户要求替换时再传 overwrite:true。',
@@ -49,6 +49,12 @@ module.exports = {
   choosePathInside: '请选择工作目录内的路径。',
   alreadyExists: (p) => `${p} 已存在。`,
   chooseAnotherOutputHint: '换一个输出路径；用户要求替换时再传 overwrite:true。',
+  taskWriteUnknown: '无法确认任务的写入权限。',
+  taskWriteUnknownHint: '请在允许写入的任务中重试。',
+  recordPathChanged: (name) => `已登记的 ${name} 路径不再受允许。`,
+  deckFileChanged: '保存修改时演示文稿已发生变化。请重新加载后重试。',
+  saveCopyUnavailable: '此磁盘无法保存编辑副本。请将文件复制到本地磁盘上的任务目录，再重试。',
+  editedCopyBusy: '无法为编辑副本预留文件名。请重试保存。',
   readOnlyEdit: '任务处于只读状态（计划模式），不能修改文档。',
   readOnlyEditHint: '退出计划模式后再修改。',
   readOnlyWrite: '任务处于只读状态（计划模式），不能写入文件。',

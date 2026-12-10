@@ -2,7 +2,9 @@
 // Helpers shared by the operations and the previews: cache housekeeping, the PDF made by
 // Microsoft Office (cached by content), page labels, font reports and inline page images.
 
+const fs = require('node:fs');
 const fsp = require('node:fs/promises');
+const { pipeline } = require('node:stream/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const util = require('../util.cjs');
@@ -11,13 +13,28 @@ const formats = require('../formats.cjs');
 const msoffice = require('../msoffice.cjs');
 const pdf = require('../pdf.cjs');
 const ooxml = require('../ooxml.cjs');
-const { dirs } = require('../paths.cjs');
+const { dirs, statRecordedPath, withRecordedFile, sameFile, recordedFileUnavailable } = require('../paths.cjs');
 const { t } = require('../i18n.cjs');
 
 const MAX_RENDER_PAGES = 20;
 const INLINE_LONG_SIDE = 1100;
 const PREVIEW_LONG_SIDE = 1600;
 const MAX_PREVIEW_BASE64 = 850 * 1024; // one worker reply line is capped at 1 MB
+const RENDER_TRIM_INTERVAL_MS = 60 * 1000;
+// A worker request can live for 15 minutes. Protect snapshots recently handed to an engine.
+const RENDER_SNAPSHOT_GRACE_MS = 16 * 60 * 1000;
+let lastRenderInputTrim = -Infinity;
+let renderInputTrim = null;
+
+function trimRenderInputs(root) {
+  const now = Date.now();
+  if (renderInputTrim || now - lastRenderInputTrim < RENDER_TRIM_INTERVAL_MS) return renderInputTrim;
+  lastRenderInputTrim = now;
+  renderInputTrim = util.trimDirectory(root, 512 * 1024 * 1024, 128, {
+    maxAgeMs: 24 * 3600 * 1000, protectMs: RENDER_SNAPSHOT_GRACE_MS,
+  }).catch(() => {}).finally(() => { renderInputTrim = null; });
+  return renderInputTrim;
+}
 
 let housekeepingDone = false;
 async function housekeeping() {
@@ -30,7 +47,35 @@ async function housekeeping() {
   await util.pruneOlderThan(path.join(d.temp, 'work'), 3600 * 1000);
   await util.trimDirectory(d.pdf, 1024 * 1024 * 1024, 300);
   await util.trimDirectory(d.pages, 300 * 1024 * 1024, 2000);
+  await trimRenderInputs(path.join(d.cache, 'render-inputs'));
   await util.pruneOlderThan(path.join(d.cache, 'document-editor'), 30 * 24 * 3600 * 1000);
+}
+
+/** Pass a verified snapshot to path-only renderers; reuse it across pages of the same revision. */
+async function stageRenderSource(verified, family, display) {
+  const root = path.join(dirs().cache, 'render-inputs');
+  const { dev, ino, size, mtimeMs, ctimeMs } = verified.stat;
+  const key = crypto.createHash('sha256').update(JSON.stringify([verified.path, dev, ino, size, mtimeMs, ctimeMs])).digest('hex');
+  const file = path.join(root, key + path.extname(verified.path));
+  await util.shared(file, async () => {
+    await withRecordedFile(verified, async (handle) => {
+      if (statRecordedPath(file, verified.name)?.isFile()) {
+        const now = new Date(Date.now());
+        // Touch mtime and atime because some filesystems disable automatic atime updates.
+        await fsp.utimes(file, now, now);
+        return;
+      }
+      await fsp.mkdir(root, { recursive: true, mode: 0o700 });
+      const staging = `${file}.${util.randomId(6)}.tmp`;
+      try {
+        await pipeline(handle.createReadStream({ autoClose: false }), fs.createWriteStream(staging, { flags: 'wx', mode: 0o600 }));
+        if (!sameFile(verified.stat, await handle.stat())) throw recordedFileUnavailable(verified.name);
+        await fsp.rename(staging, file);
+        void trimRenderInputs(root);
+      } finally { await util.removeQuietly(staging); }
+    });
+  });
+  return { path: file, root, family, display, inputPath: verified.path, taskRoot: verified.root };
 }
 
 // ------------------------------------------------------------------------- PDF cache (MS Office)
@@ -83,7 +128,7 @@ async function tryOfficePdf(eng, source, mode, tick, { requireRasterizer = true 
   // (each used to export the whole document again, one after another in Office's queue).
   await util.shared(`office-pdf|${cached}`, async (progress) => {
     if (util.isFile(cached)) return;
-    const result = await msoffice.save(office.key, source.path, 'pdf', { tick: progress });
+    const result = await msoffice.save(office.key, source.path, 'pdf', { tick: progress, source });
     try {
       const produced = result.files.find((f) => f.toLowerCase().endsWith('.pdf'));
       if (!produced) throw new OfficeError('CONVERSION_FAILED', t('noPdfProduced'));
@@ -169,6 +214,7 @@ async function encodeInlineImage(eng, pngFile, scratch, page) {
 
 module.exports = {
   housekeeping,
+  stageRenderSource,
   hasPdfRasterizer,
   tryOfficePdf,
   pageLabels,

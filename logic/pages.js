@@ -39,7 +39,7 @@ const PAGE_OPS = {
     m.refresh === true ? { refresh: true } : {}, m.remember === false ? { remember: false } : {}), m.reqId),
   check: (m) => worker('office/preview-check', { sessionId: m.session, docId: m.docId, revision: m.revision }, m.reqId),
   forget: (m) => worker('office/preview-forget', { sessionId: m.session, docId: m.docId }, m.reqId),
-  'image-chunk': (m) => worker('office/image-chunk', { id: m.chunk, offset: m.offset }, m.reqId),
+  'image-chunk': (m) => worker('office/image-chunk', { id: m.chunk, offset: m.offset, sessionId: m.session, docId: m.docId }, m.reqId),
 };
 
 // ------------------------------------------- Office page and slide card (MCP Apps pages)
@@ -183,7 +183,7 @@ async function openEditorTarget(m) {
     const unit = await documentWorker('unit', { ...m, remember: true, view: true });
     return { docId: m.docId, slideId: unit.id, editor: record.editor };
   }
-  const { lastSlideId } = await worker('deck/locate', { docId: m.docId }, m.reqId);
+  const { lastSlideId } = await worker('deck/locate', { docId: m.docId, sessionId: m.session }, m.reqId);
   const slideId = m.slideId || lastSlideId;
   const slide = slideId && await worker('deck/slide', { sessionId: m.session, docId: m.docId, slideId, remember: true }, m.reqId);
   return { docId: m.docId, ...(slide ? { slideId: slide.slideId } : {}) };
@@ -267,7 +267,7 @@ const UI_OPS = {
   },
 };
 const UI_FIELDS = ['chunk', 'docId', 'slideId', 'remember', 'from', 'count', 'page', 'refresh', 'revision', 'baseVersion', 'changes', 'instruction', 'selection', 'replaces', 'requestId', 'action', 'offset', 'unitId', 'range', 'edits', 'targetId', 'path', 'mediaId'];
-const UI_DOCLESS = new Set(['state', 'nav', 'files', 'open-file', 'reveal', 'image-chunk']);
+const UI_DOCLESS = new Set(['state', 'nav', 'files', 'open-file', 'reveal']);
 
 servePage(channel, PAGE_OPS, true);
 
@@ -323,7 +323,8 @@ async function panelOperation(args) {
     throw new ToolError('INVALID_ARGS', t('unknownRequest'));
   }
   const home = await worker('office/home', {});
-  // A file handed to a task is read, saved and asked about as that task's file.
+  // The panel's own picker authorized editing a sibling copy. Adoption gives the AI task
+  // access to the same record and proposals while the panel keeps its user-initiated editor.
   let session = PANEL_SESSION;
   if (typeof args.docId === 'string') {
     session = PANEL_ASK.has(op) ? await panelTaskFor(args.docId)

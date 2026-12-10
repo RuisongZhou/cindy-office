@@ -13,9 +13,9 @@ const formats = require('../formats.cjs');
 const engines = require('../engines.cjs');
 const officecli = require('../officecli.cjs');
 const pdf = require('../pdf.cjs');
-const { dirs, realpath, resolveInput, homeDisplay } = require('../paths.cjs');
+const { dirs, realpath, resolveInput, homeDisplay, currentRecordedFile } = require('../paths.cjs');
 const { t } = require('../i18n.cjs');
-const { housekeeping, tryOfficePdf, pageLabels, PREVIEW_LONG_SIDE, MAX_PREVIEW_BASE64 } = require('./shared.cjs');
+const { housekeeping, stageRenderSource, tryOfficePdf, pageLabels, PREVIEW_LONG_SIDE, MAX_PREVIEW_BASE64 } = require('./shared.cjs');
 const renderCopy = require('../deck/render-copy.cjs');
 
 const MAX_DOCS_PER_SESSION = 12;
@@ -25,7 +25,11 @@ const DOC_RE = /^[0-9a-f]{32}$/;
 // (Cindy's own browser engine) instead of a screenshot through an external browser.
 const SVG_CHUNK_BYTES = 600 * 1024; // a multiple of 3: the base64 pieces join into one string
 const MAX_CHUNKED_SVG = 48 * 1024 * 1024;
-const CHUNK_ID_RE = /^[0-9a-f]{64}-p\d{1,5}-(?:oc|vec)\.svg$/;
+const CHUNK_ID_RE = /^[0-9a-f]{32}$/;
+const SVG_CACHE_RE = /^[0-9a-f]{64}-p\d{1,5}-(?:oc|vec)\.svg$/;
+const CHUNK_TTL_MS = 5 * 60 * 1000;
+const MAX_CHUNK_GRANTS = 1024;
+const chunkGrants = new Map();
 const PREVIEW_VARIANTS = [PREVIEW_LONG_SIDE, 1200, 900].map((longSide) => ({ longSide, format: 'jpeg', quality: 80 }));
 const OFFICE_PREVIEW_VARIANTS = [
   { longSide: 2400, format: 'png', cacheSuffix: '-png' },
@@ -167,7 +171,7 @@ async function previewOfficeCliImage(eng, source, page, labels, version, tick, o
     if (!svg) {
       const res = await util.shared(svgFile, async (progress) => {
         progress(t('tickRendering', page));
-        const made = await officecli.viewSvg(await drawn(), page, { cwd: source.root, tick: progress });
+        const made = await officecli.viewSvg(await drawn(), page, { cwd: source.root, tick: progress, source });
         const tmp = `${svgFile}.${util.randomId(4)}.tmp`;
         try {
           await fsp.writeFile(tmp, made.svg, 'utf8');
@@ -199,12 +203,12 @@ async function previewOfficeCliImage(eng, source, page, labels, version, tick, o
       const sheetName = source.family === 'calc' && labels && page > 1 ? labels[page - 1] : null;
       try {
         const shot = await officecli.renderScreenshot(await drawn(), source.family, pngFile, {
-          cwd: source.root, page, ...(sheetName ? { range: `${sheetName}!A1:Z50` } : {}), tick: progress,
+          cwd: source.root, source, page, ...(sheetName ? { range: `${sheetName}!A1:Z50` } : {}), tick: progress,
         });
         return { width: shot.width, height: shot.height };
       } catch (error) {
         if (!sheetName) throw error;
-        const shot = await officecli.renderScreenshot(source.path, source.family, pngFile, { cwd: source.root, tick: progress });
+        const shot = await officecli.renderScreenshot(source.path, source.family, pngFile, { cwd: source.root, tick: progress, source });
         return { width: shot.width, height: shot.height };
       }
     }, tick);
@@ -234,25 +238,57 @@ async function previewOfficeCliImage(eng, source, page, labels, version, tick, o
 async function revealSave(params) {
   const sessionId = checkSession(params.sessionId);
   const record = await withIndex((index) => ({ dirty: false, value: sessionRecord(index, params.docId, sessionId) }));
-  const target = [record.editPath, record.path].find((file) => file && util.isFile(file) && realpath(file) === file);
-  if (!target) throw new OfficeError('NOT_FOUND', t('movedFile', record.name), t('movedFileHint'));
+  const { path: target } = currentRecordedFile(record);
   await require('./files.cjs').showInFileManager(target);
   return { result: { revealed: true, edited: target === record.editPath } };
 }
 
+function pruneChunkGrants() {
+  const now = Date.now();
+  for (const [id, grant] of chunkGrants) {
+    if (grant.expiresAt <= now) chunkGrants.delete(id);
+  }
+}
+
+// Rendering still shares a content cache. Only the response to this task gets a read grant.
+function bindImageChunks(image, { sessionId, docId }) {
+  if (!image.chunks) return image;
+  const { id: cacheName, size } = image.chunks;
+  if (!SVG_CACHE_RE.test(cacheName)) throw new OfficeError('PREVIEW_EXPIRED', t('previewExpired'), t('previewExpiredHint'));
+  pruneChunkGrants();
+  while (chunkGrants.size >= MAX_CHUNK_GRANTS) chunkGrants.delete(chunkGrants.keys().next().value);
+  const id = util.randomId(16);
+  const pages = realpath(dirs().pages);
+  if (!pages) throw new OfficeError('PREVIEW_EXPIRED', t('previewExpired'), t('previewExpiredHint'));
+  chunkGrants.set(id, { sessionId, docId, file: path.join(pages, cacheName), size, expiresAt: Date.now() + CHUNK_TTL_MS });
+  return { ...image, chunks: { id, docId, size } };
+}
+
 /** One piece of a large slide SVG, base64: { data, next } (next is null after the last piece). */
 async function imageChunk(params) {
-  const id = typeof params.id === 'string' && CHUNK_ID_RE.test(params.id) ? params.id : null;
-  const offset = Number.isSafeInteger(params.offset) && params.offset >= 0 && params.offset % SVG_CHUNK_BYTES === 0 ? params.offset : null;
-  if (!id || offset === null) throw new OfficeError('INVALID_ARGS', t('unknownPreview'));
-  const file = path.join(dirs().pages, id);
-  let handle;
-  try { handle = await fsp.open(file, 'r'); } catch {
-    throw new OfficeError('PREVIEW_EXPIRED', t('previewExpired'), t('previewExpiredHint'));
+  const expired = () => new OfficeError('PREVIEW_EXPIRED', t('previewExpired'), t('previewExpiredHint'));
+  pruneChunkGrants();
+  const { id, sessionId, docId, offset } = params;
+  const grant = typeof id === 'string' && CHUNK_ID_RE.test(id) && chunkGrants.get(id);
+  if (!grant || grant.sessionId !== sessionId || grant.docId !== docId) throw expired();
+  const record = await withIndex((index) => ({ dirty: false, value: sessionRecord(index, docId, sessionId) }));
+  currentRecordedFile(record);
+  const file = grant.file;
+  if (realpath(file) !== file) {
+    chunkGrants.delete(id);
+    throw expired();
   }
+  const handle = await fsp.open(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW).catch(() => {
+    chunkGrants.delete(id);
+    throw expired();
+  });
   try {
-    const { size } = await handle.stat();
-    if (offset >= size) throw new OfficeError('INVALID_ARGS', t('unknownPreview'));
+    const stat = await handle.stat();
+    const { size } = stat;
+    if (!stat.isFile() || size !== grant.size) throw expired();
+    if (!Number.isSafeInteger(offset) || offset < 0 || offset % SVG_CHUNK_BYTES !== 0 || offset >= size) {
+      throw new OfficeError('INVALID_ARGS', t('unknownPreview'));
+    }
     const buffer = Buffer.alloc(Math.min(SVG_CHUNK_BYTES, size - offset));
     const { bytesRead } = await handle.read(buffer, 0, buffer.length, offset);
     const next = offset + bytesRead < size ? offset + bytesRead : null;
@@ -265,17 +301,14 @@ async function imageChunk(params) {
 /** Render `page` of a recorded document; withImage:false only prepares and counts pages. */
 async function renderRecord(record, page, tick, withImage, options = {}) {
   const eng = await engines.detectEngines();
-  const real = realpath(effectivePath(record));
-  if (!real || !util.isFile(real)) {
-    throw new OfficeError('NOT_FOUND', t('movedFile', record.name), t('movedFileHint'));
-  }
-  const stat = fs.statSync(real);
-  const source = { path: real, family: record.family, root: record.root, display: record.display };
+  const verified = currentRecordedFile(record);
+  const { path: real, stat } = verified;
+  const source = await stageRenderSource(verified, record.family, record.display);
   const pdfDoc = await tryOfficePdf(eng, source, 'render', tick);
   if (pdfDoc.fallback) {
     // A deck is counted from the copy its slides are drawn from (held in memory by OfficeCLI).
     const counted = source.family === 'impress' && formats.isModernOffice(source.path) ? await renderCopy.renderCopy(source.path) : source.path;
-    const info = await officecli.documentInfo(counted, source.family, { cwd: source.root, tick });
+    const info = await officecli.documentInfo(counted, source.family, { cwd: source.root, tick, source });
     if (!info.pageCount) throw new OfficeError('RENDER_FAILED', t('noPages'));
     const current = Math.min(Math.max(1, Number.isInteger(page) ? page : 1), info.pageCount);
     const view = {
@@ -377,7 +410,7 @@ async function previewOpen(params, tick) {
   await withIndex((index) => {
     const current = index[docId] || base;
     const renderedCurrent = current.editPath === base.editPath;
-    index[docId] = { ...current, readOnly: (params.ctx || {}).readOnly === true, lastPage: view.page, lastUsed: Date.now(), ...(renderedCurrent ? stat : {}) };
+    index[docId] = { ...current, readOnly: params.ctx?.readOnly !== false, lastPage: view.page, lastUsed: Date.now(), ...(renderedCurrent ? stat : {}) };
     const mine = Object.entries(index).filter(([, r]) => r.sessionId === sessionId).sort((a, b) => b[1].lastUsed - a[1].lastUsed);
     for (const [id] of mine.slice(MAX_DOCS_PER_SESSION)) delete index[id];
   });
@@ -402,6 +435,7 @@ async function previewPage(params, tick) {
   const record = await withIndex((index) => ({ dirty: false, value: sessionRecord(index, params.docId, sessionId) }));
   const changed = await fileChanged(record);
   const { view, stat } = await renderRecord(record, params.page, tick, true, { chunked: params.chunked === true });
+  view.image = bindImageChunks(view.image, params);
   warmAhead(record, view.page, view.pageCount);
   if (params.remember !== false) {
     await withIndex((index) => {
@@ -412,14 +446,9 @@ async function previewPage(params, tick) {
   return { result: { docId: params.docId, ...view, updated: Boolean(params.refresh && changed) } };
 }
 
-/** The file the sidebar shows: the edited copy once the user saved a change, otherwise the original. */
-function effectivePath(record) {
-  return record.editPath && util.isFile(record.editPath) ? record.editPath : record.path;
-}
-
 async function fileChanged(record) {
   try {
-    const stat = await fsp.stat(effectivePath(record));
+    const { stat } = currentRecordedFile(record);
     return stat.mtimeMs !== record.mtimeMs || stat.size !== record.size;
   } catch { return true; }
 }
@@ -428,13 +457,16 @@ async function fileChanged(record) {
 async function previewCheck(params) {
   const sessionId = checkSession(params.sessionId);
   const record = await withIndex((index) => ({ dirty: false, value: sessionRecord(index, params.docId, sessionId) }));
-  const stat = await fsp.stat(effectivePath(record)).catch(() => null);
-  const exists = stat?.isFile() === true;
-  if (!exists) return { result: { exists, changed: false } };
+  let stat;
+  try { ({ stat } = currentRecordedFile(record)); }
+  catch (error) {
+    if (error.code === 'NOT_FOUND') return { result: { exists: false, changed: false } };
+    throw error;
+  }
   const revision = fileRevision(stat);
   const changed = typeof params.revision === 'string' ? revision !== params.revision :
     stat.mtimeMs !== record.mtimeMs || stat.size !== record.size;
-  return { result: { exists, changed, revision } };
+  return { result: { exists: true, changed, revision } };
 }
 
 function fileRevision(stat) {
@@ -507,8 +539,10 @@ async function panelAdopt(params) {
   return withIndex((index) => {
     const record = sessionRecord(index, params.docId, from);
     if (!panelFile(record, panelSession)) throw new OfficeError('PREVIEW_EXPIRED', t('previewExpired'), t('previewExpiredHint'));
+    currentRecordedFile(record);
     index[params.docId] = {
-      ...record, sessionId: to, panelTask: true, picked: true,
+      ...record, sessionId: to, panelTask: true, picked: true, root: path.dirname(record.path),
+      ...(record.editPath ? { editDisplay: path.basename(record.editPath) } : {}),
       display: record.picked ? record.display : homeDisplay(record.path), lastUsed: Date.now(),
     };
     return { value: { result: { docId: params.docId, owner: to } } };
@@ -518,5 +552,5 @@ async function panelAdopt(params) {
 module.exports = {
   previewOpen, previewState, previewPage, previewCheck, previewForget, imageChunk, revealSave, panelDocs, panelOwner, panelMerge, panelAdopt,
   // shared with the presentation, Word and Excel editors
-  withIndex, checkSession, sessionRecord, previewImage, previewOfficeCliImage, effectivePath, docSummary, warmAhead, MAX_DOCS_PER_SESSION,
+  withIndex, checkSession, sessionRecord, previewImage, previewOfficeCliImage, bindImageChunks, docSummary, warmAhead, MAX_DOCS_PER_SESSION,
 };

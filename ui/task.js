@@ -132,13 +132,22 @@
     const parts = [];
     let offset = 0;
     for (let guard = 0; offset !== null && guard < 200; guard++) {
-      const piece = await ask('image-chunk', { chunk: id, offset }, onProgress);
+      const piece = await ask('image-chunk', { chunk: id, docId: image.chunks.docId, offset }, onProgress);
       if (!piece || typeof piece.data !== 'string') throw new Error(t.failed);
       parts.push(piece.data);
       offset = piece.next;
     }
     if (offset !== null) throw new Error(t.failed);
     return `data:${image.mimeType};base64,${parts.join('')}`;
+  }
+
+  // A restarted worker has lost its chunk grants. Re-request the rendered image once.
+  async function retryPreview(read) {
+    try { return await read(); }
+    catch (error) {
+      if (error.code !== 'PREVIEW_EXPIRED' && error.code !== 'SYNC_PREVIEW_EXPIRED') throw error;
+      return read();
+    }
   }
 
   // ------------------------------------------------------------------ where changes are saved
@@ -273,15 +282,16 @@
     setBusy(true, opts.refresh ? t.checking : t.rendering(page || 1));
     if (!opts.keepStatus) setStatus('');
     try {
-      const data = await ask('page', { docId, page, refresh: Boolean(opts.refresh) }, (message) => {
-        if (mine === seq && message) els.overlay.textContent = message;
+      const { data, src } = await retryPreview(async () => {
+        const data = await ask('page', { docId, page, refresh: Boolean(opts.refresh) }, (message) => {
+          if (mine === seq && message) els.overlay.textContent = message;
+        });
+        return { data, src: mine === seq ? await imageSrc(data.image) : null };
       });
       if (mine !== seq) return;
       const previous = doc;
       doc = { docId: data.docId, name: data.name, path: data.path, kind: data.kind, family: data.family, pageCount: data.pageCount, page: data.page, labels: data.labels || null, modifiedAt: data.modifiedAt, revision: data.revision, renderer: data.renderer || null };
       if (!previous || previous.docId !== doc.docId) els.viewer.scrollTo(0, 0);
-      const src = await imageSrc(data.image);
-      if (mine !== seq) return;
       els.img.src = src;
       els.img.width = data.image.width;
       els.img.height = data.image.height;
@@ -493,7 +503,7 @@
   }, { passive: true });
 
   window.OfficePreview = {
-    hooks, session, els, ask, channelRequest, imageSrc, setSaveLine, loadPage, openDoc, setStatus, setBusy, renderChrome, refreshList,
+    hooks, session, els, ask, channelRequest, imageSrc, retryPreview, setSaveLine, loadPage, openDoc, setStatus, setBusy, renderChrome, refreshList,
     get t() { return t; }, get lang() { return lang; }, get doc() { return doc; }, get docs() { return docs; },
     get busy() { return busy; }, clearDoc() { doc = null; els.img.hidden = true; renderChrome(); },
     embed, loadLocale, start,

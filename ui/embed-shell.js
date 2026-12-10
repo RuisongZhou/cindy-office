@@ -112,10 +112,10 @@ E.transport = {
   ask(op, fields, onProgress) {
     if (op === 'forget') return Promise.resolve({ docs: [], current: null });
     if (E.kind === 'card-preview') {
-      if (!['state', 'page', 'check'].includes(op)) return Promise.reject(new Error(T().previewUnavailable));
+      if (!['state', 'page', 'check', 'image-chunk'].includes(op)) return Promise.reject(new Error(T().previewUnavailable));
       return call(op, { ...fields, remember: false }, onProgress, 30000).catch((error) => {
         if (lifetime.signal.aborted) throw error;
-        throw new Error(T().previewUnavailable);
+        throw Object.assign(new Error(T().previewUnavailable), { code: error.code });
       });
     }
     return call(op, fields, onProgress);
@@ -458,6 +458,7 @@ async function startPreviewStrip() {
   const smalls = new Map(); // slideId -> { version, src } | { version, failed }
   const wanted = new Set();
   let loading = false;
+  let generation = 0;
   let raf = 0;
   let sidebarPage = 0; // the slide last opened in the sidebar, marked in the row
   const row = h('div', { class: 'srow' });
@@ -553,7 +554,7 @@ async function startPreviewStrip() {
     const parts = [];
     let offset = 0;
     for (let guard = 0; offset !== null && guard < 200; guard++) {
-      const piece = await call('image-chunk', { chunk: id, offset }, undefined, 60000);
+      const piece = await call('image-chunk', { chunk: id, docId: image.chunks.docId, offset }, undefined, 60000);
       if (!piece || typeof piece.data !== 'string') return null;
       parts.push(piece.data);
       offset = piece.next;
@@ -570,22 +571,32 @@ async function startPreviewStrip() {
     const run = [need[0]];
     for (const s of need.slice(1)) { if (s.page !== run[run.length - 1].page + 1 || run.length >= 8) break; run.push(s); }
     const byPage = new Map(run.map((s) => [s.page, { slideId: s.slideId, version: s.version }]));
+    const requestedGeneration = generation;
+    const docId = deck.docId;
     let got = 0;
     loading = true;
     try {
-      const out = await call('deck-thumbs', { docId: deck.docId, from: run[0].page, count: run.length }, undefined, 60000);
+      const out = await call('deck-thumbs', { docId, from: run[0].page, count: run.length }, undefined, 60000);
       for (const image of out.images || []) {
+        if (requestedGeneration !== generation || lifetime.signal.aborted) break;
         const at = byPage.get(image.page);
         if (!at) continue;
-        const src = await cardImageSrc(image).catch(() => null);
-        if (lifetime.signal.aborted) break;
+        let next = image;
+        const src = await P.retryPreview(async () => {
+          const current = next || (await call('deck-thumbs', { docId, from: image.page, count: 1 }, undefined, 60000)).images?.[0];
+          next = null;
+          return current ? cardImageSrc(current) : null;
+        }).catch(() => null);
+        if (requestedGeneration !== generation || lifetime.signal.aborted) break;
         if (src) { smalls.set(at.slideId, { version: at.version, src }); got++; }
       }
     } catch { /* marked below */ } finally {
       loading = false;
     }
     if (lifetime.signal.aborted) return;
-    if (!got) for (const s of run) smalls.set(s.slideId, { version: s.version, failed: true });
+    if (!got && requestedGeneration === generation) {
+      for (const s of run) smalls.set(s.slideId, { version: s.version, failed: true });
+    }
     render();
   }
 
@@ -601,6 +612,7 @@ async function startPreviewStrip() {
     /** The file changed: re-read the slide list; slides whose version changed get new pictures. */
     async reload() {
       const next = await call('deck-state', { docId: deck.docId }, undefined, 15000);
+      generation++;
       slides = next.slides || slides;
       data.size = next.size || data.size;
       render();

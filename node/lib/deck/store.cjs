@@ -19,12 +19,13 @@ const util = require('../util.cjs');
 const { OfficeError } = util;
 const zip = require('../zip.cjs');
 const pptx = require('../pptx.cjs');
-const { withIndex, checkSession, sessionRecord, effectivePath } = require('../ops/preview.cjs');
-const { dirs, realpath, isInside } = require('../paths.cjs');
+const { withIndex, checkSession, sessionRecord } = require('../ops/preview.cjs');
+const { dirs, realpath, isInside, verifyRecordedFile, verifyEditedTarget, currentRecordedFile, withRecordedFile, sameFile } = require('../paths.cjs');
 const { t } = require('../i18n.cjs');
 
 const MAX_HISTORY = 30;
 const MAX_REQUESTS = 60;
+const LINK_UNSUPPORTED = new Set(['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'EXDEV', 'EMLINK']);
 
 // ------------------------------------------------------------------------ storage
 
@@ -52,13 +53,19 @@ async function writeState(docId, state) {
   for (const entry of dropped) await util.removeQuietly(undoFile(docId, entry.id));
 }
 
-// One change at a time per deck: reads, version checks and writes never interleave.
+// Serialize mutations of the same source deck, including records in different tasks.
 const queues = new Map();
-function serial(docId, fn) {
-  const prev = queues.get(docId) || Promise.resolve();
-  const next = prev.then(fn, fn);
-  queues.set(docId, next.catch(() => {}));
-  return next;
+async function serial(sessionId, docId, fn) {
+  const first = await recordFor(sessionId, docId);
+  const key = verifyRecordedFile(first).path;
+  const run = async () => {
+    const current = await recordFor(sessionId, docId);
+    if (verifyRecordedFile(current).path !== key) throw new OfficeError('PATH_NOT_ALLOWED', t('recordPathChanged', current.name));
+    return fn(current);
+  };
+  const next = (queues.get(key) || Promise.resolve()).then(run, run);
+  queues.set(key, next);
+  return next.finally(() => { if (queues.get(key) === next) queues.delete(key); });
 }
 
 async function recordFor(sessionId, docId) {
@@ -89,15 +96,15 @@ async function updateRecord(docId, patch) {
 }
 
 /** Current package of a deck: { file, entries, files, info }. */
-async function loadDeck(record) {
-  const file = effectivePath(record);
-  if (!util.isFile(file)) throw new OfficeError('NOT_FOUND', t('movedFile', record.name), t('movedFileHint'));
-  const { entries, files } = await pptx.load(file);
-  return { file, entries, files, info: pptx.deckInfo(files) };
+async function loadDeck(record, forWrite = false) {
+  const verified = currentRecordedFile(record);
+  const original = forWrite && (verified.path === record.path ? verified : verifyRecordedFile(record));
+  const { entries, files } = await withRecordedFile(verified, (handle) => pptx.load(handle));
+  return { file: verified.path, stat: verified.stat, original, entries, files, info: pptx.deckInfo(files) };
 }
 
 function editingDisplay(record) {
-  return record.editPath && util.isFile(record.editPath) ? record.editDisplay : null;
+  return record.editPath && currentRecordedFile(record).path === record.editPath ? record.editDisplay : null;
 }
 
 /** Where saves go, for the sidebar: { name, path } of the edited copy (to be) written. */
@@ -108,10 +115,14 @@ function saveTarget(record) {
 
 /** Where saved changes go: the existing edited copy, or a new free name next to the original. */
 function copyTarget(record) {
-  if (record.editPath && util.isFile(record.editPath)) return record.editPath;
+  if (record.editPath && currentRecordedFile(record).path === record.editPath) return record.editPath;
+  return newCopyTarget(record);
+}
+
+function newCopyTarget(record) {
   const dir = path.dirname(record.path);
   const stem = path.basename(record.path, path.extname(record.path));
-  return util.firstFreePath(dir, `${stem}.edited`, '.pptx');
+  return util.firstFreePath(dir, `${stem}.edited`, path.extname(record.path));
 }
 
 /**
@@ -123,22 +134,61 @@ function assertWritable(record, access) {
   if (!access || typeof access.readOnly !== 'boolean' || access.sessionId !== record.sessionId) {
     throw new OfficeError('PLAN_UNKNOWN', t('deckPlanUnknown'), t('deckPlanUnknownHint'));
   }
-  if (access.readOnly) throw new OfficeError('READ_ONLY', t('deckReadOnly'), t('deckReadOnlyHint'));
-  if (access.local !== true) throw new OfficeError('NOT_LOCAL', t('deckNotLocal'));
+  if (access.readOnly !== false) throw new OfficeError('READ_ONLY', t('deckReadOnly'), t('deckReadOnlyHint'));
+  if (access.local !== true || (!record.picked && realpath(access.workdir) !== record.root)) {
+    throw new OfficeError('NOT_LOCAL', t('deckNotLocal'));
+  }
 }
 
-/** Write `buffer` as the deck's edited copy (atomically). Returns the record patch. */
-async function writeCopy(record, buffer, access) {
+/** Publish the deck's edited copy. Returns the record patch. */
+async function writeCopy(record, deck, buffer, access) {
   assertWritable(record, access);
-  const target = copyTarget(record);
-  const parent = realpath(path.dirname(target));
-  if (!parent || !isInside(parent, record.root)) throw new OfficeError('PATH_NOT_ALLOWED', t('outsideWorkdir', target));
-  const staging = path.join(path.dirname(target), `.${path.basename(target)}.${util.randomId(4)}.tmp`);
-  await fsp.writeFile(staging, buffer);
-  await fsp.stat(record.path).then((st) => fsp.chmod(staging, st.mode & 0o777)).catch(() => {});
-  try { await fsp.rename(staging, target); } catch (error) { await util.removeQuietly(staging); throw error; }
-  const stat = fs.statSync(target);
-  return { editPath: target, editDisplay: path.relative(record.root, target), mtimeMs: stat.mtimeMs, size: stat.size };
+  const dir = path.dirname(deck.original.path);
+  const assertUnchanged = () => {
+    const root = realpath(record.root);
+    const parent = realpath(dir);
+    if (!root || parent !== dir || !isInside(parent, root)) {
+      throw new OfficeError('PATH_NOT_ALLOWED', t('recordPathChanged', record.name));
+    }
+    const original = verifyRecordedFile(record);
+    const live = currentRecordedFile(record);
+    if (!sameFile(original.stat, deck.original.stat) || live.path !== deck.file || !sameFile(live.stat, deck.stat)) {
+      throw new OfficeError('VERSION_CONFLICT', t('deckFileChanged'));
+    }
+  };
+  assertUnchanged();
+  const staging = path.join(dir, `.${record.name}.${util.randomId(6)}.tmp`);
+  const replacing = deck.file === record.editPath;
+  let target = replacing ? deck.file : newCopyTarget(record);
+  try {
+    await fsp.writeFile(staging, buffer, { flag: 'wx', mode: deck.original.stat.mode & 0o777 });
+    if (replacing) {
+      assertUnchanged();
+      await fsp.rename(staging, target);
+    } else {
+      for (let attempt = 0; ; attempt++) {
+        assertUnchanged();
+        verifyEditedTarget(record, target);
+        try {
+          try { await fsp.link(staging, target); }
+          catch (error) {
+            if (!LINK_UNSUPPORTED.has(error.code)) throw error;
+            assertUnchanged();
+            await fsp.copyFile(staging, target, fs.constants.COPYFILE_EXCL);
+          }
+          break;
+        }
+        catch (error) {
+          if (error instanceof OfficeError) throw error;
+          if (error.code !== 'EEXIST') throw new OfficeError('SAVE_COPY_UNAVAILABLE', t('saveCopyUnavailable'));
+          if (attempt >= 15) throw new OfficeError('OUTPUT_EXISTS', t('editedCopyBusy'));
+          target = newCopyTarget(record);
+        }
+      }
+    }
+    const { stat } = verifyRecordedFile(record, target);
+    return { editPath: target, editDisplay: path.relative(record.root, target), mtimeMs: stat.mtimeMs, size: stat.size };
+  } finally { await util.removeQuietly(staging); }
 }
 
 function requestView(r, deck) {
@@ -211,7 +261,7 @@ async function writeSlide(record, deck, slide, changes, meta) {
   const after = pptx.applyText(before, changes);
   if (after === before) return { version: slide.version, entry: null, unchanged: true };
   const buffer = zip.build(deck.entries, new Map([[slide.part, Buffer.from(after, 'utf8')]]));
-  const patch = await writeCopy(record, buffer, meta.access);
+  const patch = await writeCopy(record, deck, buffer, meta.access);
   await updateRecord(meta.docId, patch);
   Object.assign(record, patch);
   const entry = {

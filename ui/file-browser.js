@@ -17,6 +17,7 @@
       open: 'Open', up: 'Up one folder', home: 'Home', task: 'Task', desktop: 'Desktop', documents: 'Documents', downloads: 'Downloads', reload: 'Refresh',
       panelNote: 'Not part of a task. Edit by hand, or ask the AI: a new task is started for that file and its proposal shows up here for you to review.',
       sharedTitle: 'Shared from other computers',
+      readOnly: 'Read-only',
       from: (device, folder, minutes) => `from ${device} · ${folder ? `in ${folder}` : 'in its task folder'} · ${minutes} min left`,
       reveal: 'Show in folder', openFolder: 'Open this folder in the file manager',
       truncated: (n) => `Showing the first ${n} items of this folder.`,
@@ -43,6 +44,7 @@
       open: '已打开', up: '上一级', home: '用户目录', task: '任务目录', desktop: '桌面', documents: '文稿', downloads: '下载', reload: '刷新',
       panelNote: '这里不属于任何任务，可以手动编辑；也可以直接请 AI 修改，插件会为这个文件新建一个任务，AI 的修改建议回到这里由你确认。',
       sharedTitle: '其他电脑共享来的',
+      readOnly: '只读',
       from: (device, folder, minutes) => `来自 ${device} · ${folder ? `位于 ${folder}` : '位于任务目录'} · 还剩 ${minutes} 分钟`,
       reveal: '打开所在目录', openFolder: '打开此文件夹',
       truncated: (n) => `只显示这个文件夹的前 ${n} 项。`,
@@ -331,7 +333,8 @@
         const isCurrent = Boolean(current && current.docId === d.docId);
         const device = d.device || String(d.path || '').split(' · ').slice(1).join(' · ') || '';
         const minutes = Math.max(1, Math.round((d.expiresAt - Date.now()) / 60000));
-        const sub = t.from(device, d.folder, minutes);
+        const source = t.from(device, d.folder, minutes);
+        const sub = d.readOnly === true ? `${source} · ${t.readOnly}` : source;
         return h('button', {
           class: `fb-row${isCurrent ? ' current' : ''}`, type: 'button', role: 'listitem', title: sub,
           disabled: Boolean(opening), onclick: () => chooseShared(d),

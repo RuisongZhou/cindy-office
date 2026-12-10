@@ -434,8 +434,12 @@ async function loadAfter(r) {
   if (afterImages.get(r.requestId)) return;
   afterImages.set(r.requestId, { state: 'loading' });
   try {
-    const out = await P.ask('deck-proposal-preview', { docId: deckId(), requestId: r.requestId });
-    afterImages.set(r.requestId, { state: 'done', src: await P.imageSrc(out.image) });
+    const docId = deckId();
+    const src = await P.retryPreview(async () => {
+      const out = await P.ask('deck-proposal-preview', { docId, requestId: r.requestId });
+      return P.imageSrc(out.image);
+    });
+    afterImages.set(r.requestId, { state: 'done', src });
   } catch (error) {
     afterImages.set(r.requestId, { state: 'failed', message: error.message });
   }

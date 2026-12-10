@@ -28,12 +28,17 @@ const DOC_UNIT = /^[A-Za-z0-9_.:-]{1,32}$/;
 const DOC_RANGE = /^[A-Za-z0-9:$]{1,32}$/;
 const DOC_UNDO = /^[a-f0-9]{20}$/;
 const syncLeases = new Map();
+const syncContexts = new Map();
+const MAX_SYNC_CONTEXTS = 256;
+let syncBlockSequence = 0;
+let syncShareSequence = 0;
 try {
   const stored = JSON.parse(localStorage.getItem(PPT_GRANT_STORAGE_KEY) || '[]');
   for (const [id, lease] of stored) {
     if (syncLeases.size >= SYNC_MAX_LEASES) break;
     if (SHARED_KINDS.has(lease?.kind) && lease.expiresAt > Date.now() && SYNC_TICKET.test(id) && SYNC_DEVICE.test(lease.peer)) {
-      syncLeases.set(id, { ...lease, images: new Map() });
+      // A restarted logic page has not observed the source task for these grants.
+      syncLeases.set(id, { ...lease, shareSequence: 0, writable: false, writeRevoked: lease.writable === true || lease.writeRevoked === true, images: new Map() });
     }
   }
 } catch { /* The plugin may start with an empty or unavailable browser store. */ }
@@ -55,11 +60,63 @@ function activeLeases() {
   for (const [id, lease] of syncLeases) if (Date.now() >= lease.expiresAt) syncLeases.delete(id);
   return syncLeases;
 }
+
+function syncCanWrite(ctx, workdir) {
+  return ctx?.local === true && ctx.readOnly === false && !ctx.archived && !!workdir && ctx.workdir === workdir;
+}
+
+function revokeSyncWrite(lease) {
+  lease.writable = false;
+  lease.writeRevoked = true;
+  try { persistPptGrants(); } catch { /* Restored grants are read-only even if this write fails. */ }
+}
+
+function observeSyncContext(ctx) {
+  if (!ctx?.sessionId) return;
+  const previous = syncContexts.get(ctx.sessionId);
+  const blockedAt = !previous || !syncCanWrite(ctx, previous.workdir) ? ++syncBlockSequence : previous.blockedAt;
+  syncContexts.delete(ctx.sessionId);
+  syncContexts.set(ctx.sessionId, { ...ctx, blockedAt, observedAt: Date.now() });
+  if (syncContexts.size > MAX_SYNC_CONTEXTS) syncContexts.delete(syncContexts.keys().next().value);
+  for (const lease of activeLeases().values()) {
+    if (lease.sessionId === ctx.sessionId) currentSyncWriteAccess(lease);
+  }
+}
+
+function currentSyncWriteAccess(lease) {
+  const latest = syncContexts.get(lease.sessionId);
+  if (lease.writable && (!latest || Date.now() >= lease.expiresAt || Date.now() - latest.observedAt >= SYNC_LEASE_MS ||
+      latest.blockedAt !== lease.blockedAt || !syncCanWrite(latest, lease.access.workdir))) revokeSyncWrite(lease);
+  return lease.writable ? latest : null;
+}
+
+function syncWriteAccess(lease) {
+  const access = currentSyncWriteAccess(lease);
+  if (!access) throw syncError('READ_ONLY', lease.writeRevoked ? 'syncGrantNeedsRenewal' : 'syncGrantReadOnly');
+  return access;
+}
+
+function syncShareWrite(ctx, args, started) {
+  const requested = args.writable === true;
+  const latest = syncContexts.get(ctx.sessionId);
+  const changedDuringShare = requested && (started?.blockedAt !== latest?.blockedAt || !latest);
+  const writable = requested && !changedDuringShare && Date.now() - latest.observedAt < SYNC_LEASE_MS &&
+    syncCanWrite(ctx, ctx.workdir) && syncCanWrite(latest, ctx.workdir);
+  return { writable, writeRevoked: requested && !writable, blockedAt: started?.blockedAt, changedDuringShare };
+}
+
+function syncShareNote(args, { writable, writeRevoked, changedDuringShare }) {
+  const notes = args.peer === SYNC_LOOPBACK ? [] : [t('syncOpenPptOnPeer')];
+  if (writable) notes.push(t('syncWritePolicy'));
+  if (writeRevoked) notes.push(t(changedDuringShare ? 'syncSharePermissionChanged' : 'syncGrantNeedsRenewal'));
+  return notes.length ? { note: notes.join(' ') } : {};
+}
+
 function syncContext(ctx, write) {
   if (!ctx?.sessionId || !ctx.workdir || ctx.local !== true) {
     throw syncError('NO_LOCAL_TASK', 'syncNeedsLocalTask');
   }
-  if (write && ctx.readOnly !== false) {
+  if (write && !syncCanWrite(ctx, ctx.workdir)) {
     throw syncError('READ_ONLY', 'syncTaskReadOnly');
   }
 }
@@ -105,16 +162,18 @@ async function servePptSync(lease, data) {
       (action === 'page' && (!Number.isSafeInteger(page) || page < 1))) {
     throw syncError('INVALID_SYNC_PACKET', 'syncInvalidPptRequest');
   }
-  if ((action === 'deck-save' || action === 'deck-undo') && !lease.writable)
-    throw syncError('READ_ONLY', 'syncGrantReadOnly');
-  const { docId, sessionId, access } = lease;
+  const { docId, sessionId } = lease;
+  const access = action === 'deck-save' || action === 'deck-undo' ? syncWriteAccess(lease) : lease.access;
   const reply = await worker(PPT_SYNC_METHODS[action], { docId, sessionId, access, slideId, page, baseVersion, changes, undoId });
-  if (action === 'deck-state') return {
-    ...pick(reply, ['name', 'lastSlideId', 'slides', 'size']), docId: share, path: reply.name,
-    editing: reply.editing ? t('syncSavedToSourceCopy') : null,
-    readOnly: !lease.writable, remote: true, requests: [], history: [],
-    undo: lease.writable && reply.undo ? pick(reply.undo, ['id', 'slideId']) : null,
-  };
+  if (action === 'deck-state') {
+    const writable = Boolean(currentSyncWriteAccess(lease));
+    return {
+      ...pick(reply, ['name', 'lastSlideId', 'slides', 'size']), docId: share, path: reply.name,
+      editing: reply.editing ? t('syncSavedToSourceCopy') : null,
+      readOnly: !writable, remote: true, requests: [], history: [],
+      undo: writable && reply.undo ? pick(reply.undo, ['id', 'slideId']) : null,
+    };
+  }
   if (action === 'deck-save') return { ...pick(reply, ['slideId', 'version']), editing: reply.editing ? t('syncSourceEditedCopy') : null };
   if (action !== 'page') return reply;
   const { image } = reply;
@@ -134,9 +193,8 @@ async function serveDocSync(lease, data) {
       (action === 'doc-undo' && !DOC_UNDO.test(undoId || ''))) {
     throw syncError('INVALID_SYNC_PACKET', 'syncInvalidDocRequest');
   }
-  if ((action === 'doc-save' || action === 'doc-undo') && !lease.writable)
-    throw syncError('READ_ONLY', 'syncGrantReadOnly');
-  const { docId, sessionId, access } = lease;
+  const { docId, sessionId } = lease;
+  const access = action === 'doc-save' || action === 'doc-undo' ? syncWriteAccess(lease) : lease.access;
   // The receiving sidebar shows page views with their formatting, like a local file.
   const view = action !== 'doc-undo';
   let reply = await worker(DOC_SYNC_METHODS[action], { docId, sessionId, access, unitId, range, baseVersion, edits, undoId,
@@ -150,12 +208,15 @@ async function serveDocSync(lease, data) {
     delete reply.look;
     for (const item of reply.items || []) delete item.look;
   }
-  if (action === 'doc-state') return {
-    ...pick(reply, ['name', 'kind', 'lastUnitId', 'units', 'sections']), docId: data.share, path: reply.name,
-    editing: reply.editing ? t('syncSavedToSourceCopy') : null,
-    readOnly: !lease.writable, remote: true, shared: true, requests: [],
-    undo: lease.writable && reply.undo?.id ? pick(reply.undo, ['id', 'unitId']) : null,
-  };
+  if (action === 'doc-state') {
+    const writable = Boolean(currentSyncWriteAccess(lease));
+    return {
+      ...pick(reply, ['name', 'kind', 'lastUnitId', 'units', 'sections']), docId: data.share, path: reply.name,
+      editing: reply.editing ? t('syncSavedToSourceCopy') : null,
+      readOnly: !writable, remote: true, shared: true, requests: [],
+      undo: writable && reply.undo?.id ? pick(reply.undo, ['id', 'unitId']) : null,
+    };
+  }
   if (action === 'doc-save') return { version: reply.version, editing: reply.editing ? t('syncSourceEditedCopy') : null };
   if (action === 'doc-undo') return { ...pick(reply, ['unitId', 'range', 'version']), editing: reply.editing ? t('syncSourceEditedCopy') : null };
   return reply;
@@ -170,7 +231,7 @@ function folderOf(display) {
 /** Shares this computer grants to `peer`; `all` adds Word and Excel for receivers that can edit them. */
 function sharedWith(peer, all) {
   return [...activeLeases()].filter(([, lease]) => lease.peer === peer && (lease.kind === 'ppt' || (all && lease.kind === 'doc')))
-    .map(([ticket, lease]) => ({ ticket, name: lease.name, expiresAt: lease.expiresAt,
+    .map(([ticket, lease]) => ({ ticket, name: lease.name, expiresAt: lease.expiresAt, readOnly: !currentSyncWriteAccess(lease),
       ...(all ? { kind: lease.kind === 'ppt' ? 'ppt' : lease.editor, folder: lease.folder || '' } : {}) }));
 }
 
@@ -192,8 +253,8 @@ async function serveSyncPacket(peer, data) {
     return result;
   }
   if (!['read', 'save'].includes(data.action)) throw syncError('INVALID_SYNC_PACKET', 'syncGrantWordExcelOnly');
-  if (data.action === 'save' && !lease.writable) throw syncError('READ_ONLY', 'syncGrantReadOnly');
-  const { docId, sessionId, access } = lease;
+  const { docId, sessionId } = lease;
+  const access = data.action === 'save' ? syncWriteAccess(lease) : lease.access;
   const request = pick(data, ['unitId', 'range', 'baseVersion', 'edits']);
   const reply = await worker(data.action === 'read' ? 'doc/unit' : 'doc/save', { ...request, docId, sessionId, access });
   const result = data.action === 'read' ? reply : { version: reply.version, savedToCopy: Boolean(reply.editing) };
@@ -224,7 +285,9 @@ MODEL_TOOLS.office_sync_share = async function (msg, args, ctx) {
   requireString(args, 'input');
   requireString(args, 'peer');
   optional(args, 'writable', 'boolean');
-  syncContext(ctx, args.writable === true);
+  syncContext(ctx, false);
+  const started = syncContexts.get(ctx.sessionId);
+  const shareSequence = ++syncShareSequence;
   if (args.peer !== SYNC_LOOPBACK) {
     requireSync();
     const status = await cindy.deviceSync({ op: 'status' });
@@ -233,44 +296,38 @@ MODEL_TOOLS.office_sync_share = async function (msg, args, ctx) {
       throw syncError('SYNC_PEER_UNAVAILABLE', 'syncPeerUnavailable');
     }
   }
+  const ppt = /\.pptx$/i.test(args.input);
+  if (ppt && args.peer === SYNC_LOOPBACK) throw syncError('INVALID_SYNC_PACKET', 'syncPptNeedsPeer');
+  const { result: doc } = await callWorker(msg, ppt ? 'deck/open' : 'doc/open', { input: args.input, sessionId: ctx.sessionId, ctx });
+  const kind = ppt ? 'ppt' : 'doc';
   const leases = activeLeases();
-  const writable = args.writable === true;
-  if (/\.pptx$/i.test(args.input)) {
-    if (args.peer === SYNC_LOOPBACK) throw syncError('INVALID_SYNC_PACKET', 'syncPptNeedsPeer');
-    const { result: ppt } = await callWorker(msg, 'deck/open', { input: args.input, sessionId: ctx.sessionId, ctx });
-    const existing = [...leases].find(([, lease]) => lease.kind === 'ppt' && lease.peer === args.peer &&
-      lease.sessionId === ctx.sessionId && lease.docId === ppt.docId);
-    if (!existing && leases.size >= SYNC_MAX_LEASES) throw syncError('SYNC_LIMIT', 'syncTooManyGrants');
-    const id = crypto.randomUUID();
-    const expiresAt = Date.now() + SYNC_LEASE_MS;
-    if (existing) leases.delete(existing[0]);
-    leases.set(id, { kind: 'ppt', peer: args.peer, name: ppt.name, folder: folderOf(ppt.path), writable, docId: ppt.docId,
-      sessionId: ctx.sessionId, access: ctx, expiresAt, images: new Map() });
-    try { persistPptGrants(); } catch (error) {
-      leases.delete(id);
-      if (existing) leases.set(...existing);
-      throw error;
-    }
-    return { result: { share_id: id, kind: 'ppt', name: ppt.name, expiresAt, writable,
-      note: t('syncOpenPptOnPeer') } };
+  // Opening the same source concurrently may return two index records. Use the normalized
+  // path returned by the worker as well as the record ID to recognize the same file.
+  const existing = [...leases].find(([, lease]) => lease.kind === kind && lease.peer === args.peer && lease.sessionId === ctx.sessionId &&
+    (lease.docId === doc.docId || (lease.file === doc.path && lease.access.workdir === ctx.workdir)));
+  const result = { name: doc.name, kind: ppt ? 'ppt' : doc.kind, ...(!ppt ? { units: doc.units } : {}) };
+  if (existing && existing[1].shareSequence > shareSequence) {
+    // No lease was allocated by the old call. The worker's open record is a shared task
+    // cache entry, not lease-owned state, and may also be in use by an editor.
+    const [id, lease] = existing;
+    return { result: { ...result, share_id: id, expiresAt: lease.expiresAt,
+      writable: Boolean(currentSyncWriteAccess(lease)), note: t('syncShareSuperseded') } };
   }
-  const { result: doc } = await callWorker(msg, 'doc/open', { input: args.input, sessionId: ctx.sessionId, ctx });
-  // Sharing the same file again with the same device replaces the earlier grant.
-  const existing = [...leases].find(([, lease]) => lease.kind === 'doc' && lease.peer === args.peer &&
-    lease.sessionId === ctx.sessionId && lease.docId === doc.docId);
   if (!existing && leases.size >= SYNC_MAX_LEASES) throw syncError('SYNC_LIMIT', 'syncTooManyGrants');
+
+  const grant = syncShareWrite(ctx, args, started);
   const id = crypto.randomUUID();
   const expiresAt = Date.now() + SYNC_LEASE_MS;
   if (existing) leases.delete(existing[0]);
-  leases.set(id, { kind: 'doc', editor: doc.kind, peer: args.peer, name: doc.name, folder: folderOf(doc.path), writable, docId: doc.docId,
+  leases.set(id, { kind, ...(ppt ? { images: new Map() } : { editor: doc.kind }), peer: args.peer, name: doc.name,
+    folder: folderOf(doc.path), file: doc.path, shareSequence, ...grant, docId: doc.docId,
     sessionId: ctx.sessionId, access: ctx, expiresAt });
   try { persistPptGrants(); } catch (error) {
     leases.delete(id);
     if (existing) leases.set(...existing);
     throw error;
   }
-  return { result: { share_id: id, name: doc.name, kind: doc.kind, units: doc.units, expiresAt, writable,
-    ...(args.peer === SYNC_LOOPBACK ? {} : { note: t('syncOpenPptOnPeer') }) } };
+  return { result: { ...result, share_id: id, expiresAt, writable: grant.writable, ...syncShareNote(args, grant) } };
 };
 
 MODEL_TOOLS.office_sync_revoke = async function (_msg, args, ctx) {
@@ -332,6 +389,7 @@ async function remotePptInbox() {
       [undefined, 'ppt', 'word', 'excel'].includes(share.kind)).map((share) => ({
       docId: share.ticket, name: share.name, path: `${share.name} · ${peer.deviceName || peer.deviceId.slice(0, 8)}`,
       editable: true, peer: peer.deviceId, expiresAt: share.expiresAt, device: String(peer.deviceName || peer.deviceId.slice(0, 8)),
+      ...(typeof share.readOnly === 'boolean' ? { readOnly: share.readOnly } : {}),
       ...(typeof share.folder === 'string' ? { folder: share.folder.slice(0, 200) } : {}),
       ...(share.kind === 'word' || share.kind === 'excel' ? { kind: share.kind, editor: share.kind } : {}),
     }));

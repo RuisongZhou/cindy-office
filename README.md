@@ -49,7 +49,7 @@ It also installs an **office** skill that tells the AI how to edit Office files 
 
 ### Device sync prototype
 
-Use `office_sync_share` to grant one device access to a local DOCX or XLSX for 15 minutes. Grants are read-only by default. With explicit write access, `office_sync_edit` can read a section and save edits to a copy using the returned version. The issuing task can revoke the grant with `office_sync_revoke`.
+Use `office_sync_share` to grant one device access to a local DOCX or XLSX for 15 minutes. Grants are read-only by default. With explicit write access, `office_sync_edit` can read a section and save edits to a copy using the returned version. The issuing task can revoke the grant with `office_sync_revoke`. Write access follows the task state at sharing and any later state Office observes. If the share becomes read-only, including after the source plugin restarts, share it again to restore editing.
 
 To exercise the Word or Excel channel on one machine, use `peer: "loopback"` in the same task.
 

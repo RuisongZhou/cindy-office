@@ -339,7 +339,7 @@ function idleQuitScript(key) {
 const osaArgs = (lines, args) => [...lines.flatMap((line) => ['-e', line]), ...args];
 
 /** The OfficeError for a failed macOS run, and whether the app should be skipped for a while. */
-function failureOf(key, result) {
+function failureOf(key, result, details) {
   const label = APPS[key].label;
   const text = `${result.stderr || ''}\n${result.stdout || ''}`.trim();
   const number = Number((/\((-?\d+)\)\s*$/m.exec(text) || [])[1]);
@@ -352,7 +352,7 @@ function failureOf(key, result) {
   if (number === -1743 || number === -1744) {
     return { skip: true, error: new OfficeError('OFFICE_NOT_ALLOWED', t('msNotAllowed', label), t('msNotAllowedHint', label)) };
   }
-  const detail = text.replace(/^.*?execution error:\s*/s, '').replace(/\s*\(-?\d+\)\s*$/, '')
+  const detail = util.engineErrorText(text, details).replace(/^.*?execution error:\s*/s, '').replace(/\s*\(-?\d+\)\s*$/, '')
     .replace(/^[“"]?Microsoft [A-Za-z]+[”"]?\s*(遇到一个错误：|got an error:)\s*/, '').slice(0, 300);
   return { skip: false, error: new OfficeError('OFFICE_FAILED', t('msFailed', label, detail || String(result.code))) };
 }
@@ -427,7 +427,7 @@ function winScriptFor(key, format, recalc = false) {
 }
 
 /** The OfficeError for a failed Windows COM run, and whether the app should be skipped briefly. */
-function winFailureOf(key, result) {
+function winFailureOf(key, result, details) {
   const label = APPS[key].label;
   const text = `${result.stderr || ''}\n${result.stdout || ''}`.trim();
   if (result.timedOut) {
@@ -442,7 +442,7 @@ function winFailureOf(key, result) {
   if (/80010001|RPC_E_CALL_REJECTED|8001010A|RPC_E_SERVERCALL_RETRYLATER/i.test(text)) {
     return { skip: true, error: new OfficeError('OFFICE_NOT_RESPONDING', t('msNoResponse', label), t('msWindowHint', label)) };
   }
-  const detail = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 3).join(' ').slice(0, 300);
+  const detail = util.engineErrorText(text, details).split(/\r?\n/).map((l) => l.trim()).filter(Boolean).slice(0, 3).join(' ').slice(0, 300);
   return { skip: false, error: new OfficeError('OFFICE_FAILED', t('msFailed', label, detail || String(result.code))) };
 }
 
@@ -529,7 +529,7 @@ async function createStagingWork(key, label, ops = {}) {
   throw error;
 }
 
-function saveWin(key, input, format, { recalc = false, tick } = {}) {
+function saveWin(key, input, format, { recalc = false, tick, source = { path: input } } = {}) {
   const label = APPS[key].label;
   return inQueue(key, async () => {
     const work = await util.makeTempDir(path.join(pluginDirs().temp, 'ms-office'), 'win-');
@@ -552,7 +552,7 @@ function saveWin(key, input, format, { recalc = false, tick } = {}) {
       if (result.code !== 0 || result.timedOut || !util.isFile(outPath)) {
         const { skip, error } = result.code === 0 && !result.timedOut
           ? { skip: false, error: new OfficeError('OFFICE_FAILED', t('msNoOutput', label)) }
-          : winFailureOf(key, result);
+          : winFailureOf(key, result, { source, root: work, aliases: [[input, source.display], [inPath, source.display || path.basename(input)], [outPath]] });
         if (skip) skipped[key] = { at: Date.now(), code: error.code, message: error.message, hint: error.hint };
         throw error;
       }
@@ -572,7 +572,7 @@ function saveWin(key, input, format, { recalc = false, tick } = {}) {
  */
 function save(key, input, format, options = {}) {
   if (process.platform === 'win32') return saveWin(key, input, format, options);
-  const { recalc = false, tick } = options;
+  const { recalc = false, tick, source = { path: input } } = options;
   const label = APPS[key].label;
   return inQueue(key, async () => {
     // Requests queued behind one that just failed get its error instead of waiting again.
@@ -594,7 +594,7 @@ function save(key, input, format, options = {}) {
       if (result.code !== 0 || result.timedOut || !util.isFile(outPath)) {
         const { skip, error } = result.code === 0 && !result.timedOut
           ? { skip: false, error: new OfficeError('OFFICE_FAILED', t('msNoOutput', label)) }
-          : failureOf(key, result);
+          : failureOf(key, result, { source, root: work, aliases: [[input, source.display], [path.join(work, docName), source.display || path.basename(input)], [outPath]] });
         if (skip) skipped[key] = { at: Date.now(), code: error.code, message: error.message, hint: error.hint };
         throw error;
       }

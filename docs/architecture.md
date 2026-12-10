@@ -41,6 +41,31 @@ joins the files below in this order. They share one script scope; only `core.js`
 
 `node/vendor/` holds third-party code (pdf-lib) and is kept exactly as published.
 
+Indexed previews, editors and exports reject stale or substituted symlinks and paths outside
+the recorded root. Package reads, exports and checksum validation compare the opened descriptor
+to the checked file identity, then read from that descriptor. Preview engines and document
+rendering receive a private snapshot. The worker trims old snapshots on startup and after
+new snapshots are written, at most once per minute. Recent snapshots are protected while
+renderers may still be using them. SVG chunks require a short-lived worker grant for the
+session and document. The UI requests one fresh image when a ticket expires. Device sync uses
+image grants tied to the file lease. Task file writes require explicit permission. Plan-mode
+conversion and recalculation publish only to plugin temporary storage.
+
+Device sync checks task state observed at sharing and on later tool calls. An observed change
+that blocks writing during sharing, a stale observation, or a restart makes the share read-only.
+Worker requests carry the permission snapshot from dispatch. A later observation does not revoke
+a request already submitted to the worker. Panel saves are user edits to sibling `.edited`
+copies, including after a user-picked file is adopted by an AI task.
+
+PPT saves serialize by canonical source within one plugin worker process. First saves use an
+exclusive link or an exclusive copy where links are unsupported, and recheck the parent and
+source fingerprint before retrying a name collision. The link is the preferred publication path.
+The exclusive copy fallback is not atomic. Interruption can leave an incomplete `.edited` copy.
+The plugin does not remove a destination it cannot establish it created. These checks cover stale paths and ordinary
+first-save collisions. Concurrent updates to the same existing `.edited` file from different
+processes or external editors can still lose updates. A process actively racing the plugin under
+the same OS account is outside this boundary.
+
 ## Pages: `ui/`
 
 - `task.html` and `task.js`: the Office sidebar tab.
@@ -57,6 +82,8 @@ joins the files below in this order. They share one script scope; only `core.js`
 ```sh
 node scripts/build.cjs   # regenerate main.js and ui/editor.html
 node test/smoke.cjs      # core flows end to end (add --no-render to skip rendering checks)
+node test/safety.cjs     # indexed paths, task write checks, PPT copy publishing and panel adoption
+node test/sync.cjs       # device sync, including observed changes to source-task permissions
 ```
 
 The smoke test loads the built `main.js` in a stand-in host whose worker calls reach the real

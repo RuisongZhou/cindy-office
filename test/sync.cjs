@@ -37,6 +37,8 @@ const RECEIVER = 'b'.repeat(64);
 const computers = {};
 const replies = new Map();
 let syncId = 0;
+let timeOffset = 0;
+let pauseSourceOpen = null;
 
 function computer(deviceId, peerId) {
   const results = new Map();
@@ -44,7 +46,14 @@ function computer(deviceId, peerId) {
   const self = { results, onHostMessage: null };
   const cindy = {
     request: async () => ({ ok: true, context: { uiLocale: 'en' } }),
-    node: { request: nodeRequest },
+    node: { request: async (request) => {
+      if (deviceId === SOURCE && pauseSourceOpen && request.method === 'doc/open') {
+        const pause = pauseSourceOpen;
+        pauseSourceOpen = null;
+        await pause();
+      }
+      return nodeRequest(request);
+    } },
     send: async (message) => results.get(message.callId)(message),
     onHostMessage: (fn) => { self.onHostMessage = fn; },
     taskView: async () => ({ ok: true }),
@@ -63,6 +72,7 @@ function computer(deviceId, peerId) {
   };
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'main.js'), 'utf8'), vm.createContext({
     cindy, console, setTimeout, clearTimeout, TextEncoder, crypto: globalThis.crypto,
+    Date: class extends Date { static now() { return Date.now() + timeOffset; } },
     BroadcastChannel: class { postMessage() {} },
     localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) },
   }), { filename: 'main.js' });
@@ -133,6 +143,99 @@ async function document(input, kind, value) {
   return granted.share_id;
 }
 
+async function observedWriteRevocation() {
+  const grant = await share('revocation: share Word', 'sample-report.docx', true);
+  const doc = { ticket: grant.share_id, sourceDeviceId: SOURCE };
+  const state = await panel('revocation: Word state', 'doc-state', doc);
+  const unit = await panel('revocation: Word unit', 'doc-unit', { ...doc, unitId: state.lastUnitId });
+  const item = unit.items.find((entry) => entry.editable);
+  await call(source, 'revocation: observe a read-only source', 'office_sync_status', {
+    session_context: { ...session, workdir_is_read_only: true },
+  });
+  const wordDenied = await panel('revocation: Word save refused', 'doc-save', {
+    ...doc, unitId: unit.id, baseVersion: unit.version, edits: [{ id: item.id, value: 'Blocked edit' }],
+  }, true);
+  check('revocation: Word save asks to share again', wordDenied.code === 'READ_ONLY' && /share the file again/i.test(wordDenied.message));
+  await call(source, 'revocation: source becomes writable again', 'office_sync_status', { session_context: session });
+  const wordReadOnly = await panel('revocation: Word state after permission recovers', 'doc-state', doc);
+  check('revocation: the old Word grant stays read-only', wordReadOnly.readOnly === true);
+
+  const ppt = await share('revocation: share PPT', 'deck.pptx', true);
+  const at = { ticket: ppt.share_id, sourceDeviceId: SOURCE };
+  const deck = await panel('revocation: PPT state', 'deck-state', at);
+  const slide = await panel('revocation: PPT slide', 'deck-slide', { ...at, slideId: deck.slides[0].slideId });
+  const shape = slide.shapes.find((entry) => entry.editable);
+  const changes = [{ shapeId: shape.id, paragraphs: shape.paragraphs.map((p, i) => i === 0 ? 'Changed' : p.text) }];
+  await panel('revocation: PPT save before workdir changes', 'deck-save', { ...at, slideId: slide.slideId, baseVersion: slide.version, changes });
+  const saved = await panel('revocation: PPT undo state', 'deck-state', at);
+  await call(source, 'revocation: observe a different source directory', 'office_sync_status', {
+    session_context: { ...session, workdir: sandbox },
+  });
+  const pptDenied = await panel('revocation: PPT undo refused', 'deck-undo', { ...at, undoId: saved.undo.id }, true);
+  check('revocation: PPT undo asks to share again', pptDenied.code === 'READ_ONLY' && /share the file again/i.test(pptDenied.message));
+  const pptReadOnly = await panel('revocation: PPT state after workdir changes', 'deck-state', at);
+  check('revocation: PPT state is read-only with no undo', pptReadOnly.readOnly === true && pptReadOnly.undo === null);
+
+  const unconfirmed = await call(source, 'revocation: share without a known write permission', 'office_sync_share', {
+    input: 'budget.xlsx', peer: RECEIVER, writable: true, session_context: { ...session, workdir_is_read_only: undefined },
+  });
+  check('revocation: unknown write permission grants read access only', unconfirmed.writable === false && !!unconfirmed.share_id);
+}
+
+async function sharePausedAtOpen(label) {
+  let release;
+  const paused = new Promise((resolve) => {
+    pauseSourceOpen = () => new Promise((resume) => { release = resume; resolve(); });
+  });
+  const shareResult = share(label, 'sample-report.docx', true);
+  await paused;
+  return { release, shareResult };
+}
+
+async function sharingRaces() {
+  const pendingShare = await sharePausedAtOpen('in flight: share across a transient read-only observation');
+  try {
+    await call(source, 'in flight: observe read-only', 'office_sync_status', {
+      session_context: { ...session, workdir_is_read_only: true },
+    });
+    await call(source, 'in flight: observe write permissions return', 'office_sync_status', { session_context: session });
+  } finally { pendingShare.release(); }
+  const denied = await pendingShare.shareResult;
+  check('in flight: grant stays read-only despite write permissions returning',
+    denied.writable === false && /changed while sharing/i.test(denied.note));
+
+  const oldShare = await sharePausedAtOpen('ordering: older share finishes last');
+  let newer;
+  try {
+    await call(source, 'ordering: observe read-only', 'office_sync_status', {
+      session_context: { ...session, workdir_is_read_only: true },
+    });
+    // This tool call also gives the source a new writable observation.
+    newer = await share('ordering: newer share finishes first', 'sample-report.docx', true);
+  } finally { oldShare.release(); }
+  const old = await oldShare.shareResult;
+  const shares = await panel('ordering: list after older share finished', 'state', {});
+  const current = shares.docs.filter((entry) => entry.name === 'sample-report.docx');
+  check('ordering: the newer writable ticket survives the older completion',
+    newer.writable === true && old.share_id === newer.share_id && /newer share/i.test(old.note) &&
+    current.length === 1 && current[0].docId === newer.share_id && current[0].readOnly === false);
+
+  const agingShare = await sharePausedAtOpen('expiration: start share before observations age out');
+  timeOffset += 14 * 60 * 1000;
+  agingShare.release();
+  const aged = await agingShare.shareResult;
+  const at = { ticket: aged.share_id, sourceDeviceId: SOURCE };
+  timeOffset += 2 * 60 * 1000;
+  const list = await panel('expiration: shared list', 'state', {});
+  const entry = list.docs.find((record) => record.docId === aged.share_id);
+  const state = await panel('expiration: shared state', 'doc-state', at);
+  timeOffset += 15 * 60 * 1000;
+  const expired = await panel('expiration: list after the lease expires', 'state', {});
+  check('expiration: the share is read-only after its observation ages out and absent after its lease ends',
+    aged.writable === true && entry?.readOnly === true && state.readOnly === true &&
+      !expired.docs.some((record) => record.docId === aged.share_id));
+}
+
 (async () => {
   try {
     // The viewing computer's tool must accept what the editor sends, as the task's own tool does.
@@ -173,6 +276,8 @@ async function document(input, kind, value) {
     const first = section.items.find((i) => i.editable);
     await call(source, 'loopback: save', 'office_sync_edit', { peer: 'loopback', share_id: loop.share_id, action: 'save', unit_id: section.id,
       base_version: section.version, edits: [{ id: first.id, value: 'Loopback edit' }], session_context: session });
+    await observedWriteRevocation();
+    await sharingRaces();
   } finally {
     child.stdin.end();
     fs.rmSync(sandbox, { recursive: true, force: true });

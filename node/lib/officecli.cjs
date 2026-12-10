@@ -215,7 +215,8 @@ async function verifyBinary(file) {
       const env = envelope(r);
       if (env.success === false || !accept(env)) {
         const err = env.error || {};
-        throw Object.assign(new Error(cleanLog(typeof err === 'string' ? err : err.error || env.message || env.text || '')), { step: name });
+        const detail = typeof err === 'string' ? err : err.error || env.message || env.text || '';
+        throw Object.assign(new Error(util.engineErrorText(detail, engineContexts.get(env)).slice(0, 240)), { step: name });
       }
     };
     await step('create', ['create', deck, '--locale', 'en-US', '--json'], () => util.isFile(deck));
@@ -312,23 +313,38 @@ function requireOfficeCli(found) {
 }
 
 function cleanLog(text) {
-  const home = os.homedir();
-  return String(text).replace(new RegExp(home.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g'), '~').slice(0, 240);
+  return util.engineErrorText(text).slice(0, 240);
 }
 
 // ----------------------------------------------------------------------------- running
 
-async function runCli(found, args, { cwd, timeoutMs = 120000, tick } = {}) {
+const engineContexts = new WeakMap();
+async function runCli(found, args, { cwd, timeoutMs = 120000, tick, source } = {}) {
+  const env = runEnv();
   const r = await util.run(found.path, args, {
-    env: runEnv(), cwd, timeoutMs, maxCapture: 8 * 1024 * 1024,
+    env, cwd, timeoutMs, maxCapture: 8 * 1024 * 1024,
     onTick: tick ? () => tick(t('tickOfficeCliWorking')) : undefined,
   });
   if (r.timedOut) throw new OfficeError('ENGINE_TIMEOUT', t('ocTimeout', Math.round(timeoutMs / 1000)));
+  const inputFile = args[1];
+  const inputDisplay = source?.display && !path.isAbsolute(source.display) ? source.display : path.basename(source?.path || inputFile || '');
+  const aliases = [[dataDir(), '~'], [env.HOME, '~'], [paths.dirs().temp, '.'], [found.path], [inputFile, inputDisplay]];
+  for (const flag of ['-o', '--input', '--data']) {
+    const index = args.indexOf(flag);
+    if (index >= 0) aliases.push([args[index + 1]]);
+  }
+  engineContexts.set(r, { root: cwd, source, aliases });
   return r;
 }
 
 /** Parse OfficeCLI's --json envelope (stdout, or stderr when the command failed); otherwise plain text. */
 function envelope(r) {
+  const parsed = parseEnvelope(r);
+  if (parsed && typeof parsed === 'object') engineContexts.set(parsed, engineContexts.get(r));
+  return parsed;
+}
+
+function parseEnvelope(r) {
   for (const stream of [r.stdout, r.stderr]) {
     const text = (stream || '').trim();
     if (!text) continue;
@@ -342,8 +358,9 @@ function envelope(r) {
 function failure(env, fallback) {
   const err = (env && env.error) || {};
   const message = typeof err === 'string' ? err : err.error || env.message || (env.text || '').split('\n').slice(-3).join(' ') || fallback;
-  return new OfficeError(err.code ? `OFFICECLI_${String(err.code).toUpperCase()}` : 'OFFICECLI_FAILED', String(message).slice(0, 600),
-    err.suggestion ? String(err.suggestion).slice(0, 400) : t('ocDefaultHint'));
+  return new OfficeError(err.code ? `OFFICECLI_${String(err.code).toUpperCase()}` : 'OFFICECLI_FAILED',
+    util.engineErrorText(message, engineContexts.get(env)).slice(0, 600),
+    err.suggestion ? util.engineErrorText(err.suggestion, engineContexts.get(env)).slice(0, 400) : t('ocDefaultHint'));
 }
 
 function bound(value) {
@@ -399,7 +416,7 @@ async function inspect(params, tick) {
     args.push('--max-lines', String(Number.isInteger(params.maxLines) ? Math.min(Math.max(params.maxLines, 1), 2000) : 300));
     if (params.range) args.push('--range', String(params.range));
   }
-  const r = await runCli(found, args, { cwd: source.root, tick });
+  const r = await runCli(found, args, { cwd: source.root, tick, source });
   const env = envelope(r);
   if (env.success === false) throw failure(env, t('ocReadFailed'));
   const out = bound(env.data !== undefined ? env.data : env.text);
@@ -479,7 +496,7 @@ async function validationErrors(found, file, cwd) {
 
 async function edit(params, tick) {
   const ctx = params.ctx || {};
-  if (ctx.readOnly) throw new OfficeError('READ_ONLY_TASK', t('readOnlyEdit'), t('readOnlyEditHint'));
+  paths.assertTaskWritable(ctx, 'readOnlyEdit');
   const found = requireOfficeCli(await detect());
   const create = params.create === true;
   const source = create ? paths.resolveNewFile(params.input, ctx, OFFICE_EXTS) : officeSource(params.input, ctx);
@@ -501,7 +518,7 @@ async function edit(params, tick) {
     const working = path.join(scratch, `document${ext}`);
     let before = null;
     if (create) {
-      const made = envelope(await runCli(found, ['create', working, '--json'], { cwd: source.root }));
+      const made = envelope(await runCli(found, ['create', working, '--json'], { cwd: source.root, source }));
       if (made.success === false) throw failure(made, t('ocCreateFailed'));
     } else {
       await fsp.copyFile(source.path, working);
@@ -510,7 +527,7 @@ async function edit(params, tick) {
     const opsFile = path.join(scratch, 'operations.json');
     await fsp.writeFile(opsFile, JSON.stringify(ops));
     tick(t('tickApplying', ops.length));
-    const env = envelope(await runCli(found, ['batch', working, '--input', opsFile, '--json'], { cwd: source.root, timeoutMs: 300000, tick }));
+    const env = envelope(await runCli(found, ['batch', working, '--input', opsFile, '--json'], { cwd: source.root, timeoutMs: 300000, tick, source }));
     const data = env.data || {};
     const results = Array.isArray(data.results) ? data.results.map((r) => ({
       index: r.index, success: r.success, ...(r.output ? { output: String(r.output).slice(0, 300) } : {}),
@@ -519,7 +536,7 @@ async function edit(params, tick) {
     })) : undefined;
     if (env.success === false || (data.summary && data.summary.failed > 0)) {
       const err = failure(env, t('ocRejected'));
-      err.message = t('nothingChanged', err.message) + (results ? t('failedResults', JSON.stringify(results.filter((r) => !r.success)).slice(0, 1500)) : '');
+      err.message = t('nothingChanged', err.message) + (results ? t('failedResults', util.engineErrorText(JSON.stringify(results.filter((r) => !r.success)), engineContexts.get(env)).slice(0, 1500)) : '');
       throw err;
     }
     const after = await validationErrors(found, working, source.root);
@@ -571,7 +588,7 @@ async function check(params, tick) {
 
 async function fill(params, tick) {
   const ctx = params.ctx || {};
-  if (ctx.readOnly) throw new OfficeError('READ_ONLY_TASK', t('readOnlyWrite'), t('readOnlyEditHint'));
+  paths.assertTaskWritable(ctx, 'readOnlyWrite');
   const found = requireOfficeCli(await detect());
   const template = officeSource(params.template, ctx);
   const ext = path.extname(template.path).toLowerCase();
@@ -585,7 +602,7 @@ async function fill(params, tick) {
     await fsp.writeFile(dataFile, JSON.stringify(params.data));
     const produced = path.join(scratch, `filled${ext}`);
     tick(t('tickFilling'));
-    const env = envelope(await runCli(found, ['merge', template.path, produced, '--data', dataFile, '--json'], { cwd: template.root, timeoutMs: 120000 }));
+    const env = envelope(await runCli(found, ['merge', template.path, produced, '--data', dataFile, '--json'], { cwd: template.root, timeoutMs: 120000, source: template }));
     if (env.success === false || !util.isFile(produced)) throw failure(env, t('ocFillFailed'));
     await util.publishFile(produced, out.path, Boolean(params.overwrite));
     const report = env.data && typeof env.data === 'object' ? { ...env.data } : env.data;
@@ -618,11 +635,11 @@ async function reference(params) {
 // ------------------------------------------------ fallback rendering, export & recalc
 
 /** Export standalone HTML via `officecli view <file> html -o <outFile>`. */
-async function viewHtml(file, outFile, { cwd, page, tick } = {}) {
+async function viewHtml(file, outFile, { cwd, page, tick, source } = {}) {
   const found = requireOfficeCli(await detect());
   const args = ['view', file, 'html', '-o', outFile, '--json'];
   if (page !== undefined && page !== null) args.push('--page', String(page));
-  const env = envelope(await runCli(found, args, { cwd, timeoutMs: 120000, tick }));
+  const env = envelope(await runCli(found, args, { cwd, timeoutMs: 120000, tick, source }));
   if (env.success === false || !util.isFile(outFile)) throw failure(env, t('ocRenderFailed'));
   return { file: outFile, version: found.version };
 }
@@ -695,10 +712,10 @@ process.once('exit', () => {
 });
 
 /** Render one .pptx slide to an SVG string (fast, no browser required). */
-async function viewSvg(file, page, { cwd, tick } = {}) {
+async function viewSvg(file, page, { cwd, tick, source } = {}) {
   const found = requireOfficeCli(await detect());
   const args = ['view', file, 'svg', '--page', String(page), '--json'];
-  const env = envelope(await withResident(found, file, () => runCli(found, args, { cwd, timeoutMs: 60000, tick })));
+  const env = envelope(await withResident(found, file, () => runCli(found, args, { cwd, timeoutMs: 60000, tick, source })));
   const svg = typeof env.data === 'string' ? env.data : typeof env.text === 'string' ? env.text : '';
   if (env.success === false || !svg.trim().startsWith('<svg')) {
     throw failure(env, t('ocRenderFailed'));
@@ -715,19 +732,19 @@ async function viewSvg(file, page, { cwd, tick } = {}) {
 // Page counts by content: each page of a preview asks, and OfficeCLI reads the whole file to
 // answer (about a second for a large deck, longer for a long Word document).
 const knownInfo = new Map();
-async function documentInfo(file, family, { cwd, tick } = {}) {
+async function documentInfo(file, family, { cwd, tick, source } = {}) {
   const found = requireOfficeCli(await detect());
   const key = `${await util.sha256File(file)}|${family}|${found.version}`;
   if (knownInfo.has(key)) return knownInfo.get(key);
-  const info = await util.shared(`oc-info|${key}`, (progress) => readDocumentInfo(found, file, family, { cwd, tick: progress }), tick);
+  const info = await util.shared(`oc-info|${key}`, (progress) => readDocumentInfo(found, file, family, { cwd, tick: progress, source }), tick);
   if (knownInfo.size >= 100) knownInfo.delete(knownInfo.keys().next().value);
   knownInfo.set(key, info);
   return info;
 }
 
-async function readDocumentInfo(found, file, family, { cwd, tick } = {}) {
+async function readDocumentInfo(found, file, family, { cwd, tick, source } = {}) {
   if (family === 'impress') {
-    const env = envelope(await withResident(found, file, () => runCli(found, ['view', file, 'stats', '--json'], { cwd, timeoutMs: 60000, tick })));
+    const env = envelope(await withResident(found, file, () => runCli(found, ['view', file, 'stats', '--json'], { cwd, timeoutMs: 60000, tick, source })));
     if (env.success === false || !env.data) throw failure(env, t('ocReadFailed'));
     const count = Number(env.data.slides) || 0;
     return { pageCount: count, labels: null, version: found.version };
@@ -741,7 +758,7 @@ async function readDocumentInfo(found, file, family, { cwd, tick } = {}) {
   const scratch = await util.makeTempDir(paths.dirs().work, 'oc-pages-');
   try {
     const htmlFile = path.join(scratch, 'doc.html');
-    await viewHtml(file, htmlFile, { cwd, tick });
+    await viewHtml(file, htmlFile, { cwd, tick, source });
     const html = await fsp.readFile(htmlFile, 'utf8');
     let maxPage = 0;
     for (const m of html.matchAll(/data-page="(\d+)"/g)) {
@@ -758,7 +775,7 @@ async function readDocumentInfo(found, file, family, { cwd, tick } = {}) {
  * Render one page/slide/sheet to a PNG via `officecli view <file> screenshot`.
  * Tolerates a headless-browser teardown warning when OfficeCLI already wrote a valid PNG.
  */
-async function renderScreenshot(file, family, outFile, { cwd, page, range, width = 1600, height = 1200, tick } = {}) {
+async function renderScreenshot(file, family, outFile, { cwd, page, range, width = 1600, height = 1200, tick, source } = {}) {
   const found = requireOfficeCli(await detect());
   const args = ['view', file, 'screenshot', '-o', outFile, '--render', 'html',
     '--screenshot-width', String(width), '--screenshot-height', String(height), '--json'];
@@ -767,7 +784,7 @@ async function renderScreenshot(file, family, outFile, { cwd, page, range, width
   } else if (page !== undefined && page !== null) {
     args.push('--page', String(page));
   }
-  const r = await runCli(found, args, { cwd, timeoutMs: 120000, tick });
+  const r = await runCli(found, args, { cwd, timeoutMs: 120000, tick, source });
   const env = envelope(r);
   const size = await readPngSize(outFile);
   if (size) {
@@ -784,7 +801,7 @@ async function renderScreenshot(file, family, outFile, { cwd, page, range, width
  * Recalculate every formula of an .xlsx workbook with OfficeCLI by rewriting formulas in batches
  * so OfficeCLI's built-in evaluator refreshes the cached <v> values on disk.
  */
-async function recalculateWorkbook(sourcePath, { cwd, tick } = {}) {
+async function recalculateWorkbook(sourcePath, { cwd, tick, source } = {}) {
   const found = requireOfficeCli(await detect());
   const ext = path.extname(sourcePath).toLowerCase();
   if (ext !== '.xlsx') {
@@ -806,7 +823,7 @@ async function recalculateWorkbook(sourcePath, { cwd, tick } = {}) {
       const opsFile = path.join(work, `recalc-${i}.json`);
       await fsp.writeFile(opsFile, JSON.stringify(ops));
       if (tick) tick(t('tickRecalculating'));
-      const env = envelope(await runCli(found, ['batch', working, '--input', opsFile, '--json'], { cwd, timeoutMs: 300000, tick }));
+      const env = envelope(await runCli(found, ['batch', working, '--input', opsFile, '--json'], { cwd, timeoutMs: 300000, tick, source: source || { path: sourcePath, root: cwd } }));
       const data = env.data || {};
       if (env.success === false || (data.summary && data.summary.failed > 0)) {
         throw failure(env, t('ocRecalcFailed'));

@@ -5,6 +5,7 @@ const { spawn } = require('node:child_process');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
+const os = require('node:os');
 const crypto = require('node:crypto');
 const { t } = require('./i18n.cjs');
 
@@ -15,6 +16,56 @@ class OfficeError extends Error {
     this.code = code;
     if (hint) this.hint = hint;
   }
+}
+
+/** Replace only paths known to this invocation, in diagnostics sent to the user. */
+function engineErrorText(text, { source, root, aliases = [], platform = process.platform } = {}) {
+  const windows = platform === 'win32';
+  const paths = windows ? path.win32 : path.posix;
+  const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const matches = new Map();
+  const add = (file, display) => {
+    if (typeof file !== 'string' || !paths.isAbsolute(file)) return;
+    let canonical;
+    try { canonical = fs.realpathSync.native(file); } catch { /* output may not exist */ }
+    for (const candidate of [file, canonical]) {
+      if (!candidate) continue;
+      const plain = candidate.replace(windows ? /[\\/]+$/ : /\/+$/, '');
+      if (plain.length <= 2) continue;
+      const key = windows ? plain.replace(/[\\/]+/g, '/').toLowerCase() : plain;
+      matches.set(key, { display, expression: windows ? key.split('/').map(escape).join('[\\\\/]{1,4}') : escape(key) });
+    }
+  };
+  add(os.homedir(), '~');
+  add(os.tmpdir(), '.');
+  add(root, '.');
+  add(source?.root, '.');
+  add(source?.taskRoot, '.');
+  const addFile = (file, display) => {
+    add(file, display);
+    if (typeof file !== 'string' || !paths.isAbsolute(file)) return;
+    const name = paths.basename(file);
+    if (name === display) return;
+    const key = windows ? name.toLowerCase() : name;
+    matches.set(key, { display, expression: escape(key) });
+  };
+  for (const [file, display] of aliases) {
+    if (display) addFile(file, display);
+    else add(file, paths.basename(file || ''));
+  }
+  if (source?.path) {
+    const display = source.display && !paths.isAbsolute(source.display) ? source.display : paths.basename(source.path);
+    addFile(source.path, display);
+    add(source.inputPath, display);
+  }
+  const expressions = [...matches.entries()].sort((a, b) => b[0].length - a[0].length);
+  if (!expressions.length) return String(text);
+  const re = new RegExp(`(^|[^\\p{L}\\p{N}._/\\\\-])(?:file://)?(${expressions.map(([, x]) => x.expression).join('|')})(?=$|[\\s\\\\/:,;)"'\\]}]|\\.(?:$|\\s))`,
+    windows ? 'giu' : 'gu');
+  return String(text).replace(re, (match, prefix, file) => {
+    const key = windows ? file.replace(/[\\/]+/g, '/').toLowerCase() : file;
+    return matches.has(key) ? prefix + matches.get(key).display : match;
+  });
 }
 
 const MAX_CAPTURE = 64 * 1024;
@@ -112,21 +163,26 @@ function isExecutable(p) {
 // asks for the hash of the same file, and a large deck takes tens of milliseconds to read.
 const knownHashes = new Map();
 async function sha256File(file) {
-  const before = await fsp.stat(file);
-  const id = `${file}|${before.dev}|${before.ino}|${before.size}|${before.mtimeMs}|${before.ctimeMs}`;
-  if (knownHashes.has(id)) return knownHashes.get(id);
+  const handle = await fsp.open(file, 'r');
+  try {
+    const before = await handle.stat();
+    const id = `${file}|${before.dev}|${before.ino}|${before.size}|${before.mtimeMs}|${before.ctimeMs}`;
+    if (knownHashes.has(id)) return knownHashes.get(id);
+    const digest = await sha256Handle(handle);
+    const after = await handle.stat();
+    // A file changed while it was read is hashed again next time.
+    if (after.size === before.size && after.mtimeMs === before.mtimeMs && after.ctimeMs === before.ctimeMs) {
+      if (knownHashes.size >= 200) knownHashes.delete(knownHashes.keys().next().value);
+      knownHashes.set(id, digest);
+    }
+    return digest;
+  } finally { await handle.close(); }
+}
+
+async function sha256Handle(handle) {
   const hash = crypto.createHash('sha256');
-  await new Promise((resolve, reject) => {
-    fs.createReadStream(file).on('data', (d) => hash.update(d)).on('error', reject).on('end', resolve);
-  });
-  const digest = hash.digest('hex');
-  const after = await fsp.stat(file).catch(() => null);
-  // A file changed while it was read is hashed again next time.
-  if (after && after.size === before.size && after.mtimeMs === before.mtimeMs && after.ctimeMs === before.ctimeMs) {
-    if (knownHashes.size >= 200) knownHashes.delete(knownHashes.keys().next().value);
-    knownHashes.set(id, digest);
-  }
-  return digest;
+  for await (const bytes of handle.createReadStream({ autoClose: false })) hash.update(bytes);
+  return hash.digest('hex');
 }
 
 // Work shared by everyone who asks for the same thing while it runs (one export of a document
@@ -179,7 +235,7 @@ async function pruneOlderThan(dir, maxAgeMs) {
 }
 
 /** Keep the newest files of `dir` within `maxBytes` and `maxFiles`. */
-async function trimDirectory(dir, maxBytes, maxFiles) {
+async function trimDirectory(dir, maxBytes, maxFiles, { maxAgeMs = Infinity, protectMs = 0 } = {}) {
   let names;
   try { names = await fsp.readdir(dir); } catch { return; }
   const files = [];
@@ -190,10 +246,18 @@ async function trimDirectory(dir, maxBytes, maxFiles) {
     } catch { /* gone */ }
   }
   files.sort((a, b) => b.time - a.time);
+  const now = Date.now();
   let total = 0;
   for (let i = 0; i < files.length; i++) {
     total += files[i].size;
-    if (i >= maxFiles || total > maxBytes) await removeQuietly(path.join(dir, files[i].name));
+    const age = now - files[i].time;
+    if ((protectMs > 0 && age <= protectMs) || (i < maxFiles && total <= maxBytes && age <= maxAgeMs)) continue;
+    const file = path.join(dir, files[i].name);
+    if (protectMs > 0) {
+      const live = await fsp.stat(file).catch(() => null);
+      if (!live || now - Math.max(live.mtimeMs, live.atimeMs) <= protectMs) continue;
+    }
+    await removeQuietly(file);
   }
 }
 
@@ -225,19 +289,21 @@ async function publishFile(from, to, overwrite) {
 function firstFreePath(dir, stem, ext) {
   for (let i = 1; i < 1000; i++) {
     const candidate = path.join(dir, i === 1 ? `${stem}${ext}` : `${stem} (${i})${ext}`);
-    if (!fs.existsSync(candidate)) return candidate;
+    if (!fs.lstatSync(candidate, { throwIfNoEntry: false })) return candidate;
   }
   return path.join(dir, `${stem}-${randomId(4)}${ext}`);
 }
 
 module.exports = {
   OfficeError,
+  engineErrorText,
   run,
   killTree,
   isFile,
   isDir,
   isExecutable,
   sha256File,
+  sha256Handle,
   shared,
   randomId,
   makeTempDir,

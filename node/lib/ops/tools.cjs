@@ -14,10 +14,10 @@ const officecli = require('../officecli.cjs');
 const renderCopy = require('../deck/render-copy.cjs');
 const pdf = require('../pdf.cjs');
 const ooxml = require('../ooxml.cjs');
-const { dirs, resolveInput, resolveOutput, display } = require('../paths.cjs');
+const { dirs, resolveInput, resolveOutput, display, verifyRecordedFile } = require('../paths.cjs');
 const { t } = require('../i18n.cjs');
 const {
-  housekeeping, hasPdfRasterizer, tryOfficePdf, pageLabels, fontReport, parsePages, clampDpi, checkRenderer,
+  housekeeping, stageRenderSource, hasPdfRasterizer, tryOfficePdf, pageLabels, fontReport, parsePages, clampDpi, checkRenderer,
   encodeInline, encodeInlineImage, MAX_RENDER_PAGES,
 } = require('./shared.cjs');
 
@@ -44,7 +44,7 @@ async function status(params) {
 }
 
 async function renderWithOfficeCli(eng, source, params, notes, tick) {
-  const info = await officecli.documentInfo(source.path, source.family, { cwd: source.root, tick });
+  const info = await officecli.documentInfo(source.path, source.family, { cwd: source.root, tick, source });
   let pageCount = info.pageCount;
   if (!pageCount) throw new OfficeError('RENDER_FAILED', t('noPagesToRender'));
   const labels = info.labels;
@@ -75,7 +75,7 @@ async function renderWithOfficeCli(eng, source, params, notes, tick) {
 
   const outDir = path.join(dirs().renders, `${Date.now()}-${util.randomId(4)}`);
   await fsp.mkdir(outDir, { recursive: true });
-  const stem = path.basename(source.path, path.extname(source.path)).replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(0, 60) || 'document';
+  const stem = path.basename(source.display, path.extname(source.display)).replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(0, 60) || 'document';
   const rendered = [];
   const images = [];
   const scratch = await util.makeTempDir(path.join(dirs().temp, 'work'), 'inline-');
@@ -88,18 +88,18 @@ async function renderWithOfficeCli(eng, source, params, notes, tick) {
         const sheetName = requestedSheet || (labels && labels[page - 1]) || null;
         if (sheetName && page > 1) {
           try {
-            shot = await officecli.renderScreenshot(source.path, source.family, outFile, { cwd: source.root, range: `${sheetName}!A1:Z50`, tick });
+            shot = await officecli.renderScreenshot(source.path, source.family, outFile, { cwd: source.root, source, range: `${sheetName}!A1:Z50`, tick });
           } catch {
             notes.push(t('noteOcActiveSheet'));
-            shot = await officecli.renderScreenshot(source.path, source.family, outFile, { cwd: source.root, tick });
+            shot = await officecli.renderScreenshot(source.path, source.family, outFile, { cwd: source.root, tick, source });
           }
         } else {
-          shot = await officecli.renderScreenshot(source.path, source.family, outFile, { cwd: source.root, tick });
+          shot = await officecli.renderScreenshot(source.path, source.family, outFile, { cwd: source.root, tick, source });
         }
       } else {
         // Slides are drawn from a copy prepared for OfficeCLI (see deck/render-copy.cjs).
         const drawn = source.family === 'impress' ? await renderCopy.renderCopy(source.path) : source.path;
-        shot = await officecli.renderScreenshot(drawn, source.family, outFile, { cwd: source.root, page, tick });
+        shot = await officecli.renderScreenshot(drawn, source.family, outFile, { cwd: source.root, source, page, tick });
       }
       rendered.push({ page, label: labels ? labels[page - 1] : undefined, path: shot.file, width: shot.width, height: shot.height });
       if (images.length < 2) {
@@ -132,7 +132,8 @@ async function renderWithOfficeCli(eng, source, params, notes, tick) {
 async function render(params, tick) {
   await housekeeping();
   const ctx = params.ctx || {};
-  const source = resolveInput(params.input, ctx);
+  const input = resolveInput(params.input, ctx);
+  const source = await stageRenderSource(verifyRecordedFile({ ...input, name: path.basename(input.path) }), input.family, input.display);
   const dpi = clampDpi(params.dpi);
   const renderer = checkRenderer(params.renderer);
   const eng = await engines.detectEngines();
@@ -164,7 +165,7 @@ async function render(params, tick) {
 
   const outDir = path.join(dirs().renders, `${Date.now()}-${util.randomId(4)}`);
   await fsp.mkdir(outDir, { recursive: true });
-  const stem = path.basename(source.path, path.extname(source.path)).replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(0, 60) || 'document';
+  const stem = path.basename(source.display, path.extname(source.display)).replace(/[^\p{L}\p{N}._-]+/gu, '_').slice(0, 60) || 'document';
   const rendered = [];
   const images = [];
   let usedRenderer = null;
@@ -234,10 +235,10 @@ async function convert(params, tick) {
       tick(t('tickConverting'));
       let ver;
       if (format === 'html') {
-        const res = await officecli.viewHtml(source.path, produced, { cwd: source.root, tick });
+        const res = await officecli.viewHtml(source.path, produced, { cwd: source.root, tick, source });
         ver = res.version;
       } else {
-        const res = await officecli.viewSvg(source.path, 1, { cwd: source.root, tick });
+        const res = await officecli.viewSvg(source.path, 1, { cwd: source.root, tick, source });
         await fsp.writeFile(produced, res.svg, 'utf8');
         ver = res.version;
       }
@@ -266,7 +267,7 @@ async function convert(params, tick) {
   if (office.skipped) {
     throw new OfficeError(office.skipped.code || 'OFFICE_NOT_RESPONDING', office.skipped.message);
   }
-  const result = await msoffice.save(office.key, source.path, format, { tick });
+  const result = await msoffice.save(office.key, source.path, format, { tick, source });
   try {
     const produced = result.files.find((f) => f.toLowerCase().endsWith(ext)) || result.files[0];
     await util.publishFile(produced, target.path, Boolean(params.overwrite) && !target.temporary);
@@ -301,7 +302,7 @@ async function recalculate(params, tick) {
   const ext = `.${format}`;
   const stem = `${path.basename(source.path, path.extname(source.path))}.recalculated`;
   let target;
-  const replaceInput = params.output && !ctx.readOnly
+  const replaceInput = params.output && ctx.readOnly === false
     && path.resolve(path.isAbsolute(params.output) ? params.output : path.join(source.root, params.output)) === source.path;
   if (replaceInput) {
     if (!params.overwrite) throw new OfficeError('OUTPUT_EXISTS', t('outputIsWorkbook'), t('outputIsWorkbookHint'));
@@ -320,7 +321,7 @@ async function recalculate(params, tick) {
   const office = await msoffice.pick(source.path, format);
   if (office && !office.skipped) {
     try {
-      result = await msoffice.save(office.key, source.path, format, { tick, recalc: true });
+      result = await msoffice.save(office.key, source.path, format, { tick, recalc: true, source });
       by = `Microsoft ${office.label} ${office.version || ''}`.trim();
       engine = 'office';
     } catch (error) {
@@ -336,7 +337,7 @@ async function recalculate(params, tick) {
     if (!canFallback) {
       throw new OfficeError('ENGINE_UNAVAILABLE', t('ocRecalcOnlyXlsx', `.${inputExt}`), t('ocRecalcOnlyXlsxHint'));
     }
-    const ocRes = await officecli.recalculateWorkbook(source.path, { cwd: source.root, tick });
+    const ocRes = await officecli.recalculateWorkbook(source.path, { cwd: source.root, tick, source });
     result = { work: ocRes.work, files: ocRes.files };
     by = `OfficeCLI ${ocRes.version || ''}`.trim();
     engine = 'officecli';

@@ -12,7 +12,7 @@ const pdf = require('../pdf.cjs');
 const zip = require('../zip.cjs');
 const pptx = require('../pptx.cjs');
 const { tryOfficePdf } = require('../ops/shared.cjs');
-const { withIndex, checkSession, previewImage, previewOfficeCliImage } = require('../ops/preview.cjs');
+const { withIndex, checkSession, bindImageChunks, previewImage, previewOfficeCliImage } = require('../ops/preview.cjs');
 const { dirs } = require('../paths.cjs');
 const { t } = require('../i18n.cjs');
 const {
@@ -38,8 +38,7 @@ function cleanSelection(selection, model) {
 
 /** Sidebar: pin an AI change request to one slide and its current version. */
 function createRequest(params) {
-  return serial(params.docId, async () => {
-    const record = await recordFor(params.sessionId, params.docId);
+  return serial(params.sessionId, params.docId, async (record) => {
     const instruction = typeof params.instruction === 'string' ? params.instruction.trim() : '';
     if (!instruction) throw new OfficeError('INVALID_ARGS', t('instructionRequired'));
     if (instruction.length > MAX_INSTRUCTION) throw new OfficeError('INVALID_ARGS', t('instructionTooLong', MAX_INSTRUCTION));
@@ -75,8 +74,7 @@ function createRequest(params) {
 
 /** Sidebar: note how the request reached the conversation (or that it was cancelled). */
 function markRequest(params) {
-  return serial(params.docId, async () => {
-    await recordFor(params.sessionId, params.docId);
+  return serial(params.sessionId, params.docId, async () => {
     const state = await readState(params.docId);
     const request = state.requests[params.requestId];
     if (!request) throw new OfficeError('REQUEST_NOT_FOUND', t('requestNotFound'));
@@ -113,8 +111,7 @@ async function propose(params) {
     if (!Number.isInteger(params.slide) || params.slide < 1) throw new OfficeError('INVALID_ARGS', t('slideOrRequest'));
     docId = (await openDeck({ sessionId, input: params.input, ctx: params.ctx, slide: params.slide })).docId;
   }
-  return serial(docId, async () => {
-    const record = await recordFor(sessionId, docId);
+  return serial(sessionId, docId, async (record) => {
     const deck = await loadDeck(record);
     const state = await readState(docId);
     let request;
@@ -167,7 +164,7 @@ async function propose(params) {
     const view = requestView(request, deck);
     return {
       docId, request: view, name: record.name, path: record.display,
-      copyPath: record.editPath && util.isFile(record.editPath) ? record.editDisplay : path.relative(record.root, copyTarget(record)),
+      copyPath: editingDisplay(record) || path.relative(record.root, copyTarget(record)),
     };
   });
 }
@@ -191,7 +188,7 @@ async function proposalPreview(params, tick) {
     const pdfDoc = await tryOfficePdf(eng, source, 'render', tick);
     let image;
     if (pdfDoc.fallback) {
-      const info = await officecli.documentInfo(file, 'impress', { cwd: scratch, tick });
+      const info = await officecli.documentInfo(file, 'impress', { cwd: scratch, tick, source });
       if (!slide.page || slide.page > info.pageCount) throw new OfficeError('RENDER_FAILED', t('noPages'));
       image = await previewOfficeCliImage(eng, source, slide.page, null, info.version, tick, { chunked: params.chunked === true });
     } else {
@@ -199,7 +196,7 @@ async function proposalPreview(params, tick) {
       if (!slide.page || slide.page > info.pageCount) throw new OfficeError('RENDER_FAILED', t('noPages'));
       image = await previewImage(eng, pdfDoc, info, slide.page, tick, 'impress', { chunked: params.chunked === true });
     }
-    return { requestId: request.requestId, slideId: slide.slideId, image };
+    return { requestId: request.requestId, slideId: slide.slideId, image: bindImageChunks(image, params) };
   } finally {
     await util.removeQuietly(scratch);
   }
@@ -207,8 +204,7 @@ async function proposalPreview(params, tick) {
 
 /** Sidebar: apply or discard a proposal. Applying checks that the slide is still the version the AI saw. */
 function resolveProposal(params) {
-  return serial(params.docId, async () => {
-    const record = await recordFor(params.sessionId, params.docId);
+  return serial(params.sessionId, params.docId, async (record) => {
     const state = await readState(params.docId);
     const request = state.requests[params.requestId];
     if (!request) throw new OfficeError('REQUEST_NOT_FOUND', t('requestNotFound'));
@@ -219,7 +215,7 @@ function resolveProposal(params) {
     }
     if (request.status !== 'proposed' || !request.proposal) throw new OfficeError('REQUEST_CLOSED', t('requestClosed'));
     assertWritable(record, params.access);
-    const deck = await loadDeck(record);
+    const deck = await loadDeck(record, true);
     const slide = pptx.findSlide(deck.info, request.slideId);
     if (slide.version !== request.baseVersion) {
       throw new OfficeError('VERSION_CONFLICT', t('proposalConflict', slide.number), t('proposalConflictHint'));
@@ -247,7 +243,7 @@ async function readSlide(params) {
     slideId = request.slideId;
     // The AI has picked the request up: the editor can say so while it works.
     if (request.status === 'waiting' && !request.seenAt) {
-      await serial(docId, async () => {
+      await serial(sessionId, docId, async () => {
         const state = await readState(docId);
         const r = state.requests[params.requestId];
         if (r && r.status === 'waiting' && !r.seenAt) { r.seenAt = Date.now(); await writeState(docId, state); }

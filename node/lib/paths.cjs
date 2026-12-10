@@ -3,6 +3,7 @@
 // inside the task's working folder handed over by Cindy.
 
 const fs = require('node:fs');
+const fsp = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const util = require('./util.cjs');
@@ -29,6 +30,82 @@ function realpath(p) {
 function isInside(child, parent) {
   const rel = path.relative(parent, child);
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
+}
+
+/** Recheck canonical paths from the index before using them. Only mention the original name in errors. */
+function verifyRecordedFile(record, file = record.path) {
+  const root = realpath(record.root);
+  const resolved = realpath(file);
+  if (!root || !resolved) {
+    throw recordedFileUnavailable(record.name);
+  }
+  if (resolved !== file || !isInside(resolved, root) || formats.extOf(resolved) !== formats.extOf(record.path)) {
+    throw new OfficeError('PATH_NOT_ALLOWED', t('recordPathChanged', record.name));
+  }
+  const stat = statRecordedPath(resolved, record.name);
+  if (!stat?.isFile()) throw recordedFileUnavailable(record.name);
+  if (stat.size > MAX_INPUT_BYTES) {
+    throw new OfficeError('INPUT_TOO_LARGE', t('tooLarge', record.name, MAX_INPUT_BYTES / 1024 / 1024));
+  }
+  return { path: resolved, root, stat, name: record.name };
+}
+
+function recordedFileUnavailable(name) {
+  return new OfficeError('NOT_FOUND', t('movedFile', name), t('movedFileHint'));
+}
+
+function statRecordedPath(file, name) {
+  try { return fs.lstatSync(file, { throwIfNoEntry: false }); }
+  catch { throw recordedFileUnavailable(name); }
+}
+
+const FILE_ID_FIELDS = ['dev', 'ino', 'size', 'mtimeMs', 'ctimeMs'];
+const sameFile = (a, b) => FILE_ID_FIELDS.every((key) => a[key] === b[key]);
+
+async function withRecordedFile(verified, run) {
+  let handle;
+  try {
+    handle = await fsp.open(verified.path, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+    const opened = await handle.stat();
+    if (!opened.isFile() || !sameFile(verified.stat, opened)) throw recordedFileUnavailable(verified.name);
+    return await run(handle);
+  } catch (error) {
+    if (error instanceof OfficeError || !error.code) throw error;
+    throw recordedFileUnavailable(verified.name);
+  } finally {
+    if (handle) await handle.close();
+  }
+}
+
+function verifyEditedTarget(record, file) {
+  const ext = path.extname(record.path);
+  const stem = path.basename(record.path, ext) + '.edited';
+  const fileExt = path.extname(file);
+  const name = path.basename(file, fileExt);
+  if (path.dirname(file) !== path.dirname(record.path) || fileExt.toLowerCase() !== ext.toLowerCase() ||
+      !name.startsWith(stem) || !/^(?:| \(\d+\)|-[a-f0-9]{8})$/.test(name.slice(stem.length))) {
+    throw new OfficeError('PATH_NOT_ALLOWED', t('recordPathChanged', record.name));
+  }
+}
+
+/** Fall back only when the copy was removed. A replacement symlink or directory is an error. */
+function currentRecordedFile(record) {
+  if (record.editPath) {
+    verifyEditedTarget(record, record.editPath);
+    if (statRecordedPath(record.editPath, record.name)) return verifyRecordedFile(record, record.editPath);
+  }
+  return verifyRecordedFile(record);
+}
+
+function assertKnownWritePermission(ctx) {
+  if (ctx?.readOnly !== true && ctx?.readOnly !== false) {
+    throw new OfficeError('PLAN_UNKNOWN', t('taskWriteUnknown'), t('taskWriteUnknownHint'));
+  }
+}
+
+function assertTaskWritable(ctx, key) {
+  assertKnownWritePermission(ctx);
+  if (ctx.readOnly !== false) throw new OfficeError('READ_ONLY_TASK', t(key), t('readOnlyEditHint'));
 }
 
 function requireWorkdir(ctx) {
@@ -98,8 +175,9 @@ function resolvePicked(input, ctx) {
 
 /** Where a produced file goes. Read-only tasks get a temporary folder instead of the workdir. */
 function resolveOutput(source, ctx, output, ext, fallbackStem) {
+  assertKnownWritePermission(ctx);
   const stem = fallbackStem || path.basename(source.path, path.extname(source.path));
-  if (ctx.readOnly) {
+  if (ctx.readOnly !== false) {
     const dir = path.join(dirs().outputs, util.randomId(6));
     return { path: path.join(dir, `${stem}${ext}`), temporary: true };
   }
@@ -152,4 +230,7 @@ function resolveNewFile(file, ctx, allowedExts) {
   return { path: resolved, root, exists: fs.existsSync(resolved), display: path.relative(root, resolved) };
 }
 
-module.exports = { MAX_INPUT_BYTES, dirs, realpath, isInside, requireWorkdir, resolveInput, resolvePicked, homeDir, homeDisplay, resolveOutput, resolveNewFile, findExistingAncestor, display };
+module.exports = { MAX_INPUT_BYTES, dirs, realpath, isInside, verifyRecordedFile, verifyEditedTarget, currentRecordedFile,
+  recordedFileUnavailable, statRecordedPath, sameFile, withRecordedFile,
+  assertKnownWritePermission, assertTaskWritable, requireWorkdir, resolveInput, resolvePicked, homeDir, homeDisplay,
+  resolveOutput, resolveNewFile, findExistingAncestor, display };

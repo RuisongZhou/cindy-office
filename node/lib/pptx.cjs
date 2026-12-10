@@ -43,7 +43,7 @@ function readRels(files, part) {
 
 /** Read the parts the editor needs. Returns { entries, files } where files maps name -> text. */
 async function load(file) {
-  const entries = await zip.readEntries(file);
+  const entries = typeof file === 'string' ? await zip.readEntries(file) : zip.parse(await file.readFile());
   return { entries, files: textsOf(entries) };
 }
 

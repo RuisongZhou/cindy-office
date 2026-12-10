@@ -11,7 +11,8 @@ const zip = require('../zip.cjs');
 const content = require('./content.cjs');
 const util = require('../util.cjs');
 const { lang, t } = require('../i18n.cjs');
-const { dirs, realpath, isInside, resolveInput, resolvePicked, MAX_INPUT_BYTES } = require('../paths.cjs');
+const { dirs, realpath, resolveInput, resolvePicked, verifyRecordedFile, verifyEditedTarget, currentRecordedFile,
+  statRecordedPath, withRecordedFile } = require('../paths.cjs');
 const { housekeeping } = require('../ops/shared.cjs');
 const { withIndex, checkSession, sessionRecord, MAX_DOCS_PER_SESSION } = require('../ops/preview.cjs');
 
@@ -52,14 +53,6 @@ async function putState(id, state) {
   } finally { await util.removeQuietly(temp); }
 }
 
-function verifyPath(record, file) {
-  if (!file || realpath(file) !== file || !isInside(file, record.root)) fail('NOT_FOUND', 'movedFile', record.name);
-  const stat = fs.statSync(file);
-  if (!stat.isFile()) fail('NOT_FOUND', 'movedFile', record.name);
-  if (stat.size > MAX_INPUT_BYTES) fail('INPUT_TOO_LARGE', 'tooLarge', record.name, MAX_INPUT_BYTES / 1024 / 1024);
-  return stat;
-}
-
 function patchRecord(docId, patch) {
   return withIndex((index) => {
     if (!index[docId]) fail('PREVIEW_EXPIRED', 'previewExpired');
@@ -73,8 +66,10 @@ async function reconcile(record, id, state) {
   const pending = state.pending;
   if (!pending) return state;
   const { target, version, next } = pending;
-  if (isInside(target, record.root) && realpath(target) === target && util.isFile(target) && await util.sha256File(target) === version) {
-    const stat = verifyPath(record, target);
+  verifyEditedTarget(record, target);
+  const published = statRecordedPath(target, record.name) && verifyRecordedFile(record, target);
+  if (published && await withRecordedFile(published, util.sha256Handle) === version) {
+    const { stat } = published;
     const patch = { editPath: target, editDisplay: path.relative(record.root, target), mtimeMs: stat.mtimeMs, size: stat.size };
     await patchRecord(id, patch);
     Object.assign(record, patch);
@@ -89,21 +84,17 @@ async function reconcile(record, id, state) {
   return state;
 }
 
-function currentFile(record) {
-  // A missing edited copy may fall back to the source for viewing. A symlink may not.
-  if (record.editPath && fs.existsSync(record.editPath)) return record.editPath;
-  return record.path;
-}
 async function load(record, fresh = false) {
-  const file = currentFile(record);
-  const stat = verifyPath(record, file);
+  const verified = currentRecordedFile(record);
+  const { path: file, stat } = verified;
   const key = JSON.stringify([lang(), file, stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs]);
-  if (!fresh && recent?.key === key) return recent.package;
-  const bytes = await fsp.readFile(file);
-  const version = hash(bytes);
-  const packageData = { file, stat, bytes, version, model: content.open(zip.parse(bytes), kindOf(record.path)) };
-  recent = { key, package: packageData };
-  return packageData;
+  return withRecordedFile(verified, async (handle) => {
+    if (!fresh && recent?.key === key) return recent.package;
+    const bytes = await handle.readFile();
+    const packageData = { file, stat, bytes, version: hash(bytes), model: content.open(zip.parse(bytes), kindOf(record.path)) };
+    recent = { key, package: packageData };
+    return packageData;
+  });
 }
 
 async function access(params, run) {
@@ -111,6 +102,7 @@ async function access(params, run) {
   if (!record.editor || kindOf(record.path) !== record.editor) fail('UNSUPPORTED_FORMAT', 'editorFormat');
   return serialize(record.path, async () => {
     const current = await withIndex((index) => ({ dirty: false, value: sessionRecord(index, params.docId, params.sessionId) }));
+    currentRecordedFile(current);
     if (params.access) requireTaskFolder(current, params.access);
     const state = await reconcile(current, params.docId, await getState(params.docId));
     return run(current, state);
@@ -119,7 +111,7 @@ async function access(params, run) {
 
 function assertWritable(record, access) {
   if (!access || typeof access.readOnly !== 'boolean' || access.sessionId !== record.sessionId) fail('PLAN_UNKNOWN', 'deckPlanUnknown');
-  if (access.readOnly) fail('READ_ONLY', 'deckReadOnly');
+  if (access.readOnly !== false) fail('READ_ONLY', 'deckReadOnly');
   requireTaskFolder(record, access);
 }
 
@@ -310,7 +302,8 @@ async function commit(record, params, old, next, file, bytes, snapshot) {
   const ext = path.extname(record.path);
   const replacing = file.file === record.editPath;
   const target = replacing ? file.file : util.firstFreePath(dir, path.basename(record.path, ext) + '.edited', ext);
-  if (realpath(dir) !== dir || !isInside(dir, record.root)) fail('PATH_NOT_ALLOWED', 'outsideWorkdir', target);
+  verifyRecordedFile(record);
+  verifyEditedTarget(record, target);
   const version = hash(bytes);
   const temporary = path.join(dir, `.${path.basename(target)}.${util.randomId(6)}.tmp`);
   try {
@@ -320,8 +313,8 @@ async function commit(record, params, old, next, file, bytes, snapshot) {
       await fsp.writeFile(undoFile(params.docId, snapshot), file.bytes, { flag: 'wx', mode: 0o600 });
     }
     await putState(params.docId, { ...old, pending: { target, version, next, snapshot } });
-    verifyPath(record, file.file);
-    if (await util.sha256File(file.file) !== file.version) conflict();
+    verifyRecordedFile(record);
+    if (await withRecordedFile(verifyRecordedFile(record, file.file), util.sha256Handle) !== file.version) conflict();
     if (replacing) await fsp.rename(temporary, target);
     else await fsp.link(temporary, target);
     const finalized = await reconcile(record, params.docId, await getState(params.docId));
@@ -512,10 +505,9 @@ function media(params) {
 
 function exportChunk(params) {
   return access(params, async (record) => {
-    const file = currentFile(record);
-    verifyPath(record, file);
-    const handle = await fsp.open(file, 'r');
-    try {
+    const verified = currentRecordedFile(record);
+    const { path: file } = verified;
+    return withRecordedFile(verified, async (handle) => {
       const stat = await handle.stat();
       const version = hash(JSON.stringify([file, stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs]));
       const offset = Number.isInteger(params.offset) ? Math.min(stat.size, Math.max(0, params.offset)) : 0;
@@ -529,7 +521,7 @@ function exportChunk(params) {
         name: path.basename(file), path: path.relative(record.root, file), size: stat.size, offset, version,
         data: buffer.subarray(0, bytesRead).toString('base64'), next: bytesRead && end < stat.size ? end : null, edited: file === record.editPath,
       };
-    } finally { await handle.close(); }
+    });
   });
 }
 

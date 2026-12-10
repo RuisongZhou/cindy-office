@@ -27,6 +27,7 @@ cindy.onHostMessage(async (msg) => {
   }
   if (msg.type !== 'tool-call') return;
   const ctx = sessionContext(msg.args);
+  observeSyncContext(ctx);
   const args = withoutContext(msg.args);
   const handler = MODEL_TOOLS[msg.tool];
   if (!handler) {

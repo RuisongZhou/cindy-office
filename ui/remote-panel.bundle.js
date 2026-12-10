@@ -136,13 +136,22 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     const parts = [];
     let offset = 0;
     for (let guard = 0; offset !== null && guard < 200; guard++) {
-      const piece = await ask('image-chunk', { chunk: id, offset }, onProgress);
+      const piece = await ask('image-chunk', { chunk: id, docId: image.chunks.docId, offset }, onProgress);
       if (!piece || typeof piece.data !== 'string') throw new Error(t.failed);
       parts.push(piece.data);
       offset = piece.next;
     }
     if (offset !== null) throw new Error(t.failed);
     return `data:${image.mimeType};base64,${parts.join('')}`;
+  }
+
+  // A restarted worker has lost its chunk grants. Re-request the rendered image once.
+  async function retryPreview(read) {
+    try { return await read(); }
+    catch (error) {
+      if (error.code !== 'PREVIEW_EXPIRED' && error.code !== 'SYNC_PREVIEW_EXPIRED') throw error;
+      return read();
+    }
   }
 
   // ------------------------------------------------------------------ where changes are saved
@@ -277,15 +286,16 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     setBusy(true, opts.refresh ? t.checking : t.rendering(page || 1));
     if (!opts.keepStatus) setStatus('');
     try {
-      const data = await ask('page', { docId, page, refresh: Boolean(opts.refresh) }, (message) => {
-        if (mine === seq && message) els.overlay.textContent = message;
+      const { data, src } = await retryPreview(async () => {
+        const data = await ask('page', { docId, page, refresh: Boolean(opts.refresh) }, (message) => {
+          if (mine === seq && message) els.overlay.textContent = message;
+        });
+        return { data, src: mine === seq ? await imageSrc(data.image) : null };
       });
       if (mine !== seq) return;
       const previous = doc;
       doc = { docId: data.docId, name: data.name, path: data.path, kind: data.kind, family: data.family, pageCount: data.pageCount, page: data.page, labels: data.labels || null, modifiedAt: data.modifiedAt, revision: data.revision, renderer: data.renderer || null };
       if (!previous || previous.docId !== doc.docId) els.viewer.scrollTo(0, 0);
-      const src = await imageSrc(data.image);
-      if (mine !== seq) return;
       els.img.src = src;
       els.img.width = data.image.width;
       els.img.height = data.image.height;
@@ -497,7 +507,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
   }, { passive: true });
 
   window.OfficePreview = {
-    hooks, session, els, ask, channelRequest, imageSrc, setSaveLine, loadPage, openDoc, setStatus, setBusy, renderChrome, refreshList,
+    hooks, session, els, ask, channelRequest, imageSrc, retryPreview, setSaveLine, loadPage, openDoc, setStatus, setBusy, renderChrome, refreshList,
     get t() { return t; }, get lang() { return lang; }, get doc() { return doc; }, get docs() { return docs; },
     get busy() { return busy; }, clearDoc() { doc = null; els.img.hidden = true; renderChrome(); },
     embed, loadLocale, start,
@@ -656,6 +666,7 @@ window.createRemotePptTransport = (request, expired) => {
       open: 'Open', up: 'Up one folder', home: 'Home', task: 'Task', desktop: 'Desktop', documents: 'Documents', downloads: 'Downloads', reload: 'Refresh',
       panelNote: 'Not part of a task. Edit by hand, or ask the AI: a new task is started for that file and its proposal shows up here for you to review.',
       sharedTitle: 'Shared from other computers',
+      readOnly: 'Read-only',
       from: (device, folder, minutes) => `from ${device} · ${folder ? `in ${folder}` : 'in its task folder'} · ${minutes} min left`,
       reveal: 'Show in folder', openFolder: 'Open this folder in the file manager',
       truncated: (n) => `Showing the first ${n} items of this folder.`,
@@ -682,6 +693,7 @@ window.createRemotePptTransport = (request, expired) => {
       open: '已打开', up: '上一级', home: '用户目录', task: '任务目录', desktop: '桌面', documents: '文稿', downloads: '下载', reload: '刷新',
       panelNote: '这里不属于任何任务，可以手动编辑；也可以直接请 AI 修改，插件会为这个文件新建一个任务，AI 的修改建议回到这里由你确认。',
       sharedTitle: '其他电脑共享来的',
+      readOnly: '只读',
       from: (device, folder, minutes) => `来自 ${device} · ${folder ? `位于 ${folder}` : '位于任务目录'} · 还剩 ${minutes} 分钟`,
       reveal: '打开所在目录', openFolder: '打开此文件夹',
       truncated: (n) => `只显示这个文件夹的前 ${n} 项。`,
@@ -970,7 +982,8 @@ window.createRemotePptTransport = (request, expired) => {
         const isCurrent = Boolean(current && current.docId === d.docId);
         const device = d.device || String(d.path || '').split(' · ').slice(1).join(' · ') || '';
         const minutes = Math.max(1, Math.round((d.expiresAt - Date.now()) / 60000));
-        const sub = t.from(device, d.folder, minutes);
+        const source = t.from(device, d.folder, minutes);
+        const sub = d.readOnly === true ? `${source} · ${t.readOnly}` : source;
         return h('button', {
           class: `fb-row${isCurrent ? ' current' : ''}`, type: 'button', role: 'listitem', title: sub,
           disabled: Boolean(opening), onclick: () => chooseShared(d),
@@ -1606,9 +1619,10 @@ async function loadImage(slideId) {
   loading.add(slideId);
   const docId = deckId();
   try {
-    const data = await P.ask('page', { docId, page: meta.page });
-    if (!active || deckId() !== docId) return;
-    const src = await P.imageSrc(data.image);
+    const { data, src } = await P.retryPreview(async () => {
+      const data = await P.ask('page', { docId, page: meta.page });
+      return { data, src: active && deckId() === docId ? await P.imageSrc(data.image) : null };
+    });
     if (!active || deckId() !== docId) return;
     images.set(slideId, { version: meta.version, src });
     P.setDoc({ docId: data.docId, name: data.name, path: data.path, kind: data.kind, family: data.family, pageCount: data.pageCount, page: data.page, labels: null, modifiedAt: data.modifiedAt, renderer: data.renderer || null });
@@ -1743,7 +1757,12 @@ async function loadSmalls() {
     for (const image of generation === thumbnailGeneration && deckId() === docId ? out.images || [] : []) {
       const at = byPage.get(image.page);
       if (!at) continue;
-      const src = await P.imageSrc(image).catch(() => null);
+      let next = image;
+      const src = await P.retryPreview(async () => {
+        const current = next || (await P.ask('deck-thumbs', { docId, from: image.page, count: 1 })).images?.[0];
+        next = null;
+        return current ? P.imageSrc(current) : null;
+      }).catch(() => null);
       if (generation !== thumbnailGeneration || deckId() !== docId) break;
       if (src) { smalls.set(at.slideId, { version: at.version, src }); got++; }
     }
@@ -2694,8 +2713,12 @@ async function loadAfter(r) {
   if (afterImages.get(r.requestId)) return;
   afterImages.set(r.requestId, { state: 'loading' });
   try {
-    const out = await P.ask('deck-proposal-preview', { docId: deckId(), requestId: r.requestId });
-    afterImages.set(r.requestId, { state: 'done', src: await P.imageSrc(out.image) });
+    const docId = deckId();
+    const src = await P.retryPreview(async () => {
+      const out = await P.ask('deck-proposal-preview', { docId, requestId: r.requestId });
+      return P.imageSrc(out.image);
+    });
+    afterImages.set(r.requestId, { state: 'done', src });
   } catch (error) {
     afterImages.set(r.requestId, { state: 'failed', message: error.message });
   }

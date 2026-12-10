@@ -12,9 +12,9 @@ const pdf = require('../pdf.cjs');
 const zip = require('../zip.cjs');
 const pptx = require('../pptx.cjs');
 const renderCopy = require('./render-copy.cjs');
-const { housekeeping, tryOfficePdf } = require('../ops/shared.cjs');
-const { withIndex, checkSession, effectivePath, previewOfficeCliImage, warmAhead, MAX_DOCS_PER_SESSION } = require('../ops/preview.cjs');
-const { dirs, resolveInput, resolvePicked } = require('../paths.cjs');
+const { housekeeping, stageRenderSource, tryOfficePdf } = require('../ops/shared.cjs');
+const { withIndex, checkSession, sessionRecord, bindImageChunks, previewOfficeCliImage, warmAhead, MAX_DOCS_PER_SESSION } = require('../ops/preview.cjs');
+const { dirs, resolveInput, resolvePicked, currentRecordedFile, withRecordedFile } = require('../paths.cjs');
 const { t } = require('../i18n.cjs');
 const {
   readState, writeState, undoFile, serial, recordFor, followReadOnly, updateRecord, loadDeck, editingDisplay, saveTarget,
@@ -46,7 +46,7 @@ async function openDeck(params) {
     sessionId, path: source.path, root: source.root, display: source.display, name: path.basename(source.path), family: source.family, createdAt: Date.now(),
     ...(source.picked ? { picked: true } : {}),
   };
-  const record = { ...base, readOnly: ctx.readOnly === true };
+  const record = { ...base, readOnly: ctx.readOnly !== false };
   const deck = await loadDeck(record);
   const visible = deck.info.slides;
   let slideNumber = Number.isInteger(params.slide) ? Math.min(Math.max(1, params.slide), visible.length || 1) : null;
@@ -120,20 +120,19 @@ async function slideDetail(params) {
 async function thumbnails(params, tick) {
   const record = await recordFor(params.sessionId, params.docId);
   const eng = await engines.detectEngines();
-  const file = effectivePath(record);
-  const source = { path: file, family: 'impress', root: record.root, display: record.display };
+  const source = await stageRenderSource(currentRecordedFile(record), 'impress', record.display);
   const pdfDoc = await tryOfficePdf(eng, source, 'render', tick);
   const from = Math.max(1, Number.isInteger(params.from) ? params.from : 1);
   const count = Number.isInteger(params.count) && params.count > 0 ? Math.min(params.count, MAX_THUMBS_PER_REPLY) : MAX_THUMBS_PER_REPLY;
 
   if (pdfDoc.fallback) {
-    const info = await officecli.documentInfo(await renderCopy.renderCopy(file), 'impress', { cwd: record.root, tick });
+    const info = await officecli.documentInfo(await renderCopy.renderCopy(source.path), 'impress', { cwd: source.root, tick, source });
     const to = Math.min(info.pageCount, from + count - 1);
     const images = [];
     let budget = 800 * 1024;
     for (let page = from; page <= to; page++) {
       tick(t('tickThumbs', page, info.pageCount));
-      const img = await previewOfficeCliImage(eng, source, page, null, info.version, tick, { chunked: params.chunked === true });
+      const img = bindImageChunks(await previewOfficeCliImage(eng, source, page, null, info.version, tick, { chunked: params.chunked === true }), params);
       const cost = img.data ? img.data.length : 1024;
       if (cost > budget && images.length > 0) break;
       budget -= cost;
@@ -167,10 +166,9 @@ async function thumbnails(params, tick) {
 
 /** Editor page: save the user's own edits of one slide. */
 function saveSlide(params) {
-  return serial(params.docId, async () => {
-    const record = await recordFor(params.sessionId, params.docId);
+  return serial(params.sessionId, params.docId, async (record) => {
     assertWritable(record, params.access);
-    const deck = await loadDeck(record);
+    const deck = await loadDeck(record, true);
     const slide = pptx.findSlide(deck.info, params.slideId);
     if (params.baseVersion && params.baseVersion !== slide.version) {
       throw new OfficeError('VERSION_CONFLICT', t('slideChangedSinceOpen', slide.number), t('slideChangedHint'));
@@ -189,8 +187,7 @@ function saveSlide(params) {
 
 /** Editor page: undo the latest change still in effect. */
 function undo(params) {
-  return serial(params.docId, async () => {
-    const record = await recordFor(params.sessionId, params.docId);
+  return serial(params.sessionId, params.docId, async (record) => {
     assertWritable(record, params.access);
     const state = await readState(params.docId);
     const entry = [...state.history].reverse().find((h) => !h.undone);
@@ -198,7 +195,7 @@ function undo(params) {
     if (params.undoId !== undefined && params.undoId !== entry.id) {
       throw new OfficeError('VERSION_CONFLICT', t('undoConflict'), t('undoConflictHint'));
     }
-    const deck = await loadDeck(record);
+    const deck = await loadDeck(record, true);
     const slide = deck.info.slides.find((s) => s.slideId === entry.slideId);
     if (!slide || slide.version !== entry.after) {
       throw new OfficeError('VERSION_CONFLICT', t('undoConflict'), t('undoConflictHint'));
@@ -208,7 +205,7 @@ function undo(params) {
       throw new OfficeError('UNDO_UNAVAILABLE', t('undoUnavailable'));
     }
     const buffer = zip.build(deck.entries, new Map([[slide.part, previous]]));
-    const patch = await writeCopy(record, buffer, params.access);
+    const patch = await writeCopy(record, deck, buffer, params.access);
     await updateRecord(params.docId, patch);
     entry.undone = true;
     if (entry.requestId && state.requests[entry.requestId]) state.requests[entry.requestId].status = 'undone';
@@ -220,8 +217,8 @@ function undo(params) {
 
 /** Logic page: the task a deck belongs to (for a click on its chat card). */
 async function locate(params) {
-  const record = await withIndex((index) => ({ dirty: false, value: index[params.docId] || null }));
-  if (!record) throw new OfficeError('PREVIEW_EXPIRED', t('previewExpired'), t('previewExpiredHint'));
+  const record = await withIndex((index) => ({ dirty: false, value: sessionRecord(index, params.docId, checkSession(params.sessionId)) }));
+  currentRecordedFile(record);
   if (params.touch) await updateRecord(params.docId, {});
   if (typeof params.readOnly === 'boolean') await followReadOnly(params.docId, { readOnly: params.readOnly });
   return { sessionId: record.sessionId, lastSlideId: record.lastSlideId };
@@ -232,21 +229,19 @@ async function locate(params) {
 /** Sidebar: the deck's current file in chunks, for a download. */
 async function exportChunk(params) {
   const record = await recordFor(params.sessionId, params.docId);
-  const file = effectivePath(record);
-  const stat = await fsp.stat(file);
+  const verified = currentRecordedFile(record);
+  const { path: file, stat } = verified;
   const offset = Math.max(0, Number.isInteger(params.offset) ? params.offset : 0);
-  const handle = await fsp.open(file, 'r');
-  try {
+  return withRecordedFile(verified, async (handle) => {
     const length = Math.min(EXPORT_CHUNK, Math.max(0, stat.size - offset));
     const buf = Buffer.alloc(length);
-    if (length) await handle.read(buf, 0, length, offset);
+    const { bytesRead } = length ? await handle.read(buf, 0, length, offset) : { bytesRead: 0 };
     return {
-      name: path.basename(file), path: path.relative(record.root, file), size: stat.size, offset, data: buf.toString('base64'),
-      next: offset + length < stat.size ? offset + length : null, edited: file !== record.path,
+      name: path.basename(file), path: path.relative(record.root, file), size: stat.size, offset,
+      data: buf.subarray(0, bytesRead).toString('base64'),
+      next: bytesRead && offset + bytesRead < stat.size ? offset + bytesRead : null, edited: file !== record.path,
     };
-  } finally {
-    await handle.close();
-  }
+  });
 }
 
 module.exports = { openDeck, deckState, slideDetail, thumbnails, saveSlide, undo, locate, exportChunk };

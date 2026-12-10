@@ -23,7 +23,7 @@ module.exports = {
   // worker
   resultTooLarge: 'The result was too large to return.',
   resultTooLargeHint: 'Render fewer pages or a lower dpi.',
-  unexpected: (m) => `Unexpected error: ${m}`,
+  unexpected: 'Office could not complete the operation. See the plugin log for details.',
 
   // files and folders
   outputExists: (p) => `The output file already exists: ${p}`,
@@ -51,6 +51,12 @@ module.exports = {
   choosePathInside: 'Choose a path inside the working folder.',
   alreadyExists: (p) => `${p} already exists.`,
   chooseAnotherOutputHint: 'Choose another output, or overwrite:true when the user asked for it.',
+  taskWriteUnknown: 'The task’s write permission is unknown.',
+  taskWriteUnknownHint: 'Retry from a task with write permission.',
+  recordPathChanged: (name) => `The recorded path for ${name} is no longer allowed.`,
+  deckFileChanged: 'The deck changed while the edit was being saved. Reload it and try again.',
+  saveCopyUnavailable: 'This disk could not save an edited copy. Copy the file to a task folder on a local disk and try again.',
+  editedCopyBusy: 'Could not reserve a name for the edited copy. Try saving again.',
   readOnlyEdit: 'The task is read-only (plan mode); documents cannot be edited.',
   readOnlyEditHint: 'Leave plan mode, then edit.',
   readOnlyWrite: 'The task is read-only (plan mode); no file can be written.',
