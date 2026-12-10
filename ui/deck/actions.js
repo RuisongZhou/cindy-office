@@ -78,7 +78,7 @@ async function editShape(shapeId) {
   });
   const saveBtn = h('button', { type: 'button', class: 'primary', 'data-role': 'deck-save', title: `${T.save} (${SAVE_SHORTCUT})`, text: T.save, disabled: true });
   const cancelBtn = h('button', { type: 'button', text: T.cancel, 'data-cancel': '', onclick: () => { activeDeckFmt = null; closeDialog(); } });
-  const askBtn = !deck.remote ? h('button', {
+  const askBtn = !deckAiOff() ? h('button', {
     type: 'button', class: 'ghost push-left',
     onclick: () => { activeDeckFmt = null; closeDialog(); openPop(meta.slideId, shapeId, 'chat'); },
   }, iconEl('btnSpark'), T.menuAsk) : null;
@@ -442,15 +442,18 @@ async function loadAfter(r) {
   if (active) renderPanel();
 }
 
+// The task sidebar and the global panel follow waiting requests; chat cards do not.
+const pollsRequests = () => P.embed?.kind === 'sidebar' || (P.embed?.kind === 'remote-ppt' && deck?.panelAi === true);
+
 function refreshVisible() {
-  if (active && deck && P.embed?.kind === 'sidebar' && document.visibilityState === 'visible') pollNow();
+  if (active && deck && pollsRequests() && document.visibilityState === 'visible') pollNow();
 }
 document.addEventListener('visibilitychange', refreshVisible);
 window.addEventListener('focus', refreshVisible);
 
 function schedulePoll() {
   clearTimeout(pollTimer);
-  if (!active || !deck || P.embed?.kind !== 'sidebar' || document.visibilityState !== 'visible' ||
+  if (!active || !deck || !pollsRequests() || document.visibilityState !== 'visible' ||
       !deck.requests.some((r) => r.status === 'waiting' && !['ended', 'failed', 'interrupted', 'withdrawn'].includes(phaseOf(r)))) return;
   pollTimer = setTimeout(pollNow, 4000);
 }

@@ -603,7 +603,7 @@ window.createRemotePptTransport = (request, expired) => {
       loading: 'Loading…', none: 'No folders or Word, Excel or PowerPoint files here.',
       noMatch: 'Nothing here matches.', failed: 'Could not read this folder.', opening: 'Opening…',
       open: 'Open', up: 'Up one folder', home: 'Home', task: 'Task', desktop: 'Desktop', documents: 'Documents', downloads: 'Downloads', reload: 'Refresh',
-      panelNote: 'Not part of a task: edit by hand here. To ask the AI, right-click a task and choose Office 文件.',
+      panelNote: 'Not part of a task. Edit by hand, or ask the AI: a new task is started for that file and its proposal shows up here for you to review.',
       sharedTitle: 'Shared from other computers',
       from: (device, folder, minutes) => `from ${device} · ${folder ? `in ${folder}` : 'in its task folder'} · ${minutes} min left`,
       reveal: 'Show in folder', openFolder: 'Open this folder in the file manager',
@@ -629,7 +629,7 @@ window.createRemotePptTransport = (request, expired) => {
       loading: '加载中…', none: '这里没有文件夹，也没有 Word、Excel 或 PowerPoint 文件。',
       noMatch: '没有匹配的项目。', failed: '无法读取这个文件夹。', opening: '正在打开…',
       open: '已打开', up: '上一级', home: '用户目录', task: '任务目录', desktop: '桌面', documents: '文稿', downloads: '下载', reload: '刷新',
-      panelNote: '这里不属于任何任务，可以手动编辑。要请 AI 修改，请在任务上右键，选「Office 文件」。',
+      panelNote: '这里不属于任何任务，可以手动编辑；也可以直接请 AI 修改，插件会为这个文件新建一个任务，AI 的修改建议回到这里由你确认。',
       sharedTitle: '其他电脑共享来的',
       from: (device, folder, minutes) => `来自 ${device} · ${folder ? `位于 ${folder}` : '位于任务目录'} · 还剩 ${minutes} 分钟`,
       reveal: '打开所在目录', openFolder: '打开此文件夹',
@@ -1297,6 +1297,9 @@ const SAVE_SHORTCUT = IS_MAC ? '⌘S' : 'Ctrl+S';
 // ------------------------------------------------------------------ state
 let active = false;
 let deck = null;          // deck-state result
+// Files without a local task get no AI requests, except in the global Office panel (panelAi),
+// where the plugin hands the file to a new task.
+const deckAiOff = () => Boolean(deck && deck.remote && deck.panelAi !== true);
 let currentId = null;     // slide in the middle of the view
 const models = new Map(); // slideId -> deck-slide result (text boxes), for the current version
 const images = new Map(); // slideId -> { version, src } | { version, failed }
@@ -2017,7 +2020,7 @@ function renderPop() {
   };
   if (pop.mode === 'menu') {
     const items = [];
-    if (!deck.readOnly && !deck.remote) items.push(h('button', { type: 'button', class: 'mi', onclick: () => openPop(pop.slideId, pop.shapeId, 'chat') }, iconEl('spark'), T.menuAsk));
+    if (!deck.readOnly && !deckAiOff()) items.push(h('button', { type: 'button', class: 'mi', onclick: () => openPop(pop.slideId, pop.shapeId, 'chat') }, iconEl('spark'), T.menuAsk));
     if (shape.editable && !deck.readOnly) items.push(h('button', { type: 'button', class: 'mi secondary', onclick: () => { const id = pop.shapeId; closePop(); editShape(id); } }, iconEl('edit'), T.menuEdit));
     if (!shape.editable) items.push(h('div', { class: 'scope', text: T.locked[shape.reason] || T.locked.special }));
     const menu = h('div', { class: 'elmenu', role: 'menu' }, ...items);
@@ -2277,7 +2280,7 @@ async function editShape(shapeId) {
   });
   const saveBtn = h('button', { type: 'button', class: 'primary', 'data-role': 'deck-save', title: `${T.save} (${SAVE_SHORTCUT})`, text: T.save, disabled: true });
   const cancelBtn = h('button', { type: 'button', text: T.cancel, 'data-cancel': '', onclick: () => { activeDeckFmt = null; closeDialog(); } });
-  const askBtn = !deck.remote ? h('button', {
+  const askBtn = !deckAiOff() ? h('button', {
     type: 'button', class: 'ghost push-left',
     onclick: () => { activeDeckFmt = null; closeDialog(); openPop(meta.slideId, shapeId, 'chat'); },
   }, iconEl('btnSpark'), T.menuAsk) : null;
@@ -2641,15 +2644,18 @@ async function loadAfter(r) {
   if (active) renderPanel();
 }
 
+// The task sidebar and the global panel follow waiting requests; chat cards do not.
+const pollsRequests = () => P.embed?.kind === 'sidebar' || (P.embed?.kind === 'remote-ppt' && deck?.panelAi === true);
+
 function refreshVisible() {
-  if (active && deck && P.embed?.kind === 'sidebar' && document.visibilityState === 'visible') pollNow();
+  if (active && deck && pollsRequests() && document.visibilityState === 'visible') pollNow();
 }
 document.addEventListener('visibilitychange', refreshVisible);
 window.addEventListener('focus', refreshVisible);
 
 function schedulePoll() {
   clearTimeout(pollTimer);
-  if (!active || !deck || P.embed?.kind !== 'sidebar' || document.visibilityState !== 'visible' ||
+  if (!active || !deck || !pollsRequests() || document.visibilityState !== 'visible' ||
       !deck.requests.some((r) => r.status === 'waiting' && !['ended', 'failed', 'interrupted', 'withdrawn'].includes(phaseOf(r)))) return;
   pollTimer = setTimeout(pollNow, 4000);
 }
@@ -2717,7 +2723,7 @@ function renderPanel() {
   const nodes = [];
   const mine = deck.requests.filter((r) => r.slideId === meta.slideId);
   const others = deck.requests.filter((r) => r.slideId !== meta.slideId);
-  const askBtn = !composer && !deck.readOnly && !deck.remote
+  const askBtn = !composer && !deck.readOnly && !deckAiOff()
     ? h('button', { type: 'button', class: 'small primary', disabled: !models.get(meta.slideId), onclick: startAsk }, iconEl('btnSpark'), T.askAi)
     : null;
   nodes.push(h('div', { class: 'phead' },
@@ -3375,11 +3381,13 @@ const docIdOf = () => (docState && docState.docId) || (P.doc && P.doc.docId);
 const isWord = () => (docState && docState.kind === 'word') || (currentUnit && currentUnit.kind === 'word');
 const isExcel = () => (docState && docState.kind === 'excel') || (currentUnit && currentUnit.kind === 'excel');
 const isWritable = () => Boolean(docState && !docState.readOnly);
-// A file without a local task (global Office panel or shared from another computer): no AI requests.
+// A file without a local task (global Office panel or shared from another computer).
 const isRemote = () => Boolean((docState && docState.remote) || (P.embed && P.embed.kind === 'remote-ppt'));
+// The global Office panel can still ask the AI: the plugin hands the file to a new task.
+const aiOff = () => isRemote() && !(docState && docState.panelAi === true);
 // A file shared from another computer over device sync (media chunks stay on the source computer).
 const isShared = () => Boolean(docState && docState.shared);
-const canAsk = () => isWritable() && !isRemote();
+const canAsk = () => isWritable() && !aiOff();
 
 // Word's page view (docState.units) may span several of the AI's sections (docState.sections).
 function unitById(id) {
@@ -6286,8 +6294,8 @@ function syncWorkspaceMarks() {
 
 // ------------------------------------------------------------------ AI collaboration dock
 function renderAiDock() {
-  aiEl.hidden = isRemote();
-  if (!active || !docState || isRemote()) {
+  aiEl.hidden = aiOff();
+  if (!active || !docState || aiOff()) {
     aiEl.replaceChildren();
     return;
   }

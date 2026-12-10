@@ -496,9 +496,10 @@ body.browsing #undo,body.browsing #export,body.browsing #refresh{display:none!im
 .dialog .t{font-weight:600;font-size:14px}
 .dialog .sbody{max-height:50vh;overflow:auto}
 .dialog .dfmt{display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:4px 0 2px}
-.dialog .dfmt select{height:26px;padding:0 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font-size:12px}
-.dialog .dfmt .dfmt-font{width:112px;max-width:128px}
-.dialog .dfmt .dfmt-size{width:76px;font-variant-numeric:tabular-nums}
+.dialog .dfmt select{-webkit-appearance:none;appearance:none;height:26px;padding:0 22px 0 8px;border:1px solid var(--line);border-radius:6px;background-color:var(--bg);background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);background-position:calc(100% - 12px) 50%,calc(100% - 8px) 50%;background-size:4px 4px;background-repeat:no-repeat;color:var(--fg);font-size:12px;line-height:24px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dialog .dfmt select:hover:enabled{background-color:var(--hover)}
+.dialog .dfmt .dfmt-font{width:144px;max-width:100%}
+.dialog .dfmt .dfmt-size{width:92px;font-variant-numeric:tabular-nums}
 .dialog .dfmt-sep{width:1px;height:16px;background:var(--line);margin:0 2px;flex-shrink:0}
 .dialog .dfmt-btn{min-width:26px;height:26px;padding:0 6px;border-radius:6px;border:1px solid transparent;background:transparent;color:var(--fg);font-size:12.5px;font-weight:500}
 .dialog .dfmt-btn:hover:enabled{background:var(--hover)}

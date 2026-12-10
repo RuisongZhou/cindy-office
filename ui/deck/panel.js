@@ -46,7 +46,7 @@ function renderPanel() {
   const nodes = [];
   const mine = deck.requests.filter((r) => r.slideId === meta.slideId);
   const others = deck.requests.filter((r) => r.slideId !== meta.slideId);
-  const askBtn = !composer && !deck.readOnly && !deck.remote
+  const askBtn = !composer && !deck.readOnly && !deckAiOff()
     ? h('button', { type: 'button', class: 'small primary', disabled: !models.get(meta.slideId), onclick: startAsk }, iconEl('btnSpark'), T.askAi)
     : null;
   nodes.push(h('div', { class: 'phead' },

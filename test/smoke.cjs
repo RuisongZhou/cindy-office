@@ -52,13 +52,26 @@ const cindy = {
   send: async (message) => results.get(message.callId)(message),
   onHostMessage: (fn) => { onHostMessage = fn; },
   taskView: async () => ({ ok: true, sessionId: 'smoke' }),
-  targets: { resolve: async () => ({ kind: 'task', id: 'smoke' }), send: async () => ({ delivery: 'queue' }), get: async () => ({ found: false }) },
-  tasks: { capabilities: async () => ({ messageContext: true }) },
+  targets: {
+    resolve: async ({ session: id }) => ({ kind: 'task', id }),
+    send: async (message) => { sent.push(message); return { delivery: 'queue' }; },
+    get: async () => ({ found: false }),
+  },
+  tasks: {
+    capabilities: async () => ({ messageContext: true }),
+    create: async (request) => { created.push(request); return { taskId: `panel-task-${created.length}`, revision: 1 }; },
+  },
 };
+const created = []; // tasks the logic page created (the global panel's AI requests)
+const sent = [];    // messages it added to tasks
+const channels = new Map(); // BroadcastChannel name -> the logic page's end
 const store = new Map();
 const logic = vm.createContext({
   cindy, console, setTimeout, clearTimeout, TextEncoder, crypto: globalThis.crypto,
-  BroadcastChannel: class { postMessage() {} },
+  BroadcastChannel: class {
+    constructor(name) { this.name = name; this.replies = []; channels.set(name, this); }
+    postMessage(message) { this.replies.push(message); }
+  },
   localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) },
 });
 vm.runInContext(fs.readFileSync(path.join(ROOT, 'main.js'), 'utf8'), logic, { filename: 'main.js' });
@@ -68,11 +81,11 @@ let callId = 0;
 let failures = 0;
 
 /** Call a tool; check it succeeded (or failed, with expectError) and return its data. */
-async function tool(label, name, args, expectError = false) {
+async function tool(label, name, args, expectError = false, context = session) {
   const id = `c${++callId}`;
   const reply = await new Promise((resolve) => {
     results.set(id, resolve);
-    onHostMessage({ type: 'tool-call', callId: id, tool: name, args: { ...args, session_context: session } });
+    onHostMessage({ type: 'tool-call', callId: id, tool: name, args: { ...args, session_context: context } });
   });
   const failed = !reply.ok || Boolean(reply.result && reply.result.isError);
   const ok = failed === expectError;
@@ -211,7 +224,7 @@ async function filePicker() {
   await ui('file list: other file types refused', 'open-file', { path: path.join(work, 'notes.txt') }, true);
   for (const file of ['~$budget.xlsx', 'notes.txt']) fs.rmSync(path.join(work, file));
 
-  // The global panel: no task, the home folder, no AI.
+  // The global panel: no task, the home folder; asking the AI hands the file to a new task.
   const panel = async (label, args, expectError = false) => {
     let data; let failed = false;
     try { data = await logic.panelOperation(args); } catch (error) { failed = true; data = error.message; }
@@ -228,12 +241,14 @@ async function filePicker() {
   const pick = docs.files.find((f) => f.name === 'talk.pptx');
   const deckDoc = await panel('panel: open a deck', { op: 'open-file', path: pick.path });
   const panelDeck = await panel('panel: deck state', { op: 'deck-state', docId: deckDoc.docId });
-  check('panel: writable, without AI requests', panelDeck.readOnly === false && panelDeck.remote === true, panelDeck);
+  check('panel: writable, asks the AI through a new task', panelDeck.readOnly === false && panelDeck.remote === true && panelDeck.panelAi === true, panelDeck);
   const s1 = await panel('panel: read slide', { op: 'deck-slide', docId: deckDoc.docId, slideId: panelDeck.slides[0].slideId });
   const box = s1.shapes.find((x) => x.editable);
   await panel('panel: save', { op: 'deck-save', docId: deckDoc.docId, slideId: s1.slideId, baseVersion: s1.version,
     changes: [{ shapeId: box.id, paragraphs: box.paragraphs.map((x) => `${x.text}?`) }] });
-  await panel('panel: AI requests refused', { op: 'deck-ask', docId: deckDoc.docId, slideId: s1.slideId, instruction: 'x' }, true);
+  const tasksBefore = created.length;
+  await panel('panel: an AI request starts a task', { op: 'deck-ask', docId: deckDoc.docId, slideId: s1.slideId, instruction: 'x' });
+  check('panel: one task created for the deck', created.length === tasksBefore + 1, created);
   await panel('panel: showing a folder outside home refused', { op: 'reveal', path: sandbox }, true);
   await ui('task tab: showing a missing file refused', 'reveal', { path: path.join(home, 'nope.docx') }, true);
   await panel('panel: file outside home refused', { op: 'open-file', path: path.join(sandbox, 'outside.xlsx') }, true);
@@ -701,6 +716,70 @@ async function deckInheritedStyle() {
   await ui('deck-escape: undo', 'deck-undo', { docId: opened.docId });
 }
 
+/** A request from the global Office panel (right sidebar "+" menu), which belongs to no task. */
+async function panel(label, op, args, expectError = false) {
+  const end = channels.get('office-kit-remote-ppt');
+  const reqId = `p${++callId}`;
+  end.onmessage({ data: { to: 'brain', reqId, op: 'local', args: { ...args, op } } });
+  const found = () => end.replies.find((m) => m.reqId === reqId && m.type === 'result');
+  for (let i = 0; i < 2400 && !found(); i++) await new Promise((resolve) => setTimeout(resolve, 50));
+  const reply = found();
+  const ok = Boolean(reply && reply.ok) !== expectError;
+  if (!ok) failures++;
+  console.log(`${ok ? 'ok  ' : 'FAIL'} ${label}${ok ? '' : ` -> ${JSON.stringify(reply).slice(0, 300)}`}`);
+  return (reply && reply.data) || {};
+}
+
+async function panelAsksTheAi() {
+  const home = fs.realpathSync(path.join(sandbox, 'home'));
+  const dir = path.join(home, 'Panel');
+  fs.mkdirSync(dir, { recursive: true });
+  for (const name of ['sample-report.docx', 'deck.pptx']) fs.copyFileSync(path.join(__dirname, 'fixtures', name), path.join(dir, name));
+  // The task the plugin creates has a folder of its own; the panel's file lies outside it.
+  const taskDir = path.join(sandbox, 'tmp', 'panel-task');
+  fs.mkdirSync(taskDir, { recursive: true });
+  const taskContext = (id) => ({ session_id: id, workdir: fs.realpathSync(taskDir), workdir_is_local: true, workdir_is_read_only: false });
+
+  const base = created.length;
+  const task1 = `panel-task-${base + 1}`;
+  const task2 = `panel-task-${base + 2}`;
+  const opened = await panel('panel: open a Word file', 'open-file', { path: path.join(dir, 'sample-report.docx') });
+  const docId = opened.docId;
+  const state = await panel('panel: Word state', 'doc-state', { docId });
+  check('panel: the editor may ask the AI', state.remote === true && state.panelAi === true, { remote: state.remote, panelAi: state.panelAi });
+  const unit = await panel('panel: read a section', 'doc-unit', { docId, unitId: state.lastUnitId });
+  const item = unit.items.find((i) => i.editable);
+  const asked = await panel('panel: ask the AI', 'doc-ask', { docId, unitId: unit.id, range: unit.range, baseVersion: unit.version, instruction: 'Improve', targetId: item.id });
+  check('panel: a task was created for the file', created.length === base + 1 && created.at(-1).title === 'Office · sample-report.docx', created);
+  check('panel: the request went to that task', asked.sent === true && sent.at(-1)?.target?.id === task1, sent.at(-1)?.target);
+  const requestId = asked.request && asked.request.requestId;
+  await tool('panel: the task reads the request', 'document_read_section', { request_id: requestId }, false, taskContext(task1));
+  await tool('panel: the task proposes', 'document_propose_edit', { request_id: requestId, edits: [{ id: item.id, value: 'From the panel' }] }, false, taskContext(task1));
+  await tool('panel: another task cannot read the request', 'document_read_section', { request_id: requestId }, true, taskContext('someone-else'));
+  const waiting = await panel('panel: state shows the proposal', 'doc-state', { docId });
+  check('panel: proposal listed', (waiting.requests || []).some((r) => r.requestId === requestId && r.proposal), waiting.requests);
+  await panel('panel: apply the proposal', 'doc-resolve', { docId, requestId, action: 'apply' });
+  const again = await panel('panel: reopen the same file', 'open-file', { path: path.join(dir, 'sample-report.docx') });
+  check('panel: reopening keeps the handed file', again.docId === docId, { again: again.docId, docId });
+  const listed = await panel('panel: list files', 'state', {});
+  check('panel: the file is listed once', listed.docs.filter((d) => d.name === 'sample-report.docx').length === 1, listed.docs);
+  const fresh = await panel('panel: read the section again', 'doc-unit', { docId, unitId: unit.id, range: unit.range });
+  await panel('panel: ask again', 'doc-ask', { docId, unitId: unit.id, range: unit.range, baseVersion: fresh.version, instruction: 'Shorter', targetId: item.id });
+  check('panel: a second request reuses the task', created.length === base + 1 && sent.at(-1)?.target?.id === task1, created);
+
+  const deck = await panel('panel: open a deck', 'open-file', { path: path.join(dir, 'deck.pptx') });
+  const deckState = await panel('panel: deck state', 'deck-state', { docId: deck.docId });
+  check('panel: the deck may ask the AI', deckState.panelAi === true, deckState.panelAi);
+  const slide = await panel('panel: read a slide', 'deck-slide', { docId: deck.docId, slideId: deckState.slides[0].slideId });
+  const shape = slide.shapes.find((s) => s.editable);
+  const deckAsk = await panel('panel: ask the AI about a slide', 'deck-ask', { docId: deck.docId, slideId: slide.slideId, baseVersion: slide.version, instruction: 'Shorter' });
+  check('panel: the deck gets its own task', created.length === base + 2 && sent.at(-1)?.target?.id === task2, created);
+  const deckRequest = deckAsk.request && deckAsk.request.requestId;
+  await tool('panel: the deck task reads the request', 'presentation_read_slide', { request_id: deckRequest }, false, taskContext(task2));
+  await tool('panel: the deck task proposes', 'presentation_propose_slide_edit', { request_id: deckRequest, changes: [{ shape_id: shape.id, paragraphs: ['Short'] }] }, false, taskContext(task2));
+  await panel('panel: apply the deck proposal', 'deck-resolve', { docId: deck.docId, requestId: deckRequest, action: 'apply' });
+}
+
 async function revealPackages() {
   const home = fs.realpathSync(path.join(sandbox, 'home'));
   const dir = path.join(home, 'Reveal');
@@ -741,6 +820,7 @@ async function revealPackages() {
     await wordFormatKeepsRuns();
     await deckInheritedStyle();
     await revealPackages();
+    await panelAsksTheAi();
     await bundledOfficeCli();
     await presentation();
     await document('sample-report.docx', 'Edited paragraph');

@@ -13,7 +13,7 @@ const formats = require('../formats.cjs');
 const engines = require('../engines.cjs');
 const officecli = require('../officecli.cjs');
 const pdf = require('../pdf.cjs');
-const { dirs, realpath, resolveInput } = require('../paths.cjs');
+const { dirs, realpath, resolveInput, homeDisplay } = require('../paths.cjs');
 const { t } = require('../i18n.cjs');
 const { housekeeping, tryOfficePdf, pageLabels, PREVIEW_LONG_SIDE, MAX_PREVIEW_BASE64 } = require('./shared.cjs');
 
@@ -345,8 +345,72 @@ async function previewForget(params) {
   return previewState(params);
 }
 
+// ------------------------------------------------------------ global Office panel
+// The panel belongs to no task. Its files live under the panel's own session until the user asks
+// the AI about one: that file then moves to a task the plugin creates for it (panelTask), so the
+// AI's tools in that task find the file and its requests. The panel keeps listing such files.
+
+const panelFile = (record, panelSession) => record.sessionId === panelSession || record.panelTask === true;
+
+/** The panel's files: its own and the ones handed to a task, most recent first. */
+async function panelDocs(params) {
+  const panelSession = checkSession(params.panelSession);
+  return withIndex((index) => {
+    const docs = Object.entries(index).filter(([, r]) => panelFile(r, panelSession))
+      .sort((a, b) => b[1].lastUsed - a[1].lastUsed)
+      .map(([id, r]) => ({ ...docSummary(id, r), owner: r.sessionId }));
+    return { dirty: false, value: { result: { docs } } };
+  });
+}
+
+/** Which session a panel file belongs to now (the panel's own, or the task it was handed to). */
+async function panelOwner(params) {
+  const panelSession = checkSession(params.panelSession);
+  return withIndex((index) => {
+    const record = typeof params.docId === 'string' && DOC_RE.test(params.docId) ? index[params.docId] : null;
+    if (!record || !panelFile(record, panelSession)) throw new OfficeError('PREVIEW_EXPIRED', t('previewExpired'), t('previewExpiredHint'));
+    return { dirty: false, value: { result: { owner: record.sessionId, name: record.name, task: record.panelTask === true } } };
+  });
+}
+
+/**
+ * A file just opened from the panel's list: when the same file was already handed to a task, use
+ * that record (its requests and history) and drop the duplicate.
+ */
+async function panelMerge(params) {
+  const panelSession = checkSession(params.panelSession);
+  return withIndex((index) => {
+    const record = sessionRecord(index, params.docId, panelSession);
+    const handed = Object.entries(index).find(([id, r]) => id !== params.docId && r.panelTask === true && r.path === record.path);
+    if (!handed) return { dirty: false, value: { result: { docId: params.docId } } };
+    delete index[params.docId];
+    index[handed[0]] = { ...handed[1], lastUsed: Date.now() };
+    return { value: { result: { docId: handed[0], editor: handed[1].editor || null, lastUnitId: handed[1].lastUnitId || null } } };
+  });
+}
+
+/**
+ * Hand a panel file to a task. The file stays where it is; it is marked as chosen by the user
+ * (picked), so the task may read and change it although it lies outside the task's folder.
+ */
+async function panelAdopt(params) {
+  const panelSession = checkSession(params.panelSession);
+  const from = checkSession(params.from);
+  const to = checkSession(params.to);
+  if (to === panelSession) throw new OfficeError('INVALID_ARGS', t('previewNoTask'));
+  return withIndex((index) => {
+    const record = sessionRecord(index, params.docId, from);
+    if (!panelFile(record, panelSession)) throw new OfficeError('PREVIEW_EXPIRED', t('previewExpired'), t('previewExpiredHint'));
+    index[params.docId] = {
+      ...record, sessionId: to, panelTask: true, picked: true,
+      display: record.picked ? record.display : homeDisplay(record.path), lastUsed: Date.now(),
+    };
+    return { value: { result: { docId: params.docId, owner: to } } };
+  });
+}
+
 module.exports = {
-  previewOpen, previewState, previewPage, previewCheck, previewForget,
+  previewOpen, previewState, previewPage, previewCheck, previewForget, panelDocs, panelOwner, panelMerge, panelAdopt,
   // shared with the presentation, Word and Excel editors
   withIndex, checkSession, sessionRecord, previewImage, previewOfficeCliImage, effectivePath, docSummary, MAX_DOCS_PER_SESSION,
 };

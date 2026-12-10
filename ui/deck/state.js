@@ -5,6 +5,9 @@
 // ------------------------------------------------------------------ state
 let active = false;
 let deck = null;          // deck-state result
+// Files without a local task get no AI requests, except in the global Office panel (panelAi),
+// where the plugin hands the file to a new task.
+const deckAiOff = () => Boolean(deck && deck.remote && deck.panelAi !== true);
 let currentId = null;     // slide in the middle of the view
 const models = new Map(); // slideId -> deck-slide result (text boxes), for the current version
 const images = new Map(); // slideId -> { version, src } | { version, failed }

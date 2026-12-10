@@ -187,11 +187,13 @@ const docIdOf = () => (docState && docState.docId) || (P.doc && P.doc.docId);
 const isWord = () => (docState && docState.kind === 'word') || (currentUnit && currentUnit.kind === 'word');
 const isExcel = () => (docState && docState.kind === 'excel') || (currentUnit && currentUnit.kind === 'excel');
 const isWritable = () => Boolean(docState && !docState.readOnly);
-// A file without a local task (global Office panel or shared from another computer): no AI requests.
+// A file without a local task (global Office panel or shared from another computer).
 const isRemote = () => Boolean((docState && docState.remote) || (P.embed && P.embed.kind === 'remote-ppt'));
+// The global Office panel can still ask the AI: the plugin hands the file to a new task.
+const aiOff = () => isRemote() && !(docState && docState.panelAi === true);
 // A file shared from another computer over device sync (media chunks stay on the source computer).
 const isShared = () => Boolean(docState && docState.shared);
-const canAsk = () => isWritable() && !isRemote();
+const canAsk = () => isWritable() && !aiOff();
 
 // Word's page view (docState.units) may span several of the AI's sections (docState.sections).
 function unitById(id) {

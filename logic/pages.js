@@ -263,10 +263,49 @@ servePage(channel, PAGE_OPS, true);
 
 const remotePanel = new BroadcastChannel('office-kit-remote-ppt');
 // The panel is not part of any task: it edits files of the user's home folder (opened by hand in
-// its file list) without the AI, and the files other computers share.
+// its file list), and the files other computers share. When the user asks the AI about one of its
+// files, the plugin creates a task for that file and hands the file to it (see panelTaskFor); the
+// panel then follows the request there, and the user reviews the AI's proposal in the panel.
 const PANEL_SESSION = 'office-panel';
 const PANEL_OPS = new Set(['state', 'page', 'check', 'files', 'open-file', 'reveal', 'deck-state', 'deck-slide', 'deck-save', 'deck-undo',
-  'doc-state', 'doc-unit', 'doc-save', 'doc-undo', 'doc-media']);
+  'doc-state', 'doc-unit', 'doc-save', 'doc-undo', 'doc-media',
+  'deck-ask', 'deck-cancel', 'deck-resolve', 'deck-proposal-preview', 'doc-ask', 'doc-cancel', 'doc-resolve']);
+const PANEL_ASK = new Set(['deck-ask', 'doc-ask']);
+
+/** The panel can hand files to new tasks when Cindy lets this plugin create tasks and send to them. */
+const panelCanAsk = () => Boolean(cindy.tasks && typeof cindy.tasks.create === 'function'
+  && cindy.targets && typeof cindy.targets.send === 'function' && typeof cindy.targets.resolve === 'function');
+
+async function taskAvailable(sessionId) {
+  try {
+    const target = await cindy.targets.resolve({ session: sessionId });
+    return Boolean(target && target.kind === 'task');
+  } catch { return false; }
+}
+
+const panelHandOffs = new Map(); // docId -> Promise of the task session, so two quick asks share one task
+/** The task that handles AI requests about a panel file: the one it was handed to, or a new one. */
+function panelTaskFor(docId) {
+  if (panelHandOffs.has(docId)) return panelHandOffs.get(docId);
+  const run = (async () => {
+    const { owner, name, task } = await worker('office/panel-owner', { docId, panelSession: PANEL_SESSION });
+    if (task && owner !== PANEL_SESSION && await taskAvailable(owner)) return owner;
+    if (!panelCanAsk()) throw new ToolError('UNSUPPORTED', t('panelAskUnavailable'));
+    let created;
+    try {
+      created = await cindy.tasks.create({ requestKey: `office-panel:${docId}:${token()}`, title: t('panelTaskTitle', name) });
+    } catch (error) {
+      throw new ToolError((error && error.code) || 'TASK_UNAVAILABLE', t('panelTaskFailed', (error && error.message) || ''));
+    }
+    if (!created || typeof created.taskId !== 'string') throw new ToolError('TASK_UNAVAILABLE', t('panelTaskFailed', ''));
+    await worker('office/panel-adopt', { docId, from: owner, to: created.taskId, panelSession: PANEL_SESSION });
+    return created.taskId;
+  })();
+  panelHandOffs.set(docId, run);
+  run.finally(() => panelHandOffs.delete(docId)).catch(() => {});
+  return run;
+}
+
 async function panelOperation(args) {
   const op = typeof args.op === 'string' && PANEL_OPS.has(args.op) ? args.op : null;
   if (!op) throw new ToolError('INVALID_ARGS', t('unknownRequest'));
@@ -274,12 +313,29 @@ async function panelOperation(args) {
     throw new ToolError('INVALID_ARGS', t('unknownRequest'));
   }
   const home = await worker('office/home', {});
-  const access = { sessionId: PANEL_SESSION, workdir: home.dir, local: true, readOnly: false };
-  const m = { session: PANEL_SESSION, access, reqId: `panel:${token()}` };
+  // A file handed to a task is read, saved and asked about as that task's file.
+  let session = PANEL_SESSION;
+  if (typeof args.docId === 'string') {
+    session = PANEL_ASK.has(op) ? await panelTaskFor(args.docId)
+      : (await worker('office/panel-owner', { docId: args.docId, panelSession: PANEL_SESSION })).owner;
+  }
+  const access = { sessionId: session, workdir: home.dir, local: true, readOnly: false };
+  const m = { session, access, reqId: `panel:${token()}` };
   for (const key of UI_FIELDS) if (args[key] !== undefined) m[key] = args[key];
+  if (op === 'state') {
+    const { docs } = await worker('office/panel-docs', { panelSession: PANEL_SESSION }, m.reqId);
+    const editable = docs.filter((d) => d.editable).map(({ owner, ...doc }) => doc);
+    return { docs: editable, current: editable.length ? editable[0].docId : null };
+  }
   const data = await UI_OPS[op](m);
-  // No task, so no AI requests: the editors treat these files like shared ones.
-  if (op === 'deck-state' || op === 'doc-state') return { ...data, remote: true, requests: [] };
+  if (op === 'open-file') {
+    const merged = await worker('office/panel-merge', { docId: data.docId, panelSession: PANEL_SESSION }, m.reqId);
+    if (merged.docId === data.docId) return data;
+    return { ...data, docId: merged.docId, ...(merged.editor && merged.lastUnitId ? { slideId: merged.lastUnitId } : {}) };
+  }
+  // remote: the editors treat panel files like shared ones (no export, no task sidebar); panelAi
+  // lets them ask the AI, which happens in the task the file is handed to.
+  if (op === 'deck-state' || op === 'doc-state') return { ...data, remote: true, panelAi: panelCanAsk() };
   return data;
 }
 servePage(remotePanel, {

@@ -14,7 +14,7 @@
     "en": "locales/en.json",
     "zh-CN": "locales/zh-CN.json"
   },
-  "version": "0.16.1",
+  "version": "0.16.2",
   "releaseNotes": "相较已上架的 0.16.0：优化文件目录浏览器交互，新增桌面/文档/下载/任务目录/主目录快捷入口、后退与上一级导航、搜索清除、按文档类型筛选与排序，并在打开文件后提供清晰的返回目录入口及全局 Ctrl/Cmd+S 保存快捷键；修复 Word 文档内图片显示问题（包括全局侧栏加载、大图分块传输、mc:AlternateContent 兼容与图片关系路径大小写/反斜杠解析）；为 Word、Excel 和 PowerPoint 编辑器统一补齐常用格式工具栏与标准快捷键，支持字体选择、字号调整（含 A+/A- 与中文字号标注）、加粗、斜体、下划线及 Excel 水平对齐，并真实写回标准 OOXML 样式且保持原有格式完整。",
   "entry": "main.js",
   "launch": "on-demand",

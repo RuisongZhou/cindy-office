@@ -148,7 +148,7 @@ function renderPop() {
   };
   if (pop.mode === 'menu') {
     const items = [];
-    if (!deck.readOnly && !deck.remote) items.push(h('button', { type: 'button', class: 'mi', onclick: () => openPop(pop.slideId, pop.shapeId, 'chat') }, iconEl('spark'), T.menuAsk));
+    if (!deck.readOnly && !deckAiOff()) items.push(h('button', { type: 'button', class: 'mi', onclick: () => openPop(pop.slideId, pop.shapeId, 'chat') }, iconEl('spark'), T.menuAsk));
     if (shape.editable && !deck.readOnly) items.push(h('button', { type: 'button', class: 'mi secondary', onclick: () => { const id = pop.shapeId; closePop(); editShape(id); } }, iconEl('edit'), T.menuEdit));
     if (!shape.editable) items.push(h('div', { class: 'scope', text: T.locked[shape.reason] || T.locked.special }));
     const menu = h('div', { class: 'elmenu', role: 'menu' }, ...items);
