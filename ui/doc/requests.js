@@ -55,7 +55,7 @@ async function sendAsk(custom) {
   } catch (error) {
     if (error && error.code === 'VERSION_CONFLICT') {
       status(error.message, true);
-      if (!drafts.size) {
+      if (!dirtyItemCount()) {
         await loadState().catch(() => {});
         await loadUnit(currentUnitId, isExcel() ? currentRange : undefined, { remember: false });
       } else {
@@ -89,11 +89,11 @@ async function resolveRequest(r, action) {
       status(T.readOnly, true);
       return;
     }
-    if (drafts.size > 0) {
+    if (dirtyItemCount() > 0) {
       const ok = await confirmDiscardDrafts({
         allowSave: false,
         title: T.applyDirtyTitle,
-        body: T.applyDirtyBody(drafts.size),
+        body: T.applyDirtyBody(dirtyItemCount()),
         discardLabel: T.applyAnyway,
       });
       if (!ok) return;
@@ -107,7 +107,7 @@ async function resolveRequest(r, action) {
     fallbacks.delete(r.requestId);
     await loadState();
     if (action === 'apply') {
-      drafts.clear();
+      clearAllDrafts();
       const targetRange = isExcel() ? (rangeContains(currentRange, r.range) ? currentRange : (r.range || currentRange)) : undefined;
       await loadUnit(r.unitId, targetRange, { remember: true });
       status(T.applied(scopeText(r.unitId, r.range)), false, docState && docState.undo ? { label: T.undo, run: undo } : null);
@@ -196,7 +196,7 @@ async function pollNow() {
     syncWorkspaceMarks();
     renderAiDock();
     // If readOnly flipped, rebuild workspace inputs to enable/disable cleanly.
-    if (isWritable() !== prevWritable && !drafts.size) {
+    if (isWritable() !== prevWritable && !dirtyItemCount()) {
       renderWorkspace();
       renderExcelBar();
     }

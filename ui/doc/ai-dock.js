@@ -93,9 +93,10 @@ function syncAiScope() {
 function syncAiDraftHint() {
   const hint = aiEl.querySelector('[data-role="draft-hint"]');
   if (!hint) return;
-  hint.hidden = drafts.size === 0;
+  const count = dirtyItemCount();
+  hint.hidden = count === 0;
   const msg = hint.querySelector('.de-banner-msg');
-  if (msg) msg.textContent = T.draftHint(drafts.size);
+  if (msg) msg.textContent = T.draftHint(count);
 }
 
 function renderComposer() {
@@ -146,8 +147,9 @@ function renderComposer() {
     )
     : null;
 
-  const draftHint = h('div', { class: 'de-banner', 'data-role': 'draft-hint', hidden: drafts.size === 0 },
-    h('span', { class: 'de-banner-msg', text: T.draftHint(drafts.size) }),
+  const count = dirtyItemCount();
+  const draftHint = h('div', { class: 'de-banner', 'data-role': 'draft-hint', hidden: count === 0 },
+    h('span', { class: 'de-banner-msg', text: T.draftHint(count) }),
     h('div', { class: 'de-banner-actions' },
       h('button', { type: 'button', class: 'de-btn', text: T.saveFirst, onclick: () => saveEdits() }),
     ),

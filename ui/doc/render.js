@@ -36,6 +36,7 @@ function selectItem(id, opts) {
   if (editingCellId && editingCellId !== id) commitActiveCellEdit(false);
   selectedId = id;
   syncWorkspaceMarks();
+  syncWordFormatBar();
   syncExcelFormulaBar();
   syncAiScope();
   if (options.scroll) {
@@ -75,11 +76,13 @@ function renderAll(opts) {
   root.classList.toggle('de-readonly', !isWritable());
   P.renderChrome();
   renderToolbar();
+  renderWordFormatBar();
   renderExcelBar();
   renderExcelSheetTabs();
   renderBanners();
   if (options.rebuildWorkspace) renderWorkspace();
   else syncWorkspaceMarks();
+  syncWordFormatBar();
   renderAiDock();
 }
 
@@ -89,7 +92,7 @@ function renderToolbar() {
   // A document that fits on one page view needs no section name.
   const whole = isWord() && docState && docState.units && docState.units.length === 1;
   const label = whole ? T.wholeDoc : (currentUnit && currentUnit.label) || (u && u.label) || '';
-  const dirtyCount = drafts.size;
+  const dirtyCount = dirtyItemCount();
 
   const info = h('div', { class: 'de-toolbar-info' },
     h('span', {
@@ -117,8 +120,8 @@ function renderToolbar() {
       type: 'button',
       class: 'de-btn de-primary',
       disabled: saving || loadingUnit || dirtyCount === 0,
-      title: `${T.save} (⌘/Ctrl+S)`,
-      onclick: saveEdits,
+      title: `${T.save} (${SAVE_SHORTCUT})`,
+      onclick: () => saveEdits({ announceNoop: true }),
     }, iconEl('save'), saving ? T.saving : T.save));
   }
   toolbarEl.replaceChildren(info, actions);
@@ -202,7 +205,7 @@ function syncWorkspaceMarks() {
   if (isWord()) {
     for (const row of workspaceEl.querySelectorAll('.de-pw')) {
       const id = row.dataset.itemId;
-      const dirty = drafts.has(id);
+      const dirty = isItemDirty(id);
       const prop = proposed.has(id);
       row.classList.toggle('is-selected', id === selectedId);
       row.classList.toggle('is-dirty', dirty);
@@ -232,7 +235,7 @@ function syncWorkspaceMarks() {
       const id = td.dataset.itemId;
       const isSel = id === selectedId;
       td.classList.toggle('is-selected', isSel);
-      td.classList.toggle('is-dirty', drafts.has(id));
+      td.classList.toggle('is-dirty', isItemDirty(id));
       td.classList.toggle('is-proposed', proposed.has(id));
       td.setAttribute('tabindex', isSel ? '0' : '-1');
     }

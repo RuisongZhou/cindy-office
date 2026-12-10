@@ -1,20 +1,20 @@
 'use strict';
 // File list of the Office 文件 tab. Files other computers shared with this one come first; below
-// them, one folder at a time of the user's home folder (or the task's working folder), with its
-// sub-folders and PowerPoint, Word and Excel files. It opens where the user last was on this
-// computer, or in the home folder when that folder is gone. The chosen file opens in the sidebar
-// editors. Only the task's own sidebar has it; the card and the global shared-files panel keep
-// their fixed files.
+// them, one folder at a time of the user's home folder (or the task's working folder), with
+// common folder shortcuts (Task folder, Desktop, Documents, Downloads, Home), history back / up
+// navigation, type filtering and sorting. The chosen file opens in the sidebar editors, with a
+// clear back button in the top bar to return to the directory.
 
 (() => {
   const P = window.OfficePreview;
   if (!P) return;
   const TEXT = {
     en: {
-      browse: 'Open a file', title: 'Choose a file', search: 'Filter this folder', back: 'Back',
+      browse: 'Back to files', browseLabel: 'Files', title: 'Files', search: 'Filter this folder', clearSearch: 'Clear filter',
+      backToDoc: 'Back to file', historyBack: 'Back',
       loading: 'Loading…', none: 'No folders or Word, Excel or PowerPoint files here.',
       noMatch: 'Nothing here matches.', failed: 'Could not read this folder.', opening: 'Opening…',
-      open: 'Open', up: 'Up one folder', home: 'Home', task: 'Task folder', reload: 'Refresh',
+      open: 'Open', up: 'Up one folder', home: 'Home', task: 'Task', desktop: 'Desktop', documents: 'Documents', downloads: 'Downloads', reload: 'Refresh',
       panelNote: 'Not part of a task: edit by hand here. To ask the AI, right-click a task and choose Office 文件.',
       sharedTitle: 'Shared from other computers',
       from: (device, folder, minutes) => `from ${device} · ${folder ? `in ${folder}` : 'in its task folder'} · ${minutes} min left`,
@@ -22,12 +22,25 @@
       truncated: (n) => `Showing the first ${n} items of this folder.`,
       fellBack: 'The last folder is gone; showing your home folder.',
       emptyButton: 'Choose a file', badge: { ppt: 'P', word: 'W', excel: 'X' },
+      filters: { all: 'All', word: 'Word', excel: 'Excel', ppt: 'PPT' },
+      sortLabel: 'Sort by',
+      sorts: { recent: 'Recent', name: 'Name', size: 'Size' },
+      justNow: 'Just now',
+      today: (hm) => `Today ${hm}`,
+      yesterday: (hm) => `Yesterday ${hm}`,
+      counts: (folders, files) => {
+        const parts = [];
+        if (folders) parts.push(`${folders} folder${folders === 1 ? '' : 's'}`);
+        if (files) parts.push(`${files} file${files === 1 ? '' : 's'}`);
+        return parts.join(' · ');
+      },
     },
     zh: {
-      browse: '打开文件', title: '选择文件', search: '在当前文件夹中筛选', back: '返回',
+      browse: '返回文件目录', browseLabel: '目录', title: '文件目录', search: '在当前目录中搜索', clearSearch: '清除搜索',
+      backToDoc: '返回文档', historyBack: '后退',
       loading: '加载中…', none: '这里没有文件夹，也没有 Word、Excel 或 PowerPoint 文件。',
       noMatch: '没有匹配的项目。', failed: '无法读取这个文件夹。', opening: '正在打开…',
-      open: '已打开', up: '上一级', home: '用户目录', task: '任务目录', reload: '刷新',
+      open: '已打开', up: '上一级', home: '用户目录', task: '任务目录', desktop: '桌面', documents: '文稿', downloads: '下载', reload: '刷新',
       panelNote: '这里不属于任何任务，可以手动编辑。要请 AI 修改，请在任务上右键，选「Office 文件」。',
       sharedTitle: '其他电脑共享来的',
       from: (device, folder, minutes) => `来自 ${device} · ${folder ? `位于 ${folder}` : '位于任务目录'} · 还剩 ${minutes} 分钟`,
@@ -35,19 +48,44 @@
       truncated: (n) => `只显示这个文件夹的前 ${n} 项。`,
       fellBack: '上次的文件夹已不存在，已回到用户目录。',
       emptyButton: '选择文件', badge: { ppt: 'P', word: 'W', excel: 'X' },
+      filters: { all: '全部', word: 'Word', excel: 'Excel', ppt: 'PPT' },
+      sortLabel: '排序方式',
+      sorts: { recent: '最近修改', name: '按名称', size: '按大小' },
+      justNow: '刚刚',
+      today: (hm) => `今天 ${hm}`,
+      yesterday: (hm) => `昨天 ${hm}`,
+      counts: (folders, files) => {
+        const parts = [];
+        if (folders) parts.push(`${folders} 个文件夹`);
+        if (files) parts.push(`${files} 个文件`);
+        return parts.join(' · ');
+      },
     },
   };
   const T = () => TEXT[P.lang] || TEXT.en;
   const $ = (id) => document.getElementById(id);
   const button = $('browse');
+  const buttonLabel = button.querySelector('.browse-label');
   const panel = $('browser');
-  let folder = null;   // the listed folder: { dir, crumbs, parent, home, workdir, folders, files, truncated, fellBack }
+  const SORT_KEY = 'office-kit-browser-sort';
+  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+  let folder = null;   // the listed folder: { dir, crumbs, parent, home, workdir, shortcuts, folders, files, truncated, fellBack }
   let shared = [];     // files other computers shared with this one; empty when none or unreachable
+  let history = [];    // visited folder paths for Back navigation
+  let histIndex = -1;
   let loadSeq = 0;
   let loading = false;
   let opening = '';
   let query = '';
+  let filterKind = 'all';
+  let sortBy = 'recent';
   let error = '';
+
+  try {
+    const savedSort = localStorage.getItem(SORT_KEY);
+    if (savedSort && ['recent', 'name', 'size'].includes(savedSort)) sortBy = savedSort;
+  } catch { /* no storage */ }
 
   function h(tag, attrs, ...children) {
     const el = document.createElement(tag);
@@ -60,10 +98,11 @@
     el.append(...children.filter(Boolean));
     return el;
   }
-  function svg(d) {
+  function svg(d, cls) {
     const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     el.setAttribute('viewBox', '0 0 24 24');
     el.setAttribute('aria-hidden', 'true');
+    if (cls) el.setAttribute('class', cls);
     for (const part of [].concat(d)) {
       const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
       p.setAttribute('d', part);
@@ -73,88 +112,218 @@
   }
   const FOLDER = 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z';
   const REVEAL = [FOLDER, 'M10 13h7M14 10l3 3-3 3'];
+  const SEARCH = ['M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z', 'M20 20l-4.2-4.2'];
+  const CLOSE = ['M6 6l12 12', 'M18 6l-12 12'];
 
   const panelKind = () => P.embed?.kind === 'remote-ppt';
   const enabled = () => P.embed?.kind === 'sidebar' || panelKind();
   const isOpen = () => !panel.hidden;
 
-  function when(ms) {
-    const date = new Date(ms);
-    const sameDay = date.toDateString() === new Date().toDateString();
-    return date.toLocaleString(P.lang === 'zh' ? 'zh-CN' : 'en', sameDay
-      ? { hour: '2-digit', minute: '2-digit' } : { year: 'numeric', month: 'numeric', day: 'numeric' });
+  function shortcutLabel(key) {
+    const t = T();
+    return t[key] || key;
   }
+
+  function crumbLabel(crumb, index) {
+    const t = T();
+    if (crumb.name === '~') return t.home;
+    if (index === 1 && folder && folder.crumbs[0] && folder.crumbs[0].name === '~') {
+      const lower = crumb.name.toLowerCase();
+      if (lower === 'desktop') return t.desktop;
+      if (lower === 'documents') return t.documents;
+      if (lower === 'downloads') return t.downloads;
+    }
+    return crumb.name;
+  }
+
+  function when(ms) {
+    if (!ms) return '';
+    const t = T();
+    const now = new Date();
+    const date = new Date(ms);
+    const diff = now.getTime() - date.getTime();
+    if (diff >= 0 && diff < 2 * 60 * 1000) return t.justNow;
+    const locale = P.lang === 'zh' ? 'zh-CN' : 'en';
+    const hm = date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+    if (date.toDateString() === now.toDateString()) return t.today(hm);
+    const yest = new Date(now);
+    yest.setDate(now.getDate() - 1);
+    if (date.toDateString() === yest.toDateString()) return t.yesterday(hm);
+    if (date.getFullYear() === now.getFullYear()) {
+      return date.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
+    }
+    return date.toLocaleDateString(locale, { year: 'numeric', month: 'numeric', day: 'numeric' });
+  }
+
   function size(bytes) {
     if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
     return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
   }
 
-  function render() {
+  function updateBrowseButton() {
     const t = T();
     button.title = t.browse;
     button.setAttribute('aria-label', t.browse);
+    if (buttonLabel) buttonLabel.textContent = t.browseLabel;
     button.classList.toggle('on', isOpen());
+  }
+
+  function render() {
+    updateBrowseButton();
     if (!isOpen()) return;
-    const search = panel.querySelector('.fb-search');
-    const focused = document.activeElement === search;
+    const t = T();
+    const prevSearch = panel.querySelector('.fb-search');
+    const focused = document.activeElement === prevSearch;
     const head = h('div', { class: 'fb-head' },
       h('b', { text: t.title }),
-      h('span', { class: 'fb-root' }),
-      P.doc ? h('button', { class: 'small fb-back', type: 'button', title: t.back, onclick: () => close() },
-        svg('M15 6l-6 6 6 6'), t.back) : null);
+      h('span', { class: 'fb-count' }),
+      P.doc ? h('button', {
+        class: 'small fb-back', type: 'button',
+        title: `${t.backToDoc}: ${P.doc.name || ''}`.trim(),
+        onclick: () => close(),
+      }, t.backToDoc, svg('M9 6l6 6-6 6')) : null);
     const nav = h('div', { class: 'fb-nav' });
-    const input = h('input', { class: 'fb-search', type: 'search', placeholder: t.search, 'aria-label': t.search, value: query,
-      oninput: (e) => { query = e.target.value; renderList(); } });
+    const input = h('input', {
+      class: 'fb-search', type: 'text', placeholder: t.search, 'aria-label': t.search, value: query,
+      oninput: (e) => {
+        query = e.target.value;
+        const clr = panel.querySelector('.fb-clear');
+        if (clr) clr.hidden = !query;
+        renderList();
+      },
+    });
+    const clearBtn = h('button', {
+      class: 'fb-clear', type: 'button', title: t.clearSearch, 'aria-label': t.clearSearch, hidden: !query,
+      onclick: () => {
+        query = '';
+        input.value = '';
+        clearBtn.hidden = true;
+        renderList();
+        input.focus();
+      },
+    }, svg(CLOSE));
+    const searchWrap = h('div', { class: 'fb-search-wrap' }, svg(SEARCH, 'fb-search-ico'), input, clearBtn);
+
+    const filters = h('div', { class: 'fb-filters', role: 'tablist' },
+      ...['all', 'word', 'excel', 'ppt'].map((kind) => h('button', {
+        class: `fb-filter${filterKind === kind ? ' on' : ''}`, type: 'button', role: 'tab',
+        'aria-selected': filterKind === kind ? 'true' : 'false',
+        onclick: () => { filterKind = kind; renderTools(); renderList(); },
+      }, t.filters[kind])));
+    const sortSelect = h('select', {
+      class: 'fb-sort', 'aria-label': t.sortLabel, title: t.sortLabel,
+      onchange: (e) => {
+        sortBy = e.target.value;
+        try { localStorage.setItem(SORT_KEY, sortBy); } catch { /* ignore */ }
+        renderList();
+      },
+    }, ...['recent', 'name', 'size'].map((mode) => {
+      const opt = h('option', { value: mode, text: t.sorts[mode] });
+      if (mode === sortBy) opt.selected = true;
+      return opt;
+    }));
+    const tools = h('div', { class: 'fb-tools' }, filters, sortSelect);
+
     const list = h('div', { class: 'fb-list', role: 'list' });
     const note = h('div', { class: 'fb-note', hidden: true });
     const hint = panelKind() ? h('div', { class: 'fb-hint', text: t.panelNote }) : null;
-    panel.replaceChildren(...[head, hint, nav, input, list, note].filter(Boolean));
+    panel.replaceChildren(...[head, hint, nav, searchWrap, tools, list, note].filter(Boolean));
     renderNav();
     renderList();
     if (focused) { input.focus(); input.setSelectionRange(query.length, query.length); }
   }
 
-  /** Up button, the path from the home folder, and shortcuts to the home and task folders. */
+  function renderTools() {
+    const t = T();
+    const tabs = panel.querySelectorAll('.fb-filter');
+    const kinds = ['all', 'word', 'excel', 'ppt'];
+    tabs.forEach((btn, idx) => {
+      const kind = kinds[idx];
+      btn.classList.toggle('on', filterKind === kind);
+      btn.setAttribute('aria-selected', filterKind === kind ? 'true' : 'false');
+      btn.textContent = t.filters[kind];
+    });
+  }
+
+  /** History back, up button, path breadcrumbs, and common folder shortcuts. */
   function renderNav() {
     const t = T();
     const nav = panel.querySelector('.fb-nav');
     if (!nav) return;
     if (!folder) { nav.replaceChildren(); return; }
-    const up = h('button', { class: 'icon fb-up', type: 'button', title: t.up, 'aria-label': t.up,
-      disabled: !folder.parent || loading, onclick: () => go(folder.parent) }, svg('M12 19V5M5 12l7-7 7 7'));
+    const back = h('button', {
+      class: 'icon fb-up', type: 'button', title: t.historyBack, 'aria-label': t.historyBack,
+      disabled: histIndex <= 0 || loading, onclick: () => goBack(),
+    }, svg('M15 6l-6 6 6 6'));
+    const up = h('button', {
+      class: 'icon fb-up', type: 'button', title: t.up, 'aria-label': t.up,
+      disabled: !folder.parent || loading, onclick: () => go(folder.parent),
+    }, svg('M12 19V5M5 12l7-7 7 7'));
     const crumbs = h('div', { class: 'fb-crumbs' });
     folder.crumbs.forEach((c, i) => {
       if (i) crumbs.append(h('span', { class: 'fb-sep', text: '/' }));
       const last = i === folder.crumbs.length - 1;
-      crumbs.append(h('button', { class: `fb-crumb${last ? ' here' : ''}`, type: 'button', title: c.path,
-        disabled: last || loading, onclick: () => go(c.path) }, c.name === '~' ? t.home : c.name));
+      crumbs.append(h('button', {
+        class: `fb-crumb${last ? ' here' : ''}`, type: 'button', title: c.path,
+        disabled: last || loading, onclick: () => go(c.path),
+      }, crumbLabel(c, i)));
     });
+
+    const rawShortcuts = Array.isArray(folder.shortcuts) && folder.shortcuts.length
+      ? folder.shortcuts
+      : [
+          ...(folder.workdir ? [{ key: 'task', path: folder.workdir }] : []),
+          { key: 'home', path: folder.home },
+        ];
+    const shortcuts = panelKind() ? rawShortcuts.filter((s) => s.key !== 'task') : rawShortcuts;
     const chips = h('div', { class: 'fb-chips' },
-      h('button', { class: `fb-chip${folder.dir === folder.home ? ' on' : ''}`, type: 'button', title: folder.home,
-        disabled: loading, onclick: () => go(folder.home) }, t.home),
-      folder.workdir && !panelKind() ? h('button', { class: `fb-chip${folder.dir === folder.workdir ? ' on' : ''}`, type: 'button', title: folder.workdir,
-        disabled: loading, onclick: () => go(folder.workdir) }, t.task) : null);
-    const reload = h('button', { class: 'icon fb-up', type: 'button', title: t.reload, 'aria-label': t.reload,
-      disabled: loading, onclick: () => { loadShared(); go(folder.dir); } },
-    svg(['M20 11a8 8 0 0 0-14.9-4M4 4v4h4', 'M4 13a8 8 0 0 0 14.9 4M20 20v-4h-4']));
-    const finder = h('button', { class: 'icon fb-up', type: 'button', title: t.openFolder, 'aria-label': t.openFolder,
-      onclick: () => reveal(folder.dir) }, svg(REVEAL));
-    nav.replaceChildren(h('div', { class: 'fb-path' }, up, crumbs, finder, reload), chips);
+      ...shortcuts.map((s) => h('button', {
+        class: `fb-chip${folder.dir === s.path ? ' on' : ''}`, type: 'button', title: s.path,
+        disabled: loading, onclick: () => go(s.path),
+      }, shortcutLabel(s.key))));
+
+    const reload = h('button', {
+      class: 'icon fb-up', type: 'button', title: t.reload, 'aria-label': t.reload,
+      disabled: loading, onclick: () => { loadShared(); go(folder.dir, { fromHistory: true }); },
+    }, svg(['M20 11a8 8 0 0 0-14.9-4M4 4v4h4', 'M4 13a8 8 0 0 0 14.9 4M20 20v-4h-4']));
+    const finder = h('button', {
+      class: 'icon fb-up', type: 'button', title: t.openFolder, 'aria-label': t.openFolder,
+      onclick: () => reveal(folder.dir),
+    }, svg(REVEAL));
+    nav.replaceChildren(h('div', { class: 'fb-path' }, back, up, crumbs, finder, reload), chips);
     // Keep the end of a long path in view.
     requestAnimationFrame(() => { crumbs.scrollLeft = crumbs.scrollWidth; });
+  }
+
+  function sortFiles(list) {
+    const copy = list.slice();
+    if (sortBy === 'name') return copy.sort((a, b) => collator.compare(a.name, b.name));
+    if (sortBy === 'size') return copy.sort((a, b) => (b.size - a.size) || collator.compare(a.name, b.name));
+    return copy.sort((a, b) => (b.modifiedAt - a.modifiedAt) || collator.compare(a.name, b.name));
+  }
+
+  function sortFolders(list) {
+    const copy = list.slice();
+    if (sortBy === 'recent') {
+      // Keep alphabetical order for folders (matches Finder/Explorer habit when browsing directories).
+      return copy.sort((a, b) => collator.compare(a.name, b.name));
+    }
+    return copy.sort((a, b) => collator.compare(a.name, b.name));
   }
 
   function renderList() {
     const t = T();
     const list = panel.querySelector('.fb-list');
     const note = panel.querySelector('.fb-note');
+    const countEl = panel.querySelector('.fb-count');
     if (!list) return;
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const match = (text) => words.every((w) => text.toLowerCase().includes(w));
+    const matchKind = (kind) => filterKind === 'all' || kind === filterKind;
     const current = P.doc && P.docs.find((d) => d.docId === P.doc.docId);
     const rows = [];
 
-    const sharedShown = shared.filter((d) => d.expiresAt > Date.now() && match(d.name));
+    const sharedShown = shared.filter((d) => d.expiresAt > Date.now() && match(d.name) && matchKind(d.editor || 'ppt'));
     if (sharedShown.length) {
       rows.push(h('div', { class: 'fb-group', text: t.sharedTitle }));
       rows.push(...sharedShown.map((d) => {
@@ -163,37 +332,55 @@
         const device = d.device || String(d.path || '').split(' · ').slice(1).join(' · ') || '';
         const minutes = Math.max(1, Math.round((d.expiresAt - Date.now()) / 60000));
         const sub = t.from(device, d.folder, minutes);
-        return h('button', { class: `fb-row${isCurrent ? ' current' : ''}`, type: 'button', role: 'listitem', title: sub,
-          disabled: Boolean(opening), onclick: () => chooseShared(d) },
+        return h('button', {
+          class: `fb-row${isCurrent ? ' current' : ''}`, type: 'button', role: 'listitem', title: sub,
+          disabled: Boolean(opening), onclick: () => chooseShared(d),
+        },
         h('span', { class: `fb-badge ${kind}`, text: t.badge[kind] }),
         h('span', { class: 'fb-text' }, h('span', { class: 'fb-name', text: d.name }), h('span', { class: 'fb-sub', text: sub })),
         opening === d.docId ? h('span', { class: 'fb-tag', text: t.opening }) : isCurrent ? h('span', { class: 'fb-tag', text: t.open }) : null);
       }));
-      if (folder) rows.push(h('div', { class: 'fb-group', text: folder.crumbs[folder.crumbs.length - 1].name === '~' ? t.home : folder.crumbs[folder.crumbs.length - 1].name }));
+      if (folder) {
+        const lastCrumb = folder.crumbs[folder.crumbs.length - 1];
+        rows.push(h('div', { class: 'fb-group', text: crumbLabel(lastCrumb, folder.crumbs.length - 1) }));
+      }
     }
 
-    if (error) rows.push(h('div', { class: 'fb-msg error', text: error }));
-    else if (!folder || loading) rows.push(h('div', { class: 'fb-msg', text: t.loading }));
-    else {
-      const folders = folder.folders.filter((f) => match(f.name));
-      const files = folder.files.filter((f) => match(f.name));
-      if (!folders.length && !files.length) rows.push(h('div', { class: 'fb-msg', text: words.length ? t.noMatch : t.none }));
-      rows.push(...folders.map((f) => h('button', { class: 'fb-row fb-folder', type: 'button', role: 'listitem', title: f.path,
-        disabled: Boolean(opening), onclick: () => go(f.path) },
+    if (error) {
+      if (countEl) countEl.textContent = '';
+      rows.push(h('div', { class: 'fb-msg error', text: error }));
+    } else if (!folder || loading) {
+      if (countEl) countEl.textContent = '';
+      rows.push(h('div', { class: 'fb-msg', text: t.loading }));
+    } else {
+      const folders = sortFolders(folder.folders.filter((f) => match(f.name)));
+      const files = sortFiles(folder.files.filter((f) => matchKind(f.kind) && match(f.name)));
+      if (countEl) countEl.textContent = t.counts(folders.length, files.length);
+      if (!folders.length && !files.length) {
+        rows.push(h('div', { class: 'fb-msg', text: (words.length || filterKind !== 'all') ? t.noMatch : t.none }));
+      }
+      rows.push(...folders.map((f) => h('button', {
+        class: 'fb-row fb-folder', type: 'button', role: 'listitem', title: f.path,
+        disabled: Boolean(opening), onclick: () => go(f.path),
+      },
       h('span', { class: 'fb-ficon' }, svg(FOLDER)),
       h('span', { class: 'fb-text' }, h('span', { class: 'fb-name', text: f.name })),
       h('span', { class: 'fb-chev' }, svg('M9 6l6 6-6 6')))));
       rows.push(...files.map((f) => {
         const isCurrent = Boolean(current && !current.remote && current.path === f.display);
-        const sub = [when(f.modifiedAt), size(f.size)].join(' · ');
+        const sub = [when(f.modifiedAt), size(f.size)].filter(Boolean).join(' · ');
         return h('div', { class: 'fb-item', role: 'listitem' },
-          h('button', { class: `fb-row${isCurrent ? ' current' : ''}`, type: 'button', title: f.display,
-            disabled: Boolean(opening), onclick: () => choose(f) },
+          h('button', {
+            class: `fb-row${isCurrent ? ' current' : ''}`, type: 'button', title: f.display,
+            disabled: Boolean(opening), onclick: () => choose(f),
+          },
           h('span', { class: `fb-badge ${f.kind}`, text: t.badge[f.kind] }),
           h('span', { class: 'fb-text' }, h('span', { class: 'fb-name', text: f.name }), h('span', { class: 'fb-sub', text: sub })),
           opening === f.path ? h('span', { class: 'fb-tag', text: t.opening }) : isCurrent ? h('span', { class: 'fb-tag', text: t.open }) : null),
-          h('button', { class: 'icon fb-reveal', type: 'button', title: t.reveal, 'aria-label': `${t.reveal}: ${f.name}`,
-            onclick: () => reveal(f.path) }, svg(REVEAL)));
+          h('button', {
+            class: 'icon fb-reveal', type: 'button', title: t.reveal, 'aria-label': `${t.reveal}: ${f.name}`,
+            onclick: () => reveal(f.path),
+          }, svg(REVEAL)));
       }));
     }
     list.replaceChildren(...rows);
@@ -205,19 +392,30 @@
   }
 
   /** List `dir`; without one, the folder the user was last in on this computer. */
-  async function go(dir) {
+  async function go(dir, opts) {
+    const options = opts || {};
     const mine = ++loadSeq;
     loading = true;
     error = '';
     query = '';
     const search = panel.querySelector('.fb-search');
     if (search) search.value = '';
+    const clr = panel.querySelector('.fb-clear');
+    if (clr) clr.hidden = true;
     renderNav();
     renderList();
     try {
       const data = await P.ask('files', dir ? { path: dir } : {});
       if (mine !== loadSeq) return;
       folder = data;
+      if (!options.fromHistory && data && data.dir) {
+        if (history[histIndex] !== data.dir) {
+          history = history.slice(0, histIndex + 1);
+          history.push(data.dir);
+          if (history.length > 50) history.shift();
+          histIndex = history.length - 1;
+        }
+      }
     } catch (e) {
       if (mine !== loadSeq) return;
       error = (e && e.message) || T().failed;
@@ -231,20 +429,27 @@
     }
   }
 
+  function goBack() {
+    if (histIndex <= 0 || loading) return;
+    histIndex -= 1;
+    return go(history[histIndex], { fromHistory: true });
+  }
+
   function loadShared() {
     // Shares arrive over device sync and may take a few seconds; the folder shows first.
     P.ask('shared', {}).then((data) => { shared = data.docs || []; }, () => { shared = []; }).finally(renderList);
   }
 
-  /** Show the list where the user left it; it is read again each time, since files change. */
-  function open() {
+  /** Show the list where the user left it (or in `targetDir`); read again each time, since files change. */
+  function open(targetDir) {
     if (!enabled()) return;
     query = '';
     document.body.classList.add('browsing');
     panel.hidden = false;
     render();
     loadShared();
-    return go(folder ? folder.dir : '');
+    const dir = typeof targetDir === 'string' && targetDir ? targetDir : (folder ? folder.dir : '');
+    return go(dir, { fromHistory: Boolean(!targetDir && folder && history[histIndex] === folder.dir) });
   }
 
   function close() {
@@ -283,7 +488,29 @@
 
   button.addEventListener('click', () => (isOpen() ? close() : open()));
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && isOpen() && P.doc) { e.preventDefault(); close(); }
+    if (!isOpen()) return;
+    if (e.key === 'Escape') {
+      if (query) {
+        e.preventDefault();
+        query = '';
+        const search = panel.querySelector('.fb-search');
+        if (search) search.value = '';
+        const clr = panel.querySelector('.fb-clear');
+        if (clr) clr.hidden = true;
+        renderList();
+        return;
+      }
+      if (P.doc) { e.preventDefault(); close(); }
+      return;
+    }
+    const inInput = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
+    if (!inInput && e.altKey && e.key === 'ArrowLeft' && histIndex > 0) {
+      e.preventDefault();
+      goBack();
+    } else if (!inInput && e.altKey && e.key === 'ArrowUp' && folder && folder.parent) {
+      e.preventDefault();
+      go(folder.parent);
+    }
   });
 
   // A "Choose a file" button on the empty page.
@@ -292,7 +519,9 @@
 
   window.OfficeFileBrowser = {
     open, close, isOpen,
-    /** Called by task.js once the page knows what it is. */
+    backToFiles: open,
+    backToFile: close,
+    /** Called by task.js once the page knows what it is (and on locale updates). */
     setup() {
       button.hidden = !enabled();
       emptyButton.hidden = !enabled();

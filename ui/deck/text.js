@@ -27,7 +27,9 @@ const TEXT = {
     locked: { footer: 'Footer locked', special: 'Not editable' },
     fixedParas: 'Keep paragraph count (animated).',
     editTitle: (n, name) => `Slide ${n} · ${name}`,
-    save: 'Save', saving: 'Saving…', saved: (p) => `Saved to ${p}`,
+    save: 'Save', saving: 'Saving…', saved: (p) => `Saved to ${p}`, alreadySaved: 'All changes saved',
+    fmtFont: 'Font family', fmtSize: 'Font size', fmtBold: 'Bold', fmtItalic: 'Italic', fmtUnderline: 'Underline',
+    fmtGrow: 'Increase font size', fmtShrink: 'Decrease font size', fmtDefaultFont: 'Default',
     askAi: 'Ask AI', askTitle: (n) => `Slide ${n}`,
     askPlaceholder: 'Describe changes for this slide…',
     send: 'Send', cancel: 'Cancel', sending: 'Sending…',
@@ -93,7 +95,9 @@ const TEXT = {
     locked: { footer: '页脚不可编辑', special: '暂不支持编辑' },
     fixedParas: '含段落动画，请保持段落数不变。',
     editTitle: (n, name) => `第 ${n} 页 · ${name}`,
-    save: '保存', saving: '保存中…', saved: (p) => `已保存到 ${p}`,
+    save: '保存', saving: '保存中…', saved: (p) => `已保存到 ${p}`, alreadySaved: '已是最新，无需保存',
+    fmtFont: '字体', fmtSize: '字号', fmtBold: '加粗', fmtItalic: '斜体', fmtUnderline: '下划线',
+    fmtGrow: '增大字号', fmtShrink: '减小字号', fmtDefaultFont: '默认字体',
     askAi: 'AI 修改', askTitle: (n) => `第 ${n} 页`,
     askPlaceholder: '说明如何修改本页…',
     send: '发送', cancel: '取消', sending: '发送中…',
@@ -153,3 +157,6 @@ const TEXT = {
 };
 let T = TEXT.en;
 const syncLang = () => { T = TEXT[P.lang] || TEXT.en; };
+const IS_MAC = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+const MOD_KEY = IS_MAC ? '⌘' : 'Ctrl+';
+const SAVE_SHORTCUT = IS_MAC ? '⌘S' : 'Ctrl+S';

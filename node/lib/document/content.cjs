@@ -23,10 +23,13 @@ const EXCEL_VIEW_MAX_COLS = 30;
 const EXCEL_VIEW_MAX_ROWS = 100;
 const EXCEL_VIEW_MAX_CELLS = 2000;
 const MAX_VIEW_WINDOW_TEXT = 160000;
-const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
-const IMAGE_TYPES = { '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.gif': 'image/gif', '.bmp': 'image/bmp', '.webp': 'image/webp', '.svg': 'image/svg+xml' };
-// Windows vector pictures (common in documents from Visio or older Office): browsers cannot show them.
-const VECTOR_TYPES = ['.emf', '.wmf', '.emz', '.wmz'];
+const MAX_IMAGE_BYTES = 12 * 1024 * 1024;
+const IMAGE_TYPES = {
+  '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.jfif': 'image/jpeg',
+  '.gif': 'image/gif', '.bmp': 'image/bmp', '.webp': 'image/webp', '.svg': 'image/svg+xml', '.ico': 'image/x-icon',
+};
+// Formats Chromium/browsers cannot display natively in <img>: vector metafiles and TIFF.
+const VECTOR_TYPES = ['.emf', '.wmf', '.emz', '.wmz', '.tif', '.tiff'];
 // Elements that may sit between the runs of a paragraph, or inside a run, without making its
 // text harder to edit: bookmarks, proofing marks and Word's last page-break hint.
 const PARAGRAPH_MARKS = ['pPr', 'r', 'bookmarkStart', 'bookmarkEnd', 'proofErr', 'permStart', 'permEnd'];
@@ -69,9 +72,23 @@ function mainRoot(part, name, uri, strictName) {
   return root;
 }
 function targetPart(base, target) {
-  if (!target || /^[a-z][a-z\d+.-]*:/i.test(target) || target.includes('\\')) return null;
-  const name = target.startsWith('/') ? path.normalize(target.slice(1)) : path.normalize(path.join(path.dirname(base), target));
+  if (!target || /^[a-z][a-z\d+.-]*:/i.test(target)) return null;
+  const cleaned = String(target).replace(/\\/g, '/');
+  const name = cleaned.startsWith('/') ? path.normalize(cleaned.slice(1)) : path.normalize(path.join(path.dirname(base), cleaned));
   return name.startsWith('../') ? null : name;
+}
+function findZipEntry(entries, name) {
+  if (!name) return null;
+  let found = entries.find((candidate) => candidate.name === name);
+  if (found) return found;
+  let decoded = name;
+  try { decoded = decodeURIComponent(name); } catch { /* malformed percent-encoding */ }
+  if (decoded !== name) {
+    found = entries.find((candidate) => candidate.name === decoded);
+    if (found) return found;
+  }
+  const lower = decoded.toLowerCase();
+  return entries.find((candidate) => candidate.name.toLowerCase() === lower) || null;
 }
 function relationships(entries, base) {
   const rels = part(entries, path.join(path.dirname(base), '_rels', path.basename(base) + '.rels'));
@@ -204,11 +221,51 @@ function describeWord(model, from, items) {
   return { looks, look: { page: helper.page(model.body), runs, paras, tables: usedTables } };
 }
 
-function patchParagraph(src, model, value) {
+/** Build schema-valid OOXML <w:r> element with <w:rPr> in exact ECMA-376 CT_RPr order. */
+function buildRunXml(tag, run) {
+  const rPr = [];
+  if (run.f) {
+    const f = xml.encode(run.f);
+    rPr.push(`<${tag}rFonts ${tag}ascii="${f}" ${tag}hAnsi="${f}" ${tag}eastAsia="${f}" ${tag}cs="${f}"/>`);
+  }
+  if (run.b !== undefined) {
+    rPr.push(run.b ? `<${tag}b/><${tag}bCs/>` : `<${tag}b ${tag}val="0"/><${tag}bCs ${tag}val="0"/>`);
+  }
+  if (run.i !== undefined) {
+    rPr.push(run.i ? `<${tag}i/><${tag}iCs/>` : `<${tag}i ${tag}val="0"/><${tag}iCs ${tag}val="0"/>`);
+  }
+  if (run.s !== undefined) {
+    rPr.push(run.s ? `<${tag}strike/>` : `<${tag}strike ${tag}val="0"/>`);
+  }
+  if (run.c) {
+    rPr.push(`<${tag}color ${tag}val="${run.c.slice(1).toUpperCase()}"/>`);
+  }
+  if (run.sz !== undefined) {
+    const halfPt = Math.round(run.sz * 2);
+    rPr.push(`<${tag}sz ${tag}val="${halfPt}"/><${tag}szCs ${tag}val="${halfPt}"/>`);
+  }
+  if (run.u !== undefined) {
+    rPr.push(`<${tag}u ${tag}val="${run.u ? 'single' : 'none'}"/>`);
+  }
+  const rPrXml = rPr.length ? `<${tag}rPr>${rPr.join('')}</${tag}rPr>` : '';
+  const tXml = `<${tag}t xml:space="preserve">${xml.encode(run.text)}</${tag}t>`;
+  return `<${tag}r>${rPrXml}${tXml}</${tag}r>`;
+}
+
+function patchParagraph(src, model, value, runsSpec) {
   const { p, tag, runs, text } = model;
   const textTag = `${tag}t`;
   const makeText = (next) => `<${textTag} xml:space="preserve">${xml.encode(next)}</${textTag}>`;
   if (value.includes('\n') || value.includes('\t')) fail('INVALID_ARGS', 'editorWordPlainText');
+  if (Array.isArray(runsSpec) && runsSpec.length) {
+    const built = runsSpec.map((r) => buildRunXml(tag, r)).join('');
+    if (!runs.length) {
+      return selfClosing(p)
+        ? [replace(p, `${openTag(src, p)}${built}</${p.name}>`)]
+        : [{ start: p.closeStart, end: p.closeStart, value: built }];
+    }
+    return runs.map((node, idx) => replace(node, idx === 0 ? built : ''));
+  }
   if (!text.length) {
     const run = runs.find((r) => !selfClosing(r));
     if (run) return [{ start: run.closeStart, end: run.closeStart, value: makeText(value) }];
@@ -397,7 +454,7 @@ function readSheet(model, unit, requestedRange, options = {}) {
   return { sheet, root, data, cells, rows, merges, shared, start, end, used, view: { range, rows: viewRows, columns, items } };
 }
 
-function cellText(tag, id, value, src, cell) {
+function cellText(tag, id, value, src, cell, styleIndex) {
   const p = tag.slice(0, tag.lastIndexOf(':') + 1);
   let type = '';
   let content = '';
@@ -418,11 +475,150 @@ function cellText(tag, id, value, src, cell) {
     type = ' t="inlineStr"';
     content = `<${p}is><${p}t xml:space="preserve">${excelText(value)}</${p}t></${p}is>`;
   }
-  const opening = cell ? attributes(src, cell, ['t'], type) : `<${tag} r="${id}"${type}>`;
+  const styleAttr = styleIndex !== undefined ? ` s="${styleIndex}"` : '';
+  const opening = cell
+    ? attributes(src, cell, styleIndex !== undefined ? ['t', 's'] : ['t'], `${type}${styleAttr}`)
+    : `<${tag} r="${id}"${styleAttr}${type}>`;
   return content ? `${opening}${content}</${tag}>` : opening.slice(0, -1) + '/>';
 }
 
-function patchSheet(view, edits) {
+/** Build a cloned SpreadsheetML <font> XML string with updated b/i/u/sz/f properties. */
+function buildExcelFontXml(stylesSrc, sp, baseFont, patch) {
+  const kept = new Map();
+  if (baseFont) {
+    for (const el of xml.kids(baseFont)) {
+      const name = local(el);
+      kept.set(name, stylesSrc.slice(el.start, el.end));
+    }
+  }
+  if (patch.b !== undefined) {
+    if (patch.b) kept.set('b', `<${sp}b/>`);
+    else kept.delete('b');
+  }
+  if (patch.i !== undefined) {
+    if (patch.i) kept.set('i', `<${sp}i/>`);
+    else kept.delete('i');
+  }
+  if (patch.u !== undefined) {
+    if (patch.u) kept.set('u', `<${sp}u/>`);
+    else kept.delete('u');
+  }
+  if (patch.sz !== undefined) kept.set('sz', `<${sp}sz val="${patch.sz}"/>`);
+  if (patch.f !== undefined) {
+    kept.set('name', `<${sp}name val="${xml.encode(patch.f)}"/>`);
+    kept.delete('scheme');
+  }
+  const order = ['b', 'i', 'strike', 'outline', 'shadow', 'condense', 'extend', 'u', 'vertAlign', 'sz', 'color', 'name', 'family', 'charset', 'scheme'];
+  const body = [];
+  for (const key of order) if (kept.has(key)) body.push(kept.get(key));
+  for (const [key, val] of kept) if (!order.includes(key)) body.push(val);
+  return `<${sp}font>${body.join('')}</${sp}font>`;
+}
+
+/** Build a cloned SpreadsheetML <xf> XML string with updated fontId and/or alignment. */
+function buildExcelXfXml(stylesSrc, sp, baseXf, nextFontId, ha) {
+  const attrs = { ...(baseXf ? baseXf.attrs : { numFmtId: '0', fontId: '0', fillId: '0', borderId: '0', xfId: '0' }) };
+  if (nextFontId !== undefined) {
+    attrs.fontId = String(nextFontId);
+    attrs.applyFont = '1';
+  }
+  let alignEl = baseXf ? child(baseXf, 'alignment') : null;
+  let alignXml = alignEl ? stylesSrc.slice(alignEl.start, alignEl.end) : '';
+  if (ha !== undefined) {
+    attrs.applyAlignment = '1';
+    const alignAttrs = { ...(alignEl ? alignEl.attrs : {}), horizontal: ha };
+    const aPairs = Object.entries(alignAttrs).map(([k, v]) => `${k}="${xml.encode(v)}"`).join(' ');
+    alignXml = `<${sp}alignment ${aPairs}/>`;
+  }
+  const otherChildren = baseXf
+    ? xml.kids(baseXf).filter((el) => local(el) !== 'alignment').map((el) => stylesSrc.slice(el.start, el.end)).join('')
+    : '';
+  const inner = `${alignXml}${otherChildren}`;
+  const xfPairs = Object.entries(attrs).map(([k, v]) => `${k}="${xml.encode(v)}"`).join(' ');
+  return inner ? `<${sp}xf ${xfPairs}>${inner}</${sp}xf>` : `<${sp}xf ${xfPairs}/>`;
+}
+
+/** Update xl/styles.xml for Excel edits carrying `style`, returning Map<cellId, newStyleIndex>. */
+function patchExcelStyles(model, view, edits, changed) {
+  const styledEdits = edits.filter((e) => e.style && Object.keys(e.style).length);
+  if (!styledEdits.length) return new Map();
+  const stylesRel = model.links.find((rel) => rel.attrs.Type?.endsWith('/styles'));
+  const stylesName = stylesRel ? targetPart(model.workbook.name, stylesRel.attrs.Target) : null;
+  const stylesPart = stylesName && part(model.entries, stylesName);
+  if (!stylesPart?.root) return new Map();
+
+  const src = stylesPart.src;
+  const sp = prefix(stylesPart.root);
+  const fontsEl = child(stylesPart.root, 'fonts');
+  const cellXfsEl = child(stylesPart.root, 'cellXfs');
+  if (!fontsEl || !cellXfsEl) return new Map();
+
+  const existingFonts = children(fontsEl, 'font');
+  const existingXfs = children(cellXfsEl, 'xf');
+  const fontIndexByXml = new Map(existingFonts.map((el, idx) => [src.slice(el.start, el.end), idx]));
+  const xfIndexByXml = new Map(existingXfs.map((el, idx) => [src.slice(el.start, el.end), idx]));
+  const addedFonts = [];
+  const addedXfs = [];
+
+  const cellStyleMap = new Map();
+  for (const edit of styledEdits) {
+    const cell = view.cells.get(edit.id);
+    const baseXfIdx = Number(cell?.attrs.s || 0);
+    const baseXf = existingXfs[baseXfIdx] || existingXfs[0] || null;
+    const baseFontIdx = Number(baseXf?.attrs.fontId || 0);
+    const baseFont = existingFonts[baseFontIdx] || existingFonts[0] || null;
+
+    const hasFontChange = ['b', 'i', 'u', 'sz', 'f'].some((k) => edit.style[k] !== undefined);
+    let nextFontId;
+    if (hasFontChange) {
+      const fontXml = buildExcelFontXml(src, sp, baseFont, edit.style);
+      if (fontIndexByXml.has(fontXml)) {
+        nextFontId = fontIndexByXml.get(fontXml);
+      } else {
+        nextFontId = existingFonts.length + addedFonts.length;
+        fontIndexByXml.set(fontXml, nextFontId);
+        addedFonts.push(fontXml);
+      }
+    }
+
+    const xfXml = buildExcelXfXml(src, sp, baseXf, nextFontId, edit.style.ha);
+    let nextXfIdx;
+    if (xfIndexByXml.has(xfXml)) {
+      nextXfIdx = xfIndexByXml.get(xfXml);
+    } else {
+      nextXfIdx = existingXfs.length + addedXfs.length;
+      xfIndexByXml.set(xfXml, nextXfIdx);
+      addedXfs.push(xfXml);
+    }
+    cellStyleMap.set(edit.id, nextXfIdx);
+  }
+
+  if (addedFonts.length || addedXfs.length) {
+    const patches = [];
+    if (addedFonts.length) {
+      const nextCount = existingFonts.length + addedFonts.length;
+      if (selfClosing(fontsEl)) {
+        patches.push(replace(fontsEl, `${attributes(src, fontsEl, ['count'], ` count="${nextCount}"`)}${addedFonts.join('')}</${fontsEl.name}>`));
+      } else {
+        patches.push({ start: fontsEl.start, end: fontsEl.openEnd, value: attributes(src, fontsEl, ['count'], ` count="${nextCount}"`) });
+        patches.push({ start: fontsEl.closeStart, end: fontsEl.closeStart, value: addedFonts.join('') });
+      }
+    }
+    if (addedXfs.length) {
+      const nextCount = existingXfs.length + addedXfs.length;
+      if (selfClosing(cellXfsEl)) {
+        patches.push(replace(cellXfsEl, `${attributes(src, cellXfsEl, ['count'], ` count="${nextCount}"`)}${addedXfs.join('')}</${cellXfsEl.name}>`));
+      } else {
+        patches.push({ start: cellXfsEl.start, end: cellXfsEl.openEnd, value: attributes(src, cellXfsEl, ['count'], ` count="${nextCount}"`) });
+        patches.push({ start: cellXfsEl.closeStart, end: cellXfsEl.closeStart, value: addedXfs.join('') });
+      }
+    }
+    changed.set(stylesPart.name, splice(src, patches));
+  }
+  return cellStyleMap;
+}
+
+function patchSheet(view, edits, cellStyleMap = new Map()) {
   const { sheet, data, cells, rows } = view;
   const src = sheet.src;
   const p = prefix(data);
@@ -446,8 +642,9 @@ function patchSheet(view, edits) {
     let added = false;
     for (const change of changes.sort((a, b) => a.column - b.column)) {
       const cell = cells.get(change.id);
-      if (!cell && change.value === '') continue;
-      const text = cellText(cell?.name || p + 'c', change.id, change.value, src, cell);
+      const styleIdx = cellStyleMap.has(change.id) ? cellStyleMap.get(change.id) : undefined;
+      if (!cell && change.value === '' && styleIdx === undefined) continue;
+      const text = cellText(cell?.name || p + 'c', change.id, change.value, src, cell, styleIdx);
       if (cell) cellPatches.push(replace(cell, text));
       else {
         added = true;
@@ -588,8 +785,8 @@ function open(entries, kind) {
   function media(id) {
     if (kind !== 'word') fail('INVALID_ARGS', 'editorUnknownUnit');
     const name = model.look().helper.images.get(id);
-    const entry = name && entries.find((candidate) => candidate.name === name);
-    const ext = name ? path.extname(name).toLowerCase() : '';
+    const entry = findZipEntry(entries, name);
+    const ext = entry ? path.extname(entry.name).toLowerCase() : (name ? path.extname(name).toLowerCase() : '');
     if (!entry || (!IMAGE_TYPES[ext] && !VECTOR_TYPES.includes(ext))) return null;
     const bytes = zip.inflate(entry);
     if (bytes.length > MAX_IMAGE_BYTES) return null;
@@ -602,11 +799,12 @@ function open(entries, kind) {
     const removed = new Set();
     if (kind === 'word') {
       const { src, name } = model.document;
-      const patches = edits.flatMap((edit) => patchParagraph(src, model.paragraphs[Number(edit.id.slice(1)) - 1], edit.value));
+      const patches = edits.flatMap((edit) => patchParagraph(src, model.paragraphs[Number(edit.id.slice(1)) - 1], edit.value, edit.runs));
       changed.set(name, splice(src, patches));
     } else {
       const view = readSheet(model, unit, range, { view: options.view === true });
-      changed.set(unit.part, patchSheet(view, edits));
+      const cellStyleMap = patchExcelStyles(model, view, edits, changed);
+      changed.set(unit.part, patchSheet(view, edits, cellStyleMap));
       setRecalculation(model, changed, removed);
     }
     const replacements = new Map([...changed].map(([name, src]) => [name, Buffer.from(src, 'utf8')]));

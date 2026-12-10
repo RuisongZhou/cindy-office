@@ -19,7 +19,7 @@
     async ask(op, fields = {}, onProgress) {
       if (op === 'shared') {
         const data = await remote('state', {}, onProgress);
-        shared = (data.docs || []).map((d) => ({ ...d, remote: true }));
+        shared = (data.docs || []).map((d) => ({ ...d, remote: true, shared: true }));
         return { docs: shared };
       }
       if (isShared(fields.docId)) return remote(op, fields, onProgress);

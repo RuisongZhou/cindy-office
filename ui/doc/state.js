@@ -27,12 +27,13 @@ const autoGrow = (area, maxH) => {
 // Root container inside #viewer (all CSS is scoped to #docEditor).
 const root = h('div', { id: 'docEditor', hidden: true });
 const toolbarEl = h('div', { class: 'de-toolbar' });
+const wordBarEl = h('div', { class: 'de-word-bar', hidden: true });
 const excelBarEl = h('div', { class: 'de-excel-bar', hidden: true });
 const bannersEl = h('div', { class: 'de-banners' });
 const workspaceEl = h('div', { class: 'de-workspace' });
 const sheetTabsEl = h('div', { class: 'de-sheet-tabs', hidden: true });
 const aiEl = h('div', { class: 'de-ai' });
-root.append(toolbarEl, excelBarEl, bannersEl, workspaceEl, sheetTabsEl, aiEl);
+root.append(toolbarEl, wordBarEl, excelBarEl, bannersEl, workspaceEl, sheetTabsEl, aiEl);
 els.viewer.append(root);
 
 // ------------------------------------------------------------------ state
@@ -43,6 +44,9 @@ let currentUnitId = null;
 let currentRange = DEFAULT_RANGE;
 const sheetRanges = new Map(); // unitId -> last range string
 const drafts = new Map();      // itemId -> draft string value
+const formatDrafts = new Map(); // Word itemId -> Array<{ text, style }> rich-run formatting drafts
+const cellStyleDrafts = new Map(); // Excel cellId -> { b?, i?, u?, sz?, f?, ha? }
+let savedWordSel = null;       // { itemId, start, end } preserved across toolbar select focus
 let selectedId = null;         // currently focused/selected paragraph or cell id
 let editingCellId = null;      // Excel inline editing cell id
 let cellPreEditVal = '';
@@ -66,7 +70,25 @@ let modalOpenByUs = false;
 let savedStageHidden = false;
 let savedZoomHidden = [false, false, false];
 
-// References to live Excel formula bar elements to avoid clobbering focus on updates.
+// References to live Word formatting toolbar elements.
+let wordFontSelectEl = null;
+let wordSizeSelectEl = null;
+let wordBoldBtn = null;
+let wordItalicBtn = null;
+let wordUnderlineBtn = null;
+let wordGrowBtn = null;
+let wordShrinkBtn = null;
+
+// References to live Excel formatting & formula bar elements to avoid clobbering focus on updates.
+let excelFmtBarEl = null;
+let excelFontSelectEl = null;
+let excelSizeSelectEl = null;
+let excelGrowBtn = null;
+let excelShrinkBtn = null;
+let excelBoldBtn = null;
+let excelItalicBtn = null;
+let excelUnderlineBtn = null;
+let excelAlignBtns = {};
 let rangeInputEl = null;
 let rangeBarEl = null;
 let rangeMetaEl = null;
@@ -165,8 +187,10 @@ const docIdOf = () => (docState && docState.docId) || (P.doc && P.doc.docId);
 const isWord = () => (docState && docState.kind === 'word') || (currentUnit && currentUnit.kind === 'word');
 const isExcel = () => (docState && docState.kind === 'excel') || (currentUnit && currentUnit.kind === 'excel');
 const isWritable = () => Boolean(docState && !docState.readOnly);
-// A file shared from another computer: edit, save and undo only; AI requests stay with its source task.
+// A file without a local task (global Office panel or shared from another computer): no AI requests.
 const isRemote = () => Boolean((docState && docState.remote) || (P.embed && P.embed.kind === 'remote-ppt'));
+// A file shared from another computer over device sync (media chunks stay on the source computer).
+const isShared = () => Boolean(docState && docState.shared);
 const canAsk = () => isWritable() && !isRemote();
 
 // Word's page view (docState.units) may span several of the AI's sections (docState.sections).
@@ -212,6 +236,21 @@ function valueOf(id) {
   if (drafts.has(id)) return drafts.get(id);
   const it = itemById(id);
   return it ? it.value : '';
+}
+
+function dirtyItemCount() {
+  const ids = new Set(drafts.keys());
+  for (const id of formatDrafts.keys()) ids.add(id);
+  for (const id of cellStyleDrafts.keys()) ids.add(id);
+  return ids.size;
+}
+function isItemDirty(id) {
+  return drafts.has(id) || formatDrafts.has(id) || cellStyleDrafts.has(id);
+}
+function clearAllDrafts() {
+  drafts.clear();
+  formatDrafts.clear();
+  cellStyleDrafts.clear();
 }
 
 function setDraft(id, nextValue) {

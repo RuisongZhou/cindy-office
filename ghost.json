@@ -14,8 +14,8 @@
     "en": "locales/en.json",
     "zh-CN": "locales/zh-CN.json"
   },
-  "version": "0.16.0",
-  "releaseNotes": "相较已上架的 0.15.3：随包内置全平台 OfficeCLI（1.0.164，覆盖 macOS / Windows / Linux 的 arm64 与 x64），无需手动安装即可开箱使用文档读取、编辑、模板填充、检查、预览与公式重算；新增 Windows 本机 Microsoft Office（Word / Excel / PowerPoint）COM 自动化支持，与 macOS 统一为优先使用已装 Microsoft Office、未安装时自动回退内置 OfficeCLI；彻底移除 LibreOffice 依赖并聚焦现代格式（.docx / .xlsx / .pptx），无 Microsoft Office 时由内置 OfficeCLI 完成 PPT 矢量预览、页面截图渲染与 Excel 公式重算；精简设置页与状态诊断面板。",
+  "version": "0.16.1",
+  "releaseNotes": "相较已上架的 0.16.0：优化文件目录浏览器交互，新增桌面/文档/下载/任务目录/主目录快捷入口、后退与上一级导航、搜索清除、按文档类型筛选与排序，并在打开文件后提供清晰的返回目录入口及全局 Ctrl/Cmd+S 保存快捷键；修复 Word 文档内图片显示问题（包括全局侧栏加载、大图分块传输、mc:AlternateContent 兼容与图片关系路径大小写/反斜杠解析）；为 Word、Excel 和 PowerPoint 编辑器统一补齐常用格式工具栏与标准快捷键，支持字体选择、字号调整（含 A+/A- 与中文字号标注）、加粗、斜体、下划线及 Excel 水平对齐，并真实写回标准 OOXML 样式且保持原有格式完整。",
   "entry": "main.js",
   "launch": "on-demand",
   "command": "office",
@@ -756,6 +756,17 @@
                   "items": {
                     "type": "string"
                   }
+                },
+                "style": {
+                  "type": "object",
+                  "properties": {
+                    "b": { "type": "boolean" },
+                    "i": { "type": "boolean" },
+                    "u": { "type": "boolean" },
+                    "sz": { "type": "number", "minimum": 5, "maximum": 144 },
+                    "f": { "type": "string", "maxLength": 120 }
+                  },
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -823,6 +834,37 @@
                   "type": "string",
                   "maxLength": 32767,
                   "description": "Complete replacement value. For Excel, prefix formulas with = and prefix literal text that looks like a formula or number with an apostrophe."
+                },
+                "runs": {
+                  "type": "array",
+                  "maxItems": 200,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "text": { "type": "string", "maxLength": 32767 },
+                      "b": { "type": "boolean" },
+                      "i": { "type": "boolean" },
+                      "u": { "type": "boolean" },
+                      "s": { "type": "boolean" },
+                      "sz": { "type": "number", "minimum": 5, "maximum": 144 },
+                      "f": { "type": "string", "maxLength": 120 },
+                      "c": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" }
+                    },
+                    "required": ["text"],
+                    "additionalProperties": false
+                  }
+                },
+                "style": {
+                  "type": "object",
+                  "properties": {
+                    "b": { "type": "boolean" },
+                    "i": { "type": "boolean" },
+                    "u": { "type": "boolean" },
+                    "sz": { "type": "number", "minimum": 5, "maximum": 144 },
+                    "f": { "type": "string", "maxLength": 120 },
+                    "ha": { "type": "string", "enum": ["left", "center", "right"] }
+                  },
+                  "additionalProperties": false
                 }
               },
               "required": [

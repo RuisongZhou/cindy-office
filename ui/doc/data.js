@@ -5,7 +5,8 @@
 // ------------------------------------------------------------------ Draft protection
 async function confirmDiscardDrafts(options) {
   const opts = options || {};
-  if (drafts.size === 0) return true;
+  const count = dirtyItemCount();
+  if (count === 0) return true;
   const buttons = [];
   if (opts.allowSave !== false && isWritable()) {
     buttons.push({ label: T.saveAndContinue, value: 'save', primary: true });
@@ -15,21 +16,22 @@ async function confirmDiscardDrafts(options) {
 
   const choice = await dialogAsk(
     opts.title || T.unsavedTitle,
-    opts.body || T.unsavedBody(drafts.size),
+    opts.body || T.unsavedBody(count),
     buttons,
   );
   if (choice === 'stay') return false;
   if (choice === 'save') {
     return await saveEdits();
   }
-  drafts.clear();
+  clearAllDrafts();
   externalChanged = false;
   renderToolbar();
+  syncWordFormatBar();
   return true;
 }
 
 window.addEventListener('beforeunload', (e) => {
-  if (active && drafts.size > 0) {
+  if (active && dirtyItemCount() > 0) {
     e.preventDefault();
     e.returnValue = '';
   }
@@ -82,7 +84,7 @@ async function loadUnit(unitId, range, opts) {
       currentRange = model.range || targetRange || DEFAULT_RANGE;
       sheetRanges.set(model.id, currentRange);
     }
-    if (!options.keepDrafts) drafts.clear();
+    if (!options.keepDrafts) clearAllDrafts();
     externalChanged = false;
     loadError = null;
 
@@ -111,7 +113,8 @@ async function loadUnit(unitId, range, opts) {
   }
 }
 
-async function saveEdits() {
+async function saveEdits(options) {
+  const opts = options || {};
   if (!active || !docState || !currentUnit || saving) return false;
   if (!isWritable()) {
     status(T.readOnly, true);
@@ -119,9 +122,18 @@ async function saveEdits() {
   }
   commitActiveCellEdit(false);
   const edits = [];
-  for (const [id, val] of drafts.entries()) {
+  const dirtyIds = new Set(drafts.keys());
+  for (const id of formatDrafts.keys()) dirtyIds.add(id);
+  for (const id of cellStyleDrafts.keys()) dirtyIds.add(id);
+  for (const id of dirtyIds) {
     const orig = itemById(id);
-    if (!orig || !orig.editable || orig.value === val) continue;
+    if (!orig || !orig.editable) continue;
+    const hasFormat = isWord() && formatDrafts.has(id);
+    const hasCellStyle = isExcel() && cellStyleDrafts.has(id);
+    const rawRuns = hasFormat ? formatDrafts.get(id) : null;
+    const rawVal = hasFormat ? rawRuns.map((r) => r.text).join('') : drafts.get(id);
+    const val = rawVal !== undefined ? rawVal : orig.value;
+    if (!hasFormat && !hasCellStyle && orig.value === val) continue;
     if (val.length > MAX_VALUE_LEN) {
       status(`${id}: ${T.tooLong}`, true);
       focusItem(id);
@@ -132,17 +144,28 @@ async function saveEdits() {
       focusItem(id);
       return false;
     }
-    edits.push({ id, value: isWord() ? val.replace(/[\r\n\t]+/g, ' ') : val });
+    const cleanVal = isWord() ? val.replace(/[\r\n\t]+/g, ' ') : val;
+    if (hasFormat) {
+      const cleanedRuns = serializeRunsForSave(rawRuns.map((r) => ({ ...r, text: r.text.replace(/[\r\n\t]+/g, ' ') })));
+      edits.push({ id, value: cleanVal, runs: cleanedRuns });
+    } else if (hasCellStyle) {
+      edits.push({ id, value: cleanVal, style: cellStyleDrafts.get(id) });
+    } else {
+      edits.push({ id, value: cleanVal });
+    }
   }
   if (!edits.length) {
-    drafts.clear();
+    clearAllDrafts();
     renderToolbar();
+    syncWordFormatBar();
     syncWorkspaceMarks();
+    if (opts.announceNoop) status(T.alreadySaved, false, null, 2000);
     return true;
   }
 
   saving = true;
   renderToolbar();
+  syncWordFormatBar();
   status(T.saving, false, null, 0);
   try {
     const r = await P.ask('doc-save', {
@@ -152,7 +175,7 @@ async function saveEdits() {
       baseVersion: currentUnit.version,
       edits,
     });
-    drafts.clear();
+    clearAllDrafts();
     externalChanged = false;
     await loadState();
     await loadUnit(currentUnit.id, isExcel() ? currentUnit.range : undefined, { remember: false });
@@ -189,7 +212,7 @@ async function handleSaveConflict() {
     return;
   }
   if (choice === 'reload') {
-    drafts.clear();
+    clearAllDrafts();
     await loadState().catch(() => {});
     await loadUnit(currentUnitId, isExcel() ? currentRange : undefined, { remember: false });
     status(T.changedOutside);
@@ -197,24 +220,35 @@ async function handleSaveConflict() {
   }
   // Rebase: keep user's modified drafts on top of the freshly loaded latest version.
   const savedDrafts = new Map(drafts);
+  const savedFormats = new Map(formatDrafts);
+  const savedCellStyles = new Map(cellStyleDrafts);
   await loadState().catch(() => {});
   const ok = await loadUnit(currentUnitId, isExcel() ? currentRange : undefined, { remember: false, keepDrafts: true });
   if (!ok || !currentUnit) return;
-  drafts.clear();
+  clearAllDrafts();
   for (const [id, val] of savedDrafts.entries()) {
     const latestItem = itemById(id);
     if (latestItem && latestItem.editable && latestItem.value !== val) {
       drafts.set(id, val);
     }
   }
+  for (const [id, runs] of savedFormats.entries()) {
+    const latestItem = itemById(id);
+    if (latestItem && latestItem.editable) formatDrafts.set(id, runs);
+  }
+  for (const [id, st] of savedCellStyles.entries()) {
+    const latestItem = itemById(id);
+    if (latestItem && latestItem.editable) cellStyleDrafts.set(id, st);
+  }
   renderAll({ rebuildWorkspace: true });
-  status(drafts.size ? T.unsaved(drafts.size) : T.changedOutside);
+  const count = dirtyItemCount();
+  status(count ? T.unsaved(count) : T.changedOutside);
 }
 
 async function revertAllDrafts() {
-  if (!drafts.size) return;
+  if (!dirtyItemCount()) return;
   commitActiveCellEdit(false);
-  drafts.clear();
+  clearAllDrafts();
   renderAll({ rebuildWorkspace: true });
   status(T.reverted);
 }

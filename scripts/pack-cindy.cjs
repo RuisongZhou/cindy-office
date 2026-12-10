@@ -97,6 +97,7 @@ function main() {
   }
 
   const archivePath = out || path.join(ROOT, `${manifest.id}-${manifest.version}.cindy`);
+  fs.mkdirSync(path.dirname(archivePath), { recursive: true });
   if (fs.existsSync(archivePath)) fs.rmSync(archivePath);
 
   // 5. Pack with system zip (preserves Unix executable permissions)

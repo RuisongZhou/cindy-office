@@ -146,8 +146,42 @@ function cellIsRawFormula(item) {
   return !(item.look && item.look.d !== undefined);
 }
 
+function effectiveExcelStyle(item) {
+  const baseFont = (sheetLook() && sheetLook().font) || {};
+  const cellStyle = item && item.look ? excelStyleOf(item.look.s) : null;
+  const draft = item && cellStyleDrafts.get(item.id);
+  const out = { ...baseFont, ...(cellStyle || {}) };
+  if (draft) {
+    if (draft.b !== undefined) out.b = draft.b ? 1 : 0;
+    if (draft.i !== undefined) out.i = draft.i ? 1 : 0;
+    if (draft.u !== undefined) out.u = draft.u ? 1 : 0;
+    if (draft.sz !== undefined) out.sz = draft.sz;
+    if (draft.f !== undefined) out.f = draft.f;
+    if (draft.ha !== undefined) out.ha = draft.ha;
+  }
+  return out;
+}
+
+function applyLiveCellFormat(td, item) {
+  if (!td || !item) return;
+  const st = effectiveExcelStyle(item);
+  td.style.fontWeight = st.b ? '700' : '';
+  td.style.fontStyle = st.i ? 'italic' : '';
+  const lines = [st.u ? 'underline' : '', st.s ? 'line-through' : ''].filter(Boolean);
+  td.style.textDecorationLine = lines.length ? lines.join(' ') : '';
+  td.style.fontSize = st.sz ? `${st.sz}pt` : '';
+  td.style.fontFamily = st.f ? fontFamily(st.f) : '';
+  if (st.ha) {
+    td.style.textAlign = (st.ha === 'center' || st.ha === 'centerContinuous') ? 'center'
+      : st.ha === 'right' ? 'right'
+      : (st.ha === 'justify' || st.ha === 'distributed') ? 'justify' : 'left';
+  } else {
+    td.style.textAlign = '';
+  }
+}
+
 function cellDefaultAlign(item, displayText) {
-  const st = item && item.look ? excelStyleOf(item.look.s) : null;
+  const st = effectiveExcelStyle(item);
   if (st && st.ha) return '';
   if (cellIsRawFormula(item)) return '';
   const t = item && item.look && item.look.t;
@@ -330,6 +364,96 @@ function updateCellAddrStyle(val) {
 }
 
 // ------------------------------------------------------------------ Excel Formula Bar & Sheet Tabs
+function applyExcelFormat(kind, val) {
+  if (!active || !isExcel() || !isWritable() || !selectedId) return false;
+  const item = itemById(selectedId);
+  if (!item || !item.editable) return false;
+  const cur = effectiveExcelStyle(item);
+  const next = { ...(cellStyleDrafts.get(item.id) || {}) };
+
+  if (kind === 'bold') next.b = !cur.b;
+  else if (kind === 'italic') next.i = !cur.i;
+  else if (kind === 'underline') next.u = !cur.u;
+  else if (kind === 'font') {
+    const font = String(val || '').trim();
+    if (!font) return false;
+    next.f = font;
+  } else if (kind === 'size') {
+    const sz = Number(val);
+    if (!Number.isFinite(sz) || sz < 5 || sz > 144) return false;
+    next.sz = Math.round(sz * 2) / 2;
+  } else if (kind === 'growStep' || kind === 'shrinkStep' || kind === 'grow1' || kind === 'shrink1') {
+    const baseSz = Number(cur.sz) || 11;
+    if (kind === 'growStep') next.sz = stepPresetSize(baseSz, 1);
+    else if (kind === 'shrinkStep') next.sz = stepPresetSize(baseSz, -1);
+    else if (kind === 'grow1') next.sz = Math.min(144, Math.round((baseSz + 1) * 2) / 2);
+    else next.sz = Math.max(5, Math.round((baseSz - 1) * 2) / 2);
+  } else if (kind === 'align') {
+    if (!['left', 'center', 'right'].includes(val)) return false;
+    next.ha = val;
+  } else {
+    return false;
+  }
+
+  cellStyleDrafts.set(item.id, next);
+  const td = root.querySelector(`.de-cell[data-item-id="${CSS.escape(item.id)}"]`);
+  if (td) {
+    applyLiveCellFormat(td, item);
+    if (editingCellId !== item.id) refreshCellDisplay(td, item);
+  }
+  renderToolbar();
+  syncExcelFormulaBar();
+  syncWorkspaceMarks();
+  syncAiDraftHint();
+  return true;
+}
+
+function syncExcelFormatBar() {
+  if (!isExcel() || !excelFmtBarEl) return;
+  const writable = isWritable();
+  excelFmtBarEl.hidden = !writable;
+  if (!writable) return;
+  const item = selectedId ? itemById(selectedId) : null;
+  const canFmt = Boolean(item && item.editable && !saving && !loadingUnit);
+  const controls = [
+    excelFontSelectEl, excelSizeSelectEl, excelGrowBtn, excelShrinkBtn,
+    excelBoldBtn, excelItalicBtn, excelUnderlineBtn,
+    excelAlignBtns.left, excelAlignBtns.center, excelAlignBtns.right,
+  ];
+  for (const el of controls) if (el) el.disabled = !canFmt;
+
+  const st = canFmt ? effectiveExcelStyle(item) : {};
+  excelBoldBtn.classList.toggle('is-active', Boolean(canFmt && st.b));
+  excelBoldBtn.setAttribute('aria-pressed', canFmt && st.b ? 'true' : 'false');
+  excelItalicBtn.classList.toggle('is-active', Boolean(canFmt && st.i));
+  excelItalicBtn.setAttribute('aria-pressed', canFmt && st.i ? 'true' : 'false');
+  excelUnderlineBtn.classList.toggle('is-active', Boolean(canFmt && st.u));
+  excelUnderlineBtn.setAttribute('aria-pressed', canFmt && st.u ? 'true' : 'false');
+  for (const dir of ['left', 'center', 'right']) {
+    const on = Boolean(canFmt && st.ha === dir);
+    excelAlignBtns[dir].classList.toggle('is-active', on);
+    excelAlignBtns[dir].setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+
+  const curFont = canFmt ? primaryFontName(st.f) : '';
+  const fontOpts = [];
+  if (!curFont) fontOpts.push(h('option', { value: '', text: T.fmtDefaultFont }));
+  else if (!WORD_FONTS.some((f) => f.value === curFont)) fontOpts.push(h('option', { value: curFont, text: curFont }));
+  for (const f of WORD_FONTS) fontOpts.push(h('option', { value: f.value, text: P.lang === 'zh' ? f.zh : f.en }));
+  excelFontSelectEl.replaceChildren(...fontOpts);
+  excelFontSelectEl.value = curFont;
+
+  const curSize = canFmt && st.sz ? Number(st.sz) : 0;
+  const sizeOpts = [];
+  if (!curSize) sizeOpts.push(h('option', { value: '', text: '—' }));
+  const allSizes = curSize && !WORD_SIZES.includes(curSize)
+    ? [...WORD_SIZES, curSize].sort((a, b) => a - b)
+    : WORD_SIZES;
+  for (const sz of allSizes) sizeOpts.push(h('option', { value: String(sz), text: formatSizeLabel(sz) }));
+  excelSizeSelectEl.replaceChildren(...sizeOpts);
+  excelSizeSelectEl.value = curSize ? String(curSize) : '';
+}
+
 function renderExcelBar() {
   if (!isExcel()) {
     excelBarEl.hidden = true;
@@ -441,7 +565,53 @@ function renderExcelBar() {
       rangeMetaEl,
     );
 
+    excelFontSelectEl = h('select', {
+      class: 'de-fmt-select de-fmt-font',
+      'aria-label': T.fmtFont,
+      title: T.fmtFont,
+      onchange: () => { if (excelFontSelectEl.value) applyExcelFormat('font', excelFontSelectEl.value); },
+    });
+    excelSizeSelectEl = h('select', {
+      class: 'de-fmt-select de-fmt-size',
+      'aria-label': T.fmtSize,
+      title: T.fmtSize,
+      onchange: () => { if (excelSizeSelectEl.value) applyExcelFormat('size', Number(excelSizeSelectEl.value)); },
+    });
+    const mkExcelBtn = (cls, content, kind, val, title) => h('button', {
+      type: 'button',
+      class: `de-fmt-btn ${cls}`,
+      title,
+      'aria-label': title,
+      onmousedown: (e) => e.preventDefault(),
+      onclick: () => applyExcelFormat(kind, val),
+    }, typeof content === 'string' ? content : content);
+    excelGrowBtn = mkExcelBtn('de-fmt-sz', 'A+', 'growStep', null, `${T.fmtGrow} (${MOD_KEY}⇧> / ${MOD_KEY}])`);
+    excelShrinkBtn = mkExcelBtn('de-fmt-sz', 'A-', 'shrinkStep', null, `${T.fmtShrink} (${MOD_KEY}⇧< / ${MOD_KEY}[)`);
+    excelBoldBtn = mkExcelBtn('de-fmt-b', 'B', 'bold', null, `${T.fmtBold} (${MOD_KEY}B)`);
+    excelItalicBtn = mkExcelBtn('de-fmt-i', 'I', 'italic', null, `${T.fmtItalic} (${MOD_KEY}I)`);
+    excelUnderlineBtn = mkExcelBtn('de-fmt-u', 'U', 'underline', null, `${T.fmtUnderline} (${MOD_KEY}U)`);
+    excelAlignBtns = {
+      left: mkExcelBtn('', iconEl('alignLeft'), 'align', 'left', T.fmtAlignLeft),
+      center: mkExcelBtn('', iconEl('alignCenter'), 'align', 'center', T.fmtAlignCenter),
+      right: mkExcelBtn('', iconEl('alignRight'), 'align', 'right', T.fmtAlignRight),
+    };
+    excelFmtBarEl = h('div', { class: 'de-excel-fmt' },
+      excelFontSelectEl,
+      excelSizeSelectEl,
+      excelGrowBtn,
+      excelShrinkBtn,
+      h('span', { class: 'de-fmt-sep', 'aria-hidden': 'true' }),
+      excelBoldBtn,
+      excelItalicBtn,
+      excelUnderlineBtn,
+      h('span', { class: 'de-fmt-sep', 'aria-hidden': 'true' }),
+      excelAlignBtns.left,
+      excelAlignBtns.center,
+      excelAlignBtns.right,
+    );
+
     excelBarEl.replaceChildren(
+      excelFmtBarEl,
       h('div', { class: 'de-formula-row' }, cellAddrEl, fxTagEl, formulaInputEl, lockTagEl),
       rangeBarEl,
     );
@@ -452,6 +622,7 @@ function renderExcelBar() {
 
 function syncExcelFormulaBar() {
   if (!isExcel() || !formulaInputEl) return;
+  syncExcelFormatBar();
   const curRange = (currentUnit && currentUnit.range) || currentRange || DEFAULT_RANGE;
   const { start, end } = parseExactRange(curRange);
   const used = sheetLook()?.used;
@@ -640,7 +811,7 @@ function renderExcelWorkspace() {
         'de-cell',
         item.editable ? '' : 'is-locked',
         selectedId === id ? 'is-selected' : '',
-        drafts.has(id) ? 'is-dirty' : '',
+        isItemDirty(id) ? 'is-dirty' : '',
         proposed.has(id) ? 'is-proposed' : '',
         rawFormula ? 'is-formula' : '',
         alignCls,
@@ -664,6 +835,7 @@ function renderExcelWorkspace() {
 
       const style = item.look ? excelStyleOf(item.look.s) : null;
       applyCellStyle(td, style, item.look);
+      if (cellStyleDrafts.has(id)) applyLiveCellFormat(td, item);
       if (isFRow) td.style.top = `${frozenTop.get(r)}px`;
       if (isFCol) td.style.left = `${frozenLeft.get(c)}px`;
       renderCellContent(td, item, isAf);

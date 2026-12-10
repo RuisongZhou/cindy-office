@@ -15,6 +15,32 @@ const MAX_ENTRIES = 1000;
 const MAX_SIZE = 300 * 1024 * 1024;
 // Folders of the home folder that hold app data, not documents.
 const HOME_SKIP = new Set(['Library', 'Applications', 'node_modules']);
+const COMMON_HOME_FOLDERS = [
+  { key: 'desktop', name: 'Desktop' },
+  { key: 'documents', name: 'Documents' },
+  { key: 'downloads', name: 'Downloads' },
+];
+
+async function commonShortcuts(home, workdir) {
+  const list = [];
+  const seen = new Set();
+  const add = (key, target) => {
+    const real = target && realpath(target);
+    if (!real || seen.has(real)) return;
+    seen.add(real);
+    list.push({ key, path: real });
+  };
+  if (workdir && workdir !== home) add('task', workdir);
+  for (const item of COMMON_HOME_FOLDERS) {
+    const full = path.join(home, item.name);
+    try {
+      const st = await fsp.stat(full);
+      if (st.isDirectory()) add(item.key, full);
+    } catch { /* absent or inaccessible */ }
+  }
+  add('home', home);
+  return list;
+}
 
 /** The place the list may show that holds `dir`: the home folder, or the task's working folder. */
 function baseOf(dir, home, workdir) {
@@ -76,7 +102,9 @@ async function listDir(params) {
     if (folders.length + files.length >= MAX_ENTRIES) { truncated = true; break; }
     if (entry.isDirectory()) {
       if (dir === home && HOME_SKIP.has(name)) continue;
-      folders.push({ name, path: full });
+      let modifiedAt = 0;
+      try { modifiedAt = (await fsp.stat(full)).mtimeMs || 0; } catch { /* ignore */ }
+      folders.push({ name, path: full, modifiedAt });
       continue;
     }
     if (!entry.isFile()) continue;
@@ -98,9 +126,10 @@ async function listDir(params) {
   for (const part of path.relative(base, dir).split(path.sep).filter(Boolean)) {
     crumbs.push({ name: part, path: path.join(crumbs[crumbs.length - 1].path, part) });
   }
+  const shortcuts = await commonShortcuts(home, workdir);
   return {
     result: {
-      dir, display: homeDisplay(dir), home, workdir,
+      dir, display: homeDisplay(dir), home, workdir, shortcuts,
       parent: dir === base ? null : path.dirname(dir), crumbs, folders, files, truncated, fellBack,
     },
   };

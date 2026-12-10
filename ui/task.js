@@ -82,7 +82,7 @@
       else firstShow = m;
       return;
     }
-    if (m.type === 'locale') loadLocale().then(() => { renderChrome(); if (hooks.locale) hooks.locale(); });
+    if (m.type === 'locale') loadLocale().then(() => { renderChrome(); window.OfficeFileBrowser?.setup(); if (hooks.locale) hooks.locale(); });
   };
 
   function wake() {
@@ -418,6 +418,12 @@
   els.zoomIn.onclick = () => { if (zoom < ZOOMS.length - 1) { zoom++; applyZoom(); } };
   els.zoomOut.onclick = () => { if (zoom > 0) { zoom--; applyZoom(); } };
   els.zoomFit.onclick = () => { zoom = 0; applyZoom(); };
+  document.addEventListener('keydown', (event) => {
+    if (event.defaultPrevented || event.isComposing) return;
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && (event.key === 's' || event.key === 'S')) {
+      if (doc && !document.body.classList.contains('browsing')) event.preventDefault();
+    }
+  });
   els.viewer.addEventListener('keydown', (event) => {
     if (!doc || event.defaultPrevented ||
         event.target.closest('input, textarea, select, button, [contenteditable="true"]')) return;

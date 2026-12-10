@@ -212,6 +212,66 @@ function unit(params) {
   });
 }
 
+function cleanRuns(rawRuns, expectedValue, itemId) {
+  if (!Array.isArray(rawRuns) || !rawRuns.length || rawRuns.length > 200) fail('INVALID_ARGS', 'editorInvalidEdit', itemId);
+  const out = [];
+  let joined = '';
+  for (const r of rawRuns) {
+    if (!r || typeof r !== 'object' || typeof r.text !== 'string') fail('INVALID_ARGS', 'editorInvalidEdit', itemId);
+    const text = r.text.replace(/\r\n?/g, '\n');
+    if (/[\u0000-\u0008\u000b\u000c\u000e-\u001f\ufffe\uffff\n\t]/u.test(text) || /[\ud800-\udfff]/u.test(text)) {
+      fail('INVALID_ARGS', 'editorWordPlainText');
+    }
+    const clean = { text };
+    for (const flag of ['b', 'i', 'u', 's']) {
+      if (r[flag] !== undefined) {
+        if (typeof r[flag] !== 'boolean') fail('INVALID_ARGS', 'editorInvalidEdit', itemId);
+        clean[flag] = r[flag];
+      }
+    }
+    if (r.sz !== undefined) {
+      if (typeof r.sz !== 'number' || !Number.isFinite(r.sz) || r.sz < 5 || r.sz > 144) fail('INVALID_ARGS', 'editorInvalidEdit', itemId);
+      clean.sz = Math.round(r.sz * 2) / 2;
+    }
+    if (r.f !== undefined) {
+      if (typeof r.f !== 'string' || !r.f.trim() || r.f.length > 120 || /[\u0000-\u001f]/u.test(r.f)) fail('INVALID_ARGS', 'editorInvalidEdit', itemId);
+      clean.f = r.f.trim();
+    }
+    if (r.c !== undefined) {
+      if (typeof r.c !== 'string' || !/^#[0-9a-f]{6}$/i.test(r.c)) fail('INVALID_ARGS', 'editorInvalidEdit', itemId);
+      clean.c = r.c.toUpperCase();
+    }
+    joined += text;
+    out.push(clean);
+  }
+  if (joined !== expectedValue) fail('INVALID_ARGS', 'editorInvalidEdit', itemId);
+  return out;
+}
+
+function cleanCellStyle(raw, itemId) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) fail('INVALID_ARGS', 'editorInvalidEdit', itemId);
+  const out = {};
+  for (const flag of ['b', 'i', 'u']) {
+    if (raw[flag] !== undefined) {
+      if (typeof raw[flag] !== 'boolean') fail('INVALID_ARGS', 'editorInvalidEdit', itemId);
+      out[flag] = raw[flag];
+    }
+  }
+  if (raw.sz !== undefined) {
+    if (typeof raw.sz !== 'number' || !Number.isFinite(raw.sz) || raw.sz < 5 || raw.sz > 144) fail('INVALID_ARGS', 'editorInvalidEdit', itemId);
+    out.sz = Math.round(raw.sz * 2) / 2;
+  }
+  if (raw.f !== undefined) {
+    if (typeof raw.f !== 'string' || !raw.f.trim() || raw.f.length > 120 || /[\u0000-\u001f]/u.test(raw.f)) fail('INVALID_ARGS', 'editorInvalidEdit', itemId);
+    out.f = raw.f.trim();
+  }
+  if (raw.ha !== undefined) {
+    if (!['left', 'center', 'right'].includes(raw.ha)) fail('INVALID_ARGS', 'editorInvalidEdit', itemId);
+    out.ha = raw.ha;
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
 function changesFor(edits, model) {
   if (!Array.isArray(edits) || !edits.length || edits.length > 360) fail('INVALID_ARGS', 'editorEdits');
   const input = new Map(model.items.map((item) => [item.id, item]));
@@ -228,11 +288,13 @@ function changesFor(edits, model) {
       if (/^=\s*$/.test(value)) fail('INVALID_ARGS', 'editorEmptyFormula');
       if (value.length > content.MAX_FORMULA + 1) fail('INVALID_ARGS', 'editorFormulaLength');
     }
+    const runs = edit.runs !== undefined ? (model.kind === 'word' ? cleanRuns(edit.runs, value, edit.id) : fail('INVALID_ARGS', 'editorInvalidEdit', edit.id)) : undefined;
+    const style = edit.style !== undefined ? (model.kind === 'excel' ? cleanCellStyle(edit.style, edit.id) : fail('INVALID_ARGS', 'editorInvalidEdit', edit.id)) : undefined;
     seen.add(edit.id);
-    if (item.value !== value) {
+    if (item.value !== value || runs || style) {
       bytes += Buffer.byteLength(item.value) + Buffer.byteLength(value);
       if (bytes > MAX_EDITS_TEXT) fail('INVALID_ARGS', 'editorEdits');
-      changes.push({ id: edit.id, before: item.value, after: value });
+      changes.push({ id: edit.id, before: item.value, after: value, ...(runs ? { runs } : {}), ...(style ? { style } : {}) });
     }
   }
   return changes;
@@ -269,7 +331,7 @@ function addHistory(saved, entry) {
 
 function write(record, params, old, next, file, model, changes, requestId) {
   if (!changes.length) return { version: file.version, editing: record.editDisplay || null };
-  const bytes = file.model.write(model.id, model.range, changes.map(({ id, after }) => ({ id, value: after })), { view: params.view === true });
+  const bytes = file.model.write(model.id, model.range, changes.map(({ id, after, runs, style }) => ({ id, value: after, ...(runs ? { runs } : {}), ...(style ? { style } : {}) })), { view: params.view === true });
   const entry = { id: util.randomId(10), unitId: model.id, range: model.range, version: hash(bytes), requestId };
   return commit(record, params, old, addHistory(next, entry), file, bytes, entry);
 }
@@ -419,15 +481,24 @@ function resolve(params) {
   });
 }
 
-/** An image of a Word document, for the page view; null when it cannot be shown. */
+/** An image of a Word document, for the page view (chunked when over EXPORT_CHUNK); null when it cannot be shown. */
 function media(params) {
   if (typeof params.mediaId !== 'string' || !/^[A-Za-z0-9_.-]{1,64}$/.test(params.mediaId)) fail('INVALID_ARGS', 'editorUnknownUnit');
   return access(params, async (record) => {
     const file = await load(record);
     const found = file.model.media(params.mediaId);
     if (!found) return { image: null };
-    if (!found.vector) return { image: { mimeType: found.mimeType, data: found.bytes.toString('base64') } };
-    return { image: null, unsupported: found.vector.slice(1).toUpperCase() };
+    if (found.vector) return { image: null, unsupported: found.vector.slice(1).toUpperCase() };
+    const total = found.bytes.length;
+    const offset = Number.isInteger(params.offset) ? Math.min(total, Math.max(0, params.offset)) : 0;
+    const end = Math.min(total, offset + EXPORT_CHUNK);
+    const slice = offset === 0 && end === total ? found.bytes : found.bytes.subarray(offset, end);
+    return {
+      image: { mimeType: found.mimeType, data: slice.toString('base64') },
+      offset,
+      size: total,
+      next: end < total ? end : null,
+    };
   });
 }
 

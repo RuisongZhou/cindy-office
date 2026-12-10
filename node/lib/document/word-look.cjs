@@ -46,8 +46,20 @@ function runProps(rPr, into = {}) {
       case 'highlight': { const c = HIGHLIGHT[attr(el, 'val')]; if (c) out.hl = c; else delete out.hl; break; }
       case 'shd': { const c = hex(attr(el, 'fill')); if (c) out.bg = c; break; }
       case 'vertAlign': { const v = attr(el, 'val'); if (v === 'superscript') out.va = 'sup'; else if (v === 'subscript') out.va = 'sub'; else delete out.va; break; }
-      case 'rFonts': out.fonts = { ...(out.fonts || {}), ...Object.fromEntries(['ascii', 'hAnsi', 'eastAsia', 'asciiTheme', 'eastAsiaTheme', 'hAnsiTheme']
-        .map((key) => [key, attr(el, key)]).filter(([, v]) => v)) }; break;
+      case 'rFonts': {
+        const next = { ...(out.fonts || {}) };
+        for (const [direct, themedKey] of [['ascii', 'asciiTheme'], ['hAnsi', 'hAnsiTheme'], ['eastAsia', 'eastAsiaTheme']]) {
+          const dv = attr(el, direct);
+          const tv = attr(el, themedKey);
+          if (tv) next[themedKey] = tv;
+          if (dv) {
+            next[direct] = dv;
+            if (!tv) delete next[themedKey];
+          }
+        }
+        out.fonts = next;
+        break;
+      }
       default:
     }
   }
@@ -276,8 +288,9 @@ function wordLook(part, documentPart, relationshipItems, targetPart) {
   const numbering = numberingOf(numberingName ? part(numberingName)?.root : null);
   const themeName = relTarget('theme');
   const theme = themeFonts(themeName ? part(themeName)?.root : null);
-  const images = new Map(relationshipItems.filter((r) => r.attrs.Type?.endsWith('/image'))
-    .map((r) => [r.attrs.Id, targetPart(documentPart.name, r.attrs.Target)]));
+  const images = new Map(relationshipItems.filter((r) => r.attrs.Type?.toLowerCase().endsWith('/image'))
+    .map((r) => [r.attrs.Id, targetPart(documentPart.name, r.attrs.Target)])
+    .filter(([, target]) => Boolean(target)));
 
   const paraStyle = (pPr) => {
     const id = attr(child(pPr, 'pStyle'), 'val') || sheet.defaultPara;
@@ -358,13 +371,8 @@ function wordLook(part, documentPart, relationshipItems, targetPart) {
       else runs.push(entry);
     };
     const tag = p.name.slice(0, p.name.lastIndexOf(':') + 1);
-    const visitRun = (r, inherited) => {
-      const rPr = child(r, 'rPr');
-      const charStyle = attr(child(rPr, 'rStyle'), 'val');
-      let props = { ...baseRun, ...inherited };
-      if (charStyle) props = mergeRun(props, sheet.resolve('character', charStyle).run);
-      const s = addRun(runStyle(runProps(rPr, props)));
-      for (const el of elements(r)) {
+    const visitRunChildren = (node, s) => {
+      for (const el of elements(node)) {
         const name = local(el);
         if (el.name === tag + 't') {
           const text = xml.textOf('', el);
@@ -373,18 +381,40 @@ function wordLook(part, documentPart, relationshipItems, targetPart) {
         else if (name === 'tab' || name === 'ptab') runs.push({ tab: 1, s });
         else if (name === 'br' || name === 'cr') runs.push({ br: attr(el, 'type') === 'page' ? 'page' : 1 });
         else if (name === 'noBreakHyphen') push({ t: '-', s });
-        else if (name === 'drawing' || name === 'pict' || name === 'object') {
-          const image = imageOf(el);
-          runs.push(image || { obj: 1 });
+        else if (name === 'AlternateContent') {
+          const before = runs.length;
+          const choices = children(el, 'Choice');
+          for (const choice of choices) visitRunChildren(choice, s);
+          if (runs.length === before) {
+            for (const fb of children(el, 'Fallback')) visitRunChildren(fb, s);
+          }
+        } else if (name === 'drawing' || name === 'pict' || name === 'object') {
+          const found = imagesOf(el);
+          if (found.length) runs.push(...found);
+          else runs.push({ obj: 1 });
         }
       }
+    };
+    const visitRun = (r, inherited) => {
+      const rPr = child(r, 'rPr');
+      const charStyle = attr(child(rPr, 'rStyle'), 'val');
+      let props = { ...baseRun, ...inherited };
+      if (charStyle) props = mergeRun(props, sheet.resolve('character', charStyle).run);
+      const s = addRun(runStyle(runProps(rPr, props)));
+      visitRunChildren(r, s);
     };
     const visit = (node, inherited) => {
       for (const el of elements(node)) {
         const name = local(el);
         if (name === 'r') visitRun(el, inherited);
         else if (name === 'hyperlink') visit(el, { ...inherited, link: 1 });
-        else if (['ins', 'smartTag', 'fldSimple', 'sdt', 'sdtContent', 'customXml', 'moveTo', 'dir', 'bdo'].includes(name)) visit(el, inherited);
+        else if (name === 'AlternateContent') {
+          const before = runs.length;
+          for (const choice of children(el, 'Choice')) visit(choice, inherited);
+          if (runs.length === before) {
+            for (const fb of children(el, 'Fallback')) visit(fb, inherited);
+          }
+        } else if (['ins', 'smartTag', 'fldSimple', 'sdt', 'sdtContent', 'customXml', 'moveTo', 'dir', 'bdo'].includes(name)) visit(el, inherited);
       }
     };
     visit(p, {});
@@ -392,24 +422,44 @@ function wordLook(part, documentPart, relationshipItems, targetPart) {
     return look;
   }
 
-  /** An image of a drawing or VML picture: its relationship id and size in pixels. */
-  function imageOf(el) {
-    const blip = xml.findAll(el, (n) => local(n) === 'blip' || local(n) === 'imagedata', false)[0];
-    const id = blip && (attr(blip, 'embed') || attr(blip, 'id'));
-    if (!id || !images.has(id)) return null;
-    const extent = xml.findAll(el, (n) => local(n) === 'extent', false)[0];
+  /** Images of a drawing or VML picture: relationship ids and pixel sizes. */
+  function imagesOf(el) {
+    let nodes = xml.findAll(el, (n) => local(n) === 'blip' || local(n) === 'imagedata', false);
+    if (!nodes.length) nodes = xml.findAll(el, (n) => local(n) === 'svgBlip', false);
+    const ids = [];
+    const seen = new Set();
+    for (const node of nodes) {
+      const id = attr(node, 'embed') || attr(node, 'id') || attr(node, 'relid') || attr(node, 'pict');
+      if (id && images.has(id) && !seen.has(id)) {
+        seen.add(id);
+        ids.push(id);
+      }
+    }
+    if (!ids.length) return [];
+    const extent = xml.findAll(el, (n) => local(n) === 'extent', false)[0]
+      || xml.findAll(el, (n) => local(n) === 'ext' && attr(n, 'cx') && attr(n, 'cy'), false)[0];
     let w = number(attr(extent, 'cx'));
     let h = number(attr(extent, 'cy'));
     if (w && h) { w = Math.round(w / EMU_PER_PX); h = Math.round(h / EMU_PER_PX); }
     else {
-      // VML: style="width:120pt;height:80pt"
+      // VML: style="width:120pt;height:80pt" (also supports px, in, cm, mm)
       const shape = xml.findAll(el, (n) => local(n) === 'shape', false)[0];
       const css = attr(shape, 'style') || '';
-      const size = (key) => { const m = new RegExp(`${key}:\\s*([\\d.]+)(pt|px|in)?`).exec(css); return m ? Number(m[1]) * (m[2] === 'in' ? 96 : m[2] === 'px' ? 1 : 4 / 3) : 0; };
-      w = Math.round(size('width'));
-      h = Math.round(size('height'));
+      const vmlSize = (key) => {
+        const m = new RegExp(`(?:^|;)\\s*${key}\\s*:\\s*([\\d.]+)(pt|px|in|cm|mm)?`, 'i').exec(css);
+        if (!m) return 0;
+        const val = Number(m[1]);
+        const unit = (m[2] || 'pt').toLowerCase();
+        if (unit === 'in') return val * 96;
+        if (unit === 'cm') return val * 96 / 2.54;
+        if (unit === 'mm') return val * 96 / 25.4;
+        if (unit === 'px') return val;
+        return val * 4 / 3;
+      };
+      w = Math.round(vmlSize('width'));
+      h = Math.round(vmlSize('height'));
     }
-    return { img: id, w: w || 0, h: h || 0 };
+    return ids.map((id) => ({ img: id, w: w || 0, h: h || 0 }));
   }
 
   /** Table layout: column widths and borders. */

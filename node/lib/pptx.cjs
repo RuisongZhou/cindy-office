@@ -265,6 +265,83 @@ function roleOf(ph) {
   return 'body';
 }
 
+/** Primary character formatting of a text body (from its first run or endParaRPr). */
+function shapeStyleOf(txBody) {
+  const rPr = xml.findAll(txBody, (e) => e.name === 'a:rPr', false)[0]
+    || xml.findAll(txBody, (e) => e.name === 'a:endParaRPr', false)[0];
+  if (!rPr) return {};
+  const out = {};
+  if (rPr.attrs.b === '1' || rPr.attrs.b === 'true') out.b = true;
+  if (rPr.attrs.i === '1' || rPr.attrs.i === 'true') out.i = true;
+  if (rPr.attrs.u && rPr.attrs.u !== 'none') out.u = true;
+  const sz = Number(rPr.attrs.sz);
+  if (Number.isFinite(sz) && sz >= 500 && sz <= 14400) out.sz = Math.round((sz / 100) * 2) / 2;
+  const ea = xml.kid(rPr, 'a:ea')?.attrs.typeface;
+  const latin = xml.kid(rPr, 'a:latin')?.attrs.typeface;
+  const face = [ea, latin].find((t) => t && !t.startsWith('+'));
+  if (face) out.f = face;
+  return out;
+}
+
+/** Patch a DrawingML <a:rPr> or <a:endParaRPr> element with b/i/u/sz/f in exact ECMA-376 order. */
+function patchRunPrXml(raw, style, tagName = 'a:rPr') {
+  if (!style || !Object.keys(style).length) return raw;
+  const parsed = raw ? xml.kid(xml.parse(raw), tagName) : null;
+  const attrs = { ...(parsed ? parsed.attrs : {}) };
+  if (style.b !== undefined) attrs.b = style.b ? '1' : '0';
+  if (style.i !== undefined) attrs.i = style.i ? '1' : '0';
+  if (style.u !== undefined) attrs.u = style.u ? 'sng' : 'none';
+  if (style.sz !== undefined) attrs.sz = String(Math.round(style.sz * 100));
+
+  const AFTER_FONTS = new Set(['a:sym', 'a:hlinkClick', 'a:hlinkMouseOver', 'a:rtl', 'a:extLst']);
+  const FONT_TAGS = new Set(['a:latin', 'a:ea', 'a:cs']);
+  const before = [];
+  const after = [];
+  if (parsed) {
+    for (const childEl of parsed.children) {
+      if (!xml.isEl(childEl)) continue;
+      if (style.f !== undefined && FONT_TAGS.has(childEl.name)) continue;
+      const chunk = raw.slice(childEl.start, childEl.end);
+      if (AFTER_FONTS.has(childEl.name)) after.push(chunk);
+      else before.push(chunk);
+    }
+  }
+  const fontXml = style.f !== undefined
+    ? (() => {
+        const tf = xml.encode(style.f);
+        return `<a:latin typeface="${tf}"/><a:ea typeface="${tf}"/><a:cs typeface="${tf}"/>`;
+      })()
+    : '';
+  const inner = `${before.join('')}${fontXml}${after.join('')}`;
+  const attrStr = Object.entries(attrs).map(([k, v]) => ` ${k}="${xml.encode(v)}"`).join('');
+  return inner ? `<${tagName}${attrStr}>${inner}</${tagName}>` : `<${tagName}${attrStr}/>`;
+}
+
+/** Rewrite every run property (<a:rPr> and <a:endParaRPr>) in one <a:p> string with `style`. */
+function applyStyleToParagraphXml(paraXml, style) {
+  if (!style || !Object.keys(style).length) return paraXml;
+  const p = xml.kid(xml.parse(paraXml), 'a:p');
+  if (!p) return paraXml;
+  const splices = [];
+  for (const childEl of p.children) {
+    if (!xml.isEl(childEl)) continue;
+    if (childEl.name === 'a:r' || childEl.name === 'a:fld') {
+      const rPr = xml.kid(childEl, 'a:rPr');
+      if (rPr) {
+        splices.push({ start: rPr.start, end: rPr.end, text: patchRunPrXml(paraXml.slice(rPr.start, rPr.end), style, 'a:rPr') });
+      } else {
+        splices.push({ start: childEl.openEnd, end: childEl.openEnd, text: patchRunPrXml('', style, 'a:rPr') });
+      }
+    } else if (childEl.name === 'a:endParaRPr') {
+      splices.push({ start: childEl.start, end: childEl.end, text: patchRunPrXml(paraXml.slice(childEl.start, childEl.end), style, 'a:endParaRPr') });
+    }
+  }
+  splices.sort((a, b) => b.start - a.start);
+  let out = paraXml;
+  for (const s of splices) out = out.slice(0, s.start) + s.text + out.slice(s.end);
+  return out;
+}
+
 /**
  * The editable model of one slide:
  * { slideId, number, hidden, version, title, shapes:[{ id, name, role, editable, reason?, paragraphs:[{text, level}], box }],
@@ -314,7 +391,8 @@ function slideModel(files, info, slide) {
       const paragraphs = paragraphsOf(src, txBody).map(({ text, level }) => ({ text, level }));
       const role = roleOf(ph);
       const locked = special || hasInlineSpecial(txBody);
-      const shape = { id, name, role, editable: !locked && !!id && role !== 'footer', paragraphs, ...geometry };
+      const style = shapeStyleOf(txBody);
+      const shape = { id, name, role, editable: !locked && !!id && role !== 'footer', paragraphs, style, ...geometry };
       if (locked) shape.reason = 'special';
       else if (role === 'footer') shape.reason = 'footer';
       if (animated.has(id)) shape.fixedParagraphs = true;
@@ -511,18 +589,23 @@ function applyText(src, changes) {
     const paras = xml.kids(txBody, 'a:p');
     const oldTexts = paragraphsOf(src, txBody).map((p) => p.text);
     const newTexts = (Array.isArray(change.paragraphs) && change.paragraphs.length ? change.paragraphs : ['']).map((s) => String(s).replace(/\r\n?/g, '\n'));
-    if (oldTexts.length === newTexts.length && oldTexts.every((s, i) => s === newTexts[i])) continue;
+    const hasStyle = Boolean(change.style && Object.keys(change.style).length);
+    if (!hasStyle && oldTexts.length === newTexts.length && oldTexts.every((s, i) => s === newTexts[i])) continue;
     if (animated.has(String(change.shapeId)) && oldTexts.length !== newTexts.length) {
       throw new OfficeError('PARAGRAPHS_FIXED', t('paragraphsAnimated', change.shapeId));
     }
     if (!paras.length) {
       // A text body without paragraphs is invalid OOXML anyway; give it one.
-      const body = newTexts.map((text) => `<a:p>${text ? runXml('', text) : ''}</a:p>`).join('');
+      const rPr = hasStyle ? patchRunPrXml('', change.style, 'a:rPr') : '';
+      const body = newTexts.map((text) => `<a:p>${text ? runXml(rPr, text) : ''}</a:p>`).join('');
       splices.push({ start: txBody.closeStart, end: txBody.closeStart, text: body });
       continue;
     }
     const plan = alignParagraphs(oldTexts, newTexts);
-    const rebuilt = plan.map((step) => rewriteParagraph(src, paras[step.from], step.text)).join('');
+    const rebuilt = plan.map((step) => {
+      const pXml = rewriteParagraph(src, paras[step.from], step.text);
+      return hasStyle ? applyStyleToParagraphXml(pXml, change.style) : pXml;
+    }).join('');
     splices.push({ start: paras[0].start, end: paras[paras.length - 1].end, text: rebuilt });
   }
   splices.sort((a, b) => b.start - a.start);

@@ -22,17 +22,50 @@ if (topBar) {
   }, true);
 }
 
+// Global Ctrl/Cmd+S and Word formatting shortcuts (⌘/Ctrl + B / I / U / Shift+> / Shift+< / ] / [).
+document.addEventListener('keydown', (e) => {
+  if (!active || document.body.classList.contains('browsing') || e.isComposing) return;
+  const mod = (e.metaKey || e.ctrlKey) && !e.altKey;
+  if (!mod) return;
+  const lower = String(e.key || '').toLowerCase();
+  if (lower === 's') {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!isWritable()) {
+      status(T.readOnly, true);
+      return;
+    }
+    if (saving) return;
+    commitActiveCellEdit(false);
+    if (dirtyItemCount() > 0) saveEdits({ announceNoop: true });
+    else status(T.alreadySaved, false, null, 2000);
+    return;
+  }
+  if (!isWritable() || !modal.hidden) return;
+  if (e.target && e.target.tagName === 'TEXTAREA') return;
+  if (e.target && e.target.tagName === 'INPUT' && e.target === cellAddrEl) return;
+  let fmt = null;
+  if (!e.shiftKey && lower === 'b') fmt = 'bold';
+  else if (!e.shiftKey && lower === 'i') fmt = 'italic';
+  else if (!e.shiftKey && lower === 'u') fmt = 'underline';
+  else if ((e.key === '>' || (e.shiftKey && e.code === 'Period'))) fmt = 'growStep';
+  else if ((e.key === '<' || (e.shiftKey && e.code === 'Comma'))) fmt = 'shrinkStep';
+  else if (!e.shiftKey && (e.key === ']' || e.code === 'BracketRight')) fmt = 'grow1';
+  else if (!e.shiftKey && (e.key === '[' || e.code === 'BracketLeft')) fmt = 'shrink1';
+  if (fmt) {
+    const applied = isWord() ? applyWordFormat(fmt) : isExcel() ? applyExcelFormat(fmt) : false;
+    if (applied) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }
+}, true);
+
 // Prevent #viewer's preview keyboard shortcuts (=, +, -, 0, arrows) from hijacking editor typing / grid navigation.
 root.addEventListener('keydown', (e) => {
   if (!active) return;
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
-    e.preventDefault();
-    e.stopPropagation();
-    if (drafts.size > 0) saveEdits();
-    return;
-  }
   const inText = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable);
-  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !inText && drafts.size === 0 && isWritable() && docState && docState.undo) {
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !inText && dirtyItemCount() === 0 && isWritable() && docState && docState.undo) {
     e.preventDefault();
     e.stopPropagation();
     undo();
@@ -84,12 +117,13 @@ async function open(record, options) {
   root.hidden = false;
 
   if (switching) {
-    docState = { docId: record.docId, name: record.name, path: record.path, kind: record.editor || record.kind, units: [], requests: [], readOnly: true, undo: null, remote: Boolean(record.remote) };
+    docState = { docId: record.docId, name: record.name, path: record.path, kind: record.editor || record.kind, units: [], requests: [], readOnly: true, undo: null, remote: Boolean(record.remote), shared: Boolean(record.shared) };
     currentUnit = null;
     currentUnitId = null;
     currentRange = DEFAULT_RANGE;
     sheetRanges.clear();
-    drafts.clear();
+    clearAllDrafts();
+    savedWordSel = null;
     fallbacks.clear();
     selectedId = null;
     editingCellId = null;
@@ -119,7 +153,7 @@ async function open(record, options) {
     || (docState.lastUnitId && unitById(docState.lastUnitId) ? docState.lastUnitId : null)
     || (docState.units[0] && docState.units[0].id);
 
-  const sameAlreadyLoaded = !switching && currentUnit && coversUnit(targetUnit) && drafts.size > 0;
+  const sameAlreadyLoaded = !switching && currentUnit && coversUnit(targetUnit) && dirtyItemCount() > 0;
   if (sameAlreadyLoaded) {
     renderAll();
   } else if (targetUnit) {
@@ -142,7 +176,8 @@ function close() {
   currentUnitId = null;
   currentRange = DEFAULT_RANGE;
   sheetRanges.clear();
-  drafts.clear();
+  clearAllDrafts();
+  savedWordSel = null;
   fallbacks.clear();
   selectedId = null;
   editingCellId = null;
@@ -155,6 +190,7 @@ function close() {
   root.hidden = true;
   root.classList.remove('de-word', 'de-excel', 'de-readonly');
   toolbarEl.replaceChildren();
+  wordBarEl.hidden = true;
   excelBarEl.hidden = true;
   sheetTabsEl.hidden = true;
   sheetTabsEl.replaceChildren();
@@ -234,7 +270,7 @@ async function fileChanged() {
   const targetUnit = unitById(currentUnitId) ? currentUnitId : (docState.units[0] && docState.units[0].id);
   if (!targetUnit) return;
 
-  if (drafts.size === 0) {
+  if (dirtyItemCount() === 0) {
     await loadUnit(targetUnit, isExcel() ? currentRange : undefined, { remember: false });
     if (currentUnit && currentUnit.version !== prevVersion) {
       status(P.t.updated || T.changedOutside);
@@ -274,7 +310,7 @@ async function proposal(target) {
   await loadState().catch(() => {});
   if (!active) return;
   const req = focusRequestId && (docState.requests || []).find((r) => r.requestId === focusRequestId);
-  if (req && !requestMatchesCurrent(req) && drafts.size === 0) {
+  if (req && !requestMatchesCurrent(req) && dirtyItemCount() === 0) {
     await loadUnit(req.unitId, isExcel() ? (req.range || DEFAULT_RANGE) : undefined, { remember: true, focusId: req.targetId });
   } else {
     renderAll();

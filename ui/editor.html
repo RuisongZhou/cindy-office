@@ -387,18 +387,37 @@ del{background:var(--del);color:var(--del-fg);border-radius:3px;padding:0 2px}
 .empty .browse{margin-top:6px}
 
 /* ---- file picker: the task folder's Office files ---- */
-body.browsing #viewer,body.browsing .bar:not(.top),body.browsing #editor,body.browsing .meta,body.browsing #thumbs,
+body.browsing .bar.top,body.browsing #viewer,body.browsing .bar:not(.top),body.browsing #editor,body.browsing .meta,body.browsing #thumbs,
 body.browsing #undo,body.browsing #export,body.browsing #refresh{display:none!important}
-#browse.on{background:var(--active);color:var(--fg)}
-#browser{flex:1;min-height:0;display:flex;flex-direction:column;border-top:1px solid var(--line-subtle);background:var(--bg);animation:fadeIn .15s var(--ease)}
+.browse-back{
+  height:28px;padding:0 9px 0 6px;border-radius:8px;border-color:transparent;
+  color:var(--muted);flex-shrink:0;gap:3px;font-size:12.5px;font-weight:500;
+}
+.browse-back:hover:enabled{background:var(--hover);color:var(--fg)}
+.browse-back.on{background:var(--active);color:var(--fg)}
+@media (max-width:300px){.browse-back{padding:0 6px}.browse-label{display:none}}
+#browser{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--bg);animation:fadeIn .15s var(--ease)}
 #browser[hidden]{display:none}
-.fb-head{display:flex;align-items:center;gap:8px;padding:12px 12px 8px}
-.fb-head b{font-size:14px;font-weight:600}
-.fb-head .fb-root{color:var(--muted);font-size:12.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1}
-.fb-search{margin:0 12px 8px;height:32px;padding:0 11px;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:inherit;font:inherit;outline:none}
+.fb-head{display:flex;align-items:center;gap:8px;padding:10px 12px 6px}
+.fb-head b{font-size:14px;font-weight:600;flex-shrink:0}
+.fb-head .fb-count{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1;font-variant-numeric:tabular-nums}
+.fb-search-wrap{position:relative;margin:0 12px 8px;display:flex;align-items:center}
+.fb-search-ico{position:absolute;left:10px;width:14px;height:14px;stroke:var(--muted);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.fb-search{width:100%;height:32px;padding:0 28px 0 30px;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:inherit;font:inherit;outline:none}
 .fb-search:focus{border-color:var(--accent);background:var(--bg)}
+.fb-clear{position:absolute;right:4px;width:24px;height:24px;border:0;border-radius:6px;padding:0;color:var(--muted);display:inline-grid;place-items:center}
+.fb-clear:hover:enabled{background:var(--hover);color:var(--fg)}
+.fb-clear svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
+.fb-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px 8px}
+.fb-filters{display:flex;align-items:center;gap:4px;min-width:0;overflow-x:auto;scrollbar-width:none}
+.fb-filters::-webkit-scrollbar{display:none}
+.fb-filter{height:24px;padding:0 9px;font-size:12px;font-weight:500;color:var(--muted);border-color:transparent;border-radius:999px;background:transparent;flex-shrink:0}
+.fb-filter:hover:enabled{background:var(--hover);color:var(--fg)}
+.fb-filter.on{background:var(--active);color:var(--fg)}
+.fb-sort{height:24px;padding:0 6px;font-size:12px;color:var(--muted);border-radius:6px;flex-shrink:0}
+.fb-sort:hover:enabled{color:var(--fg)}
 .fb-list{flex:1;min-height:0;overflow:auto;padding:0 6px 10px}
-.fb-row{display:flex;align-items:center;gap:10px;width:100%;height:auto;min-height:48px;padding:7px 8px;border:0;border-radius:8px;text-align:left;font-weight:400;justify-content:flex-start;white-space:normal}
+.fb-row{display:flex;align-items:center;gap:10px;width:100%;height:auto;min-height:46px;padding:6px 8px;border:0;border-radius:8px;text-align:left;font-weight:400;justify-content:flex-start;white-space:normal}
 .fb-row:hover:enabled{background:var(--hover)}
 .fb-row.current{background:var(--active)}
 .fb-row:disabled{opacity:.55}
@@ -408,11 +427,11 @@ body.browsing #undo,body.browsing #export,body.browsing #refresh{display:none!im
 .fb-badge.excel{background:#21754a}
 .fb-text{display:flex;flex-direction:column;min-width:0;flex:1}
 .fb-name{font-size:13px;color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.fb-sub{font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fb-sub{font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
 .fb-tag{flex-shrink:0;font-size:11.5px;color:var(--muted)}
 .fb-hint{margin:0 12px 8px;padding:7px 10px;border-radius:8px;background:var(--soft);color:var(--muted);font-size:12px;line-height:1.45}
 .fb-nav{display:flex;flex-direction:column;gap:6px;padding:0 12px 8px}
-.fb-path{display:flex;align-items:center;gap:4px;min-width:0}
+.fb-path{display:flex;align-items:center;gap:3px;min-width:0}
 .fb-up{width:28px;height:28px;flex-shrink:0}
 .fb-up svg,.fb-ficon svg,.fb-chev svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 .fb-crumbs{display:flex;align-items:center;gap:1px;min-width:0;flex:1;overflow-x:auto;scrollbar-width:none;white-space:nowrap}
@@ -421,10 +440,11 @@ body.browsing #undo,body.browsing #export,body.browsing #refresh{display:none!im
 .fb-crumb.here{color:var(--fg);font-weight:600}
 .fb-crumb:disabled{opacity:1}
 .fb-sep{color:var(--faint);font-size:12px;flex-shrink:0}
-.fb-chips{display:flex;gap:6px}
-.fb-chip{height:24px;padding:0 10px;font-size:12px;font-weight:500;color:var(--muted)}
+.fb-chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:1px}
+.fb-chips::-webkit-scrollbar{display:none}
+.fb-chip{height:25px;padding:0 10px;font-size:12px;font-weight:500;color:var(--muted);flex-shrink:0;border-radius:999px}
 .fb-chip.on{background:var(--active);color:var(--fg);border-color:transparent}
-.fb-folder{min-height:40px}
+.fb-folder{min-height:38px}
 .fb-item{position:relative}
 .fb-reveal{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:28px;height:28px;opacity:0;background:var(--bg)}
 .fb-reveal svg{width:16px;height:16px}
@@ -432,11 +452,11 @@ body.browsing #undo,body.browsing #export,body.browsing #refresh{display:none!im
 .fb-item:hover .fb-tag{visibility:hidden}
 @media (hover:none){.fb-reveal{opacity:1}.fb-item .fb-tag{margin-right:30px}}
 .fb-ficon{flex:0 0 26px;display:grid;place-items:center;color:var(--muted)}
-.fb-ficon svg{width:20px;height:20px}
+.fb-ficon svg{width:19px;height:19px}
 .fb-chev{color:var(--faint);display:grid;place-items:center}
 .fb-group{padding:10px 8px 4px;color:var(--muted);font-size:11.5px;font-weight:600;letter-spacing:.02em}
 .fb-group:first-child{padding-top:2px}
-.fb-back{flex-shrink:0;gap:3px;padding:0 10px 0 6px;color:var(--muted)}
+.fb-back{flex-shrink:0;gap:3px;padding:0 10px 0 8px;color:var(--muted)}
 .fb-back svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .fb-back:hover:enabled{color:var(--fg)}
 .fb-msg{padding:28px 16px;text-align:center;color:var(--muted);font-size:13px}
@@ -476,6 +496,18 @@ body.browsing #undo,body.browsing #export,body.browsing #refresh{display:none!im
 .dialog p{margin:0;font-size:13px;line-height:1.5}
 .dialog .t{font-weight:600;font-size:14px}
 .dialog .sbody{max-height:50vh;overflow:auto}
+.dialog .dfmt{display:flex;align-items:center;flex-wrap:wrap;gap:4px;padding:4px 0 2px}
+.dialog .dfmt select{height:26px;padding:0 6px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg);font-size:12px}
+.dialog .dfmt .dfmt-font{width:112px;max-width:128px}
+.dialog .dfmt .dfmt-size{width:76px;font-variant-numeric:tabular-nums}
+.dialog .dfmt-sep{width:1px;height:16px;background:var(--line);margin:0 2px;flex-shrink:0}
+.dialog .dfmt-btn{min-width:26px;height:26px;padding:0 6px;border-radius:6px;border:1px solid transparent;background:transparent;color:var(--fg);font-size:12.5px;font-weight:500}
+.dialog .dfmt-btn:hover:enabled{background:var(--hover)}
+.dialog .dfmt-btn.is-active{background:color-mix(in srgb,var(--accent) 15%,transparent);border-color:color-mix(in srgb,var(--accent) 34%,transparent);color:var(--accent)}
+.dialog .dfmt-b{font-weight:700}
+.dialog .dfmt-i{font-style:italic;font-family:Georgia,"Times New Roman",serif;font-size:13.5px}
+.dialog .dfmt-u{text-decoration:underline;text-underline-offset:2px}
+.dialog .dfmt-sz{font-size:11.5px;font-weight:600;letter-spacing:-.02em}
 .dialog .scope{margin:0}
 .dialog .actions{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end}
 .dialog .actions .push-left{margin-right:auto}
@@ -898,6 +930,115 @@ body.inline.deck #viewer{min-height:0}
 #docEditor textarea:disabled {
   opacity: 0.65;
   cursor: default;
+}
+
+/* ---- Word formatting bar ---- */
+#docEditor .de-word-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 5px 10px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line-subtle);
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+#docEditor .de-fmt-select {
+  height: 26px;
+  padding: 0 6px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--fg);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+  min-width: 0;
+}
+
+#docEditor .de-fmt-select:hover:enabled {
+  background: var(--hover);
+}
+
+#docEditor .de-fmt-select:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+#docEditor .de-fmt-font {
+  width: 112px;
+  max-width: 128px;
+}
+
+#docEditor .de-fmt-size {
+  width: 78px;
+  font-variant-numeric: tabular-nums;
+}
+
+#docEditor .de-fmt-sep {
+  width: 1px;
+  height: 16px;
+  background: var(--line);
+  margin: 0 2px;
+  flex-shrink: 0;
+}
+
+#docEditor .de-fmt-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--fg);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 0.14s var(--ease), border-color 0.14s var(--ease), color 0.14s var(--ease);
+}
+
+#docEditor .de-fmt-btn:hover:enabled {
+  background: var(--hover);
+}
+
+#docEditor .de-fmt-btn:disabled {
+  opacity: 0.38;
+  cursor: default;
+}
+
+#docEditor .de-fmt-btn.is-active {
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 34%, transparent);
+  color: var(--accent);
+}
+
+#docEditor .de-fmt-b { font-weight: 700; }
+#docEditor .de-fmt-i { font-style: italic; font-family: Georgia, "Times New Roman", serif; font-size: 13.5px; }
+#docEditor .de-fmt-u { text-decoration: underline; text-underline-offset: 2px; }
+#docEditor .de-fmt-sz { font-size: 11.5px; font-weight: 600; letter-spacing: -0.02em; }
+#docEditor .de-fmt-btn svg {
+  width: 14px;
+  height: 14px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+#docEditor .de-excel-fmt {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--line-subtle);
 }
 
 /* Word / Excel editor: range and formula bar, banners, workspace and the Word paragraph list. */
@@ -2005,8 +2146,9 @@ body.inline.deck #viewer{min-height:0}
 <body class="inline">
 <div class="embedbar" id="embedBar"></div>
 <div class="bar top">
-  <button class="icon" id="browse" type="button" hidden>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+  <button class="small browse-back" id="browse" type="button" hidden>
+    <svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
+    <span class="browse-label"></span>
   </button>
   <select id="docs" disabled></select>
   <button class="icon" id="undo" type="button" hidden>
@@ -2139,7 +2281,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
       else firstShow = m;
       return;
     }
-    if (m.type === 'locale') loadLocale().then(() => { renderChrome(); if (hooks.locale) hooks.locale(); });
+    if (m.type === 'locale') loadLocale().then(() => { renderChrome(); window.OfficeFileBrowser?.setup(); if (hooks.locale) hooks.locale(); });
   };
 
   function wake() {
@@ -2475,6 +2617,12 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
   els.zoomIn.onclick = () => { if (zoom < ZOOMS.length - 1) { zoom++; applyZoom(); } };
   els.zoomOut.onclick = () => { if (zoom > 0) { zoom--; applyZoom(); } };
   els.zoomFit.onclick = () => { zoom = 0; applyZoom(); };
+  document.addEventListener('keydown', (event) => {
+    if (event.defaultPrevented || event.isComposing) return;
+    if ((event.metaKey || event.ctrlKey) && !event.altKey && (event.key === 's' || event.key === 'S')) {
+      if (doc && !document.body.classList.contains('browsing')) event.preventDefault();
+    }
+  });
   els.viewer.addEventListener('keydown', (event) => {
     if (!doc || event.defaultPrevented ||
         event.target.closest('input, textarea, select, button, [contenteditable="true"]')) return;
@@ -2635,21 +2783,21 @@ window.createRemotePptTransport = (request, expired) => {
 
 'use strict';
 // File list of the Office 文件 tab. Files other computers shared with this one come first; below
-// them, one folder at a time of the user's home folder (or the task's working folder), with its
-// sub-folders and PowerPoint, Word and Excel files. It opens where the user last was on this
-// computer, or in the home folder when that folder is gone. The chosen file opens in the sidebar
-// editors. Only the task's own sidebar has it; the card and the global shared-files panel keep
-// their fixed files.
+// them, one folder at a time of the user's home folder (or the task's working folder), with
+// common folder shortcuts (Task folder, Desktop, Documents, Downloads, Home), history back / up
+// navigation, type filtering and sorting. The chosen file opens in the sidebar editors, with a
+// clear back button in the top bar to return to the directory.
 
 (() => {
   const P = window.OfficePreview;
   if (!P) return;
   const TEXT = {
     en: {
-      browse: 'Open a file', title: 'Choose a file', search: 'Filter this folder', back: 'Back',
+      browse: 'Back to files', browseLabel: 'Files', title: 'Files', search: 'Filter this folder', clearSearch: 'Clear filter',
+      backToDoc: 'Back to file', historyBack: 'Back',
       loading: 'Loading…', none: 'No folders or Word, Excel or PowerPoint files here.',
       noMatch: 'Nothing here matches.', failed: 'Could not read this folder.', opening: 'Opening…',
-      open: 'Open', up: 'Up one folder', home: 'Home', task: 'Task folder', reload: 'Refresh',
+      open: 'Open', up: 'Up one folder', home: 'Home', task: 'Task', desktop: 'Desktop', documents: 'Documents', downloads: 'Downloads', reload: 'Refresh',
       panelNote: 'Not part of a task: edit by hand here. To ask the AI, right-click a task and choose Office 文件.',
       sharedTitle: 'Shared from other computers',
       from: (device, folder, minutes) => `from ${device} · ${folder ? `in ${folder}` : 'in its task folder'} · ${minutes} min left`,
@@ -2657,12 +2805,25 @@ window.createRemotePptTransport = (request, expired) => {
       truncated: (n) => `Showing the first ${n} items of this folder.`,
       fellBack: 'The last folder is gone; showing your home folder.',
       emptyButton: 'Choose a file', badge: { ppt: 'P', word: 'W', excel: 'X' },
+      filters: { all: 'All', word: 'Word', excel: 'Excel', ppt: 'PPT' },
+      sortLabel: 'Sort by',
+      sorts: { recent: 'Recent', name: 'Name', size: 'Size' },
+      justNow: 'Just now',
+      today: (hm) => `Today ${hm}`,
+      yesterday: (hm) => `Yesterday ${hm}`,
+      counts: (folders, files) => {
+        const parts = [];
+        if (folders) parts.push(`${folders} folder${folders === 1 ? '' : 's'}`);
+        if (files) parts.push(`${files} file${files === 1 ? '' : 's'}`);
+        return parts.join(' · ');
+      },
     },
     zh: {
-      browse: '打开文件', title: '选择文件', search: '在当前文件夹中筛选', back: '返回',
+      browse: '返回文件目录', browseLabel: '目录', title: '文件目录', search: '在当前目录中搜索', clearSearch: '清除搜索',
+      backToDoc: '返回文档', historyBack: '后退',
       loading: '加载中…', none: '这里没有文件夹，也没有 Word、Excel 或 PowerPoint 文件。',
       noMatch: '没有匹配的项目。', failed: '无法读取这个文件夹。', opening: '正在打开…',
-      open: '已打开', up: '上一级', home: '用户目录', task: '任务目录', reload: '刷新',
+      open: '已打开', up: '上一级', home: '用户目录', task: '任务目录', desktop: '桌面', documents: '文稿', downloads: '下载', reload: '刷新',
       panelNote: '这里不属于任何任务，可以手动编辑。要请 AI 修改，请在任务上右键，选「Office 文件」。',
       sharedTitle: '其他电脑共享来的',
       from: (device, folder, minutes) => `来自 ${device} · ${folder ? `位于 ${folder}` : '位于任务目录'} · 还剩 ${minutes} 分钟`,
@@ -2670,19 +2831,44 @@ window.createRemotePptTransport = (request, expired) => {
       truncated: (n) => `只显示这个文件夹的前 ${n} 项。`,
       fellBack: '上次的文件夹已不存在，已回到用户目录。',
       emptyButton: '选择文件', badge: { ppt: 'P', word: 'W', excel: 'X' },
+      filters: { all: '全部', word: 'Word', excel: 'Excel', ppt: 'PPT' },
+      sortLabel: '排序方式',
+      sorts: { recent: '最近修改', name: '按名称', size: '按大小' },
+      justNow: '刚刚',
+      today: (hm) => `今天 ${hm}`,
+      yesterday: (hm) => `昨天 ${hm}`,
+      counts: (folders, files) => {
+        const parts = [];
+        if (folders) parts.push(`${folders} 个文件夹`);
+        if (files) parts.push(`${files} 个文件`);
+        return parts.join(' · ');
+      },
     },
   };
   const T = () => TEXT[P.lang] || TEXT.en;
   const $ = (id) => document.getElementById(id);
   const button = $('browse');
+  const buttonLabel = button.querySelector('.browse-label');
   const panel = $('browser');
-  let folder = null;   // the listed folder: { dir, crumbs, parent, home, workdir, folders, files, truncated, fellBack }
+  const SORT_KEY = 'office-kit-browser-sort';
+  const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+
+  let folder = null;   // the listed folder: { dir, crumbs, parent, home, workdir, shortcuts, folders, files, truncated, fellBack }
   let shared = [];     // files other computers shared with this one; empty when none or unreachable
+  let history = [];    // visited folder paths for Back navigation
+  let histIndex = -1;
   let loadSeq = 0;
   let loading = false;
   let opening = '';
   let query = '';
+  let filterKind = 'all';
+  let sortBy = 'recent';
   let error = '';
+
+  try {
+    const savedSort = localStorage.getItem(SORT_KEY);
+    if (savedSort && ['recent', 'name', 'size'].includes(savedSort)) sortBy = savedSort;
+  } catch { /* no storage */ }
 
   function h(tag, attrs, ...children) {
     const el = document.createElement(tag);
@@ -2695,10 +2881,11 @@ window.createRemotePptTransport = (request, expired) => {
     el.append(...children.filter(Boolean));
     return el;
   }
-  function svg(d) {
+  function svg(d, cls) {
     const el = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
     el.setAttribute('viewBox', '0 0 24 24');
     el.setAttribute('aria-hidden', 'true');
+    if (cls) el.setAttribute('class', cls);
     for (const part of [].concat(d)) {
       const p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
       p.setAttribute('d', part);
@@ -2708,88 +2895,218 @@ window.createRemotePptTransport = (request, expired) => {
   }
   const FOLDER = 'M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z';
   const REVEAL = [FOLDER, 'M10 13h7M14 10l3 3-3 3'];
+  const SEARCH = ['M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z', 'M20 20l-4.2-4.2'];
+  const CLOSE = ['M6 6l12 12', 'M18 6l-12 12'];
 
   const panelKind = () => P.embed?.kind === 'remote-ppt';
   const enabled = () => P.embed?.kind === 'sidebar' || panelKind();
   const isOpen = () => !panel.hidden;
 
-  function when(ms) {
-    const date = new Date(ms);
-    const sameDay = date.toDateString() === new Date().toDateString();
-    return date.toLocaleString(P.lang === 'zh' ? 'zh-CN' : 'en', sameDay
-      ? { hour: '2-digit', minute: '2-digit' } : { year: 'numeric', month: 'numeric', day: 'numeric' });
+  function shortcutLabel(key) {
+    const t = T();
+    return t[key] || key;
   }
+
+  function crumbLabel(crumb, index) {
+    const t = T();
+    if (crumb.name === '~') return t.home;
+    if (index === 1 && folder && folder.crumbs[0] && folder.crumbs[0].name === '~') {
+      const lower = crumb.name.toLowerCase();
+      if (lower === 'desktop') return t.desktop;
+      if (lower === 'documents') return t.documents;
+      if (lower === 'downloads') return t.downloads;
+    }
+    return crumb.name;
+  }
+
+  function when(ms) {
+    if (!ms) return '';
+    const t = T();
+    const now = new Date();
+    const date = new Date(ms);
+    const diff = now.getTime() - date.getTime();
+    if (diff >= 0 && diff < 2 * 60 * 1000) return t.justNow;
+    const locale = P.lang === 'zh' ? 'zh-CN' : 'en';
+    const hm = date.toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' });
+    if (date.toDateString() === now.toDateString()) return t.today(hm);
+    const yest = new Date(now);
+    yest.setDate(now.getDate() - 1);
+    if (date.toDateString() === yest.toDateString()) return t.yesterday(hm);
+    if (date.getFullYear() === now.getFullYear()) {
+      return date.toLocaleDateString(locale, { month: 'short', day: 'numeric' });
+    }
+    return date.toLocaleDateString(locale, { year: 'numeric', month: 'numeric', day: 'numeric' });
+  }
+
   function size(bytes) {
     if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
     return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
   }
 
-  function render() {
+  function updateBrowseButton() {
     const t = T();
     button.title = t.browse;
     button.setAttribute('aria-label', t.browse);
+    if (buttonLabel) buttonLabel.textContent = t.browseLabel;
     button.classList.toggle('on', isOpen());
+  }
+
+  function render() {
+    updateBrowseButton();
     if (!isOpen()) return;
-    const search = panel.querySelector('.fb-search');
-    const focused = document.activeElement === search;
+    const t = T();
+    const prevSearch = panel.querySelector('.fb-search');
+    const focused = document.activeElement === prevSearch;
     const head = h('div', { class: 'fb-head' },
       h('b', { text: t.title }),
-      h('span', { class: 'fb-root' }),
-      P.doc ? h('button', { class: 'small fb-back', type: 'button', title: t.back, onclick: () => close() },
-        svg('M15 6l-6 6 6 6'), t.back) : null);
+      h('span', { class: 'fb-count' }),
+      P.doc ? h('button', {
+        class: 'small fb-back', type: 'button',
+        title: `${t.backToDoc}: ${P.doc.name || ''}`.trim(),
+        onclick: () => close(),
+      }, t.backToDoc, svg('M9 6l6 6-6 6')) : null);
     const nav = h('div', { class: 'fb-nav' });
-    const input = h('input', { class: 'fb-search', type: 'search', placeholder: t.search, 'aria-label': t.search, value: query,
-      oninput: (e) => { query = e.target.value; renderList(); } });
+    const input = h('input', {
+      class: 'fb-search', type: 'text', placeholder: t.search, 'aria-label': t.search, value: query,
+      oninput: (e) => {
+        query = e.target.value;
+        const clr = panel.querySelector('.fb-clear');
+        if (clr) clr.hidden = !query;
+        renderList();
+      },
+    });
+    const clearBtn = h('button', {
+      class: 'fb-clear', type: 'button', title: t.clearSearch, 'aria-label': t.clearSearch, hidden: !query,
+      onclick: () => {
+        query = '';
+        input.value = '';
+        clearBtn.hidden = true;
+        renderList();
+        input.focus();
+      },
+    }, svg(CLOSE));
+    const searchWrap = h('div', { class: 'fb-search-wrap' }, svg(SEARCH, 'fb-search-ico'), input, clearBtn);
+
+    const filters = h('div', { class: 'fb-filters', role: 'tablist' },
+      ...['all', 'word', 'excel', 'ppt'].map((kind) => h('button', {
+        class: `fb-filter${filterKind === kind ? ' on' : ''}`, type: 'button', role: 'tab',
+        'aria-selected': filterKind === kind ? 'true' : 'false',
+        onclick: () => { filterKind = kind; renderTools(); renderList(); },
+      }, t.filters[kind])));
+    const sortSelect = h('select', {
+      class: 'fb-sort', 'aria-label': t.sortLabel, title: t.sortLabel,
+      onchange: (e) => {
+        sortBy = e.target.value;
+        try { localStorage.setItem(SORT_KEY, sortBy); } catch { /* ignore */ }
+        renderList();
+      },
+    }, ...['recent', 'name', 'size'].map((mode) => {
+      const opt = h('option', { value: mode, text: t.sorts[mode] });
+      if (mode === sortBy) opt.selected = true;
+      return opt;
+    }));
+    const tools = h('div', { class: 'fb-tools' }, filters, sortSelect);
+
     const list = h('div', { class: 'fb-list', role: 'list' });
     const note = h('div', { class: 'fb-note', hidden: true });
     const hint = panelKind() ? h('div', { class: 'fb-hint', text: t.panelNote }) : null;
-    panel.replaceChildren(...[head, hint, nav, input, list, note].filter(Boolean));
+    panel.replaceChildren(...[head, hint, nav, searchWrap, tools, list, note].filter(Boolean));
     renderNav();
     renderList();
     if (focused) { input.focus(); input.setSelectionRange(query.length, query.length); }
   }
 
-  /** Up button, the path from the home folder, and shortcuts to the home and task folders. */
+  function renderTools() {
+    const t = T();
+    const tabs = panel.querySelectorAll('.fb-filter');
+    const kinds = ['all', 'word', 'excel', 'ppt'];
+    tabs.forEach((btn, idx) => {
+      const kind = kinds[idx];
+      btn.classList.toggle('on', filterKind === kind);
+      btn.setAttribute('aria-selected', filterKind === kind ? 'true' : 'false');
+      btn.textContent = t.filters[kind];
+    });
+  }
+
+  /** History back, up button, path breadcrumbs, and common folder shortcuts. */
   function renderNav() {
     const t = T();
     const nav = panel.querySelector('.fb-nav');
     if (!nav) return;
     if (!folder) { nav.replaceChildren(); return; }
-    const up = h('button', { class: 'icon fb-up', type: 'button', title: t.up, 'aria-label': t.up,
-      disabled: !folder.parent || loading, onclick: () => go(folder.parent) }, svg('M12 19V5M5 12l7-7 7 7'));
+    const back = h('button', {
+      class: 'icon fb-up', type: 'button', title: t.historyBack, 'aria-label': t.historyBack,
+      disabled: histIndex <= 0 || loading, onclick: () => goBack(),
+    }, svg('M15 6l-6 6 6 6'));
+    const up = h('button', {
+      class: 'icon fb-up', type: 'button', title: t.up, 'aria-label': t.up,
+      disabled: !folder.parent || loading, onclick: () => go(folder.parent),
+    }, svg('M12 19V5M5 12l7-7 7 7'));
     const crumbs = h('div', { class: 'fb-crumbs' });
     folder.crumbs.forEach((c, i) => {
       if (i) crumbs.append(h('span', { class: 'fb-sep', text: '/' }));
       const last = i === folder.crumbs.length - 1;
-      crumbs.append(h('button', { class: `fb-crumb${last ? ' here' : ''}`, type: 'button', title: c.path,
-        disabled: last || loading, onclick: () => go(c.path) }, c.name === '~' ? t.home : c.name));
+      crumbs.append(h('button', {
+        class: `fb-crumb${last ? ' here' : ''}`, type: 'button', title: c.path,
+        disabled: last || loading, onclick: () => go(c.path),
+      }, crumbLabel(c, i)));
     });
+
+    const rawShortcuts = Array.isArray(folder.shortcuts) && folder.shortcuts.length
+      ? folder.shortcuts
+      : [
+          ...(folder.workdir ? [{ key: 'task', path: folder.workdir }] : []),
+          { key: 'home', path: folder.home },
+        ];
+    const shortcuts = panelKind() ? rawShortcuts.filter((s) => s.key !== 'task') : rawShortcuts;
     const chips = h('div', { class: 'fb-chips' },
-      h('button', { class: `fb-chip${folder.dir === folder.home ? ' on' : ''}`, type: 'button', title: folder.home,
-        disabled: loading, onclick: () => go(folder.home) }, t.home),
-      folder.workdir && !panelKind() ? h('button', { class: `fb-chip${folder.dir === folder.workdir ? ' on' : ''}`, type: 'button', title: folder.workdir,
-        disabled: loading, onclick: () => go(folder.workdir) }, t.task) : null);
-    const reload = h('button', { class: 'icon fb-up', type: 'button', title: t.reload, 'aria-label': t.reload,
-      disabled: loading, onclick: () => { loadShared(); go(folder.dir); } },
-    svg(['M20 11a8 8 0 0 0-14.9-4M4 4v4h4', 'M4 13a8 8 0 0 0 14.9 4M20 20v-4h-4']));
-    const finder = h('button', { class: 'icon fb-up', type: 'button', title: t.openFolder, 'aria-label': t.openFolder,
-      onclick: () => reveal(folder.dir) }, svg(REVEAL));
-    nav.replaceChildren(h('div', { class: 'fb-path' }, up, crumbs, finder, reload), chips);
+      ...shortcuts.map((s) => h('button', {
+        class: `fb-chip${folder.dir === s.path ? ' on' : ''}`, type: 'button', title: s.path,
+        disabled: loading, onclick: () => go(s.path),
+      }, shortcutLabel(s.key))));
+
+    const reload = h('button', {
+      class: 'icon fb-up', type: 'button', title: t.reload, 'aria-label': t.reload,
+      disabled: loading, onclick: () => { loadShared(); go(folder.dir, { fromHistory: true }); },
+    }, svg(['M20 11a8 8 0 0 0-14.9-4M4 4v4h4', 'M4 13a8 8 0 0 0 14.9 4M20 20v-4h-4']));
+    const finder = h('button', {
+      class: 'icon fb-up', type: 'button', title: t.openFolder, 'aria-label': t.openFolder,
+      onclick: () => reveal(folder.dir),
+    }, svg(REVEAL));
+    nav.replaceChildren(h('div', { class: 'fb-path' }, back, up, crumbs, finder, reload), chips);
     // Keep the end of a long path in view.
     requestAnimationFrame(() => { crumbs.scrollLeft = crumbs.scrollWidth; });
+  }
+
+  function sortFiles(list) {
+    const copy = list.slice();
+    if (sortBy === 'name') return copy.sort((a, b) => collator.compare(a.name, b.name));
+    if (sortBy === 'size') return copy.sort((a, b) => (b.size - a.size) || collator.compare(a.name, b.name));
+    return copy.sort((a, b) => (b.modifiedAt - a.modifiedAt) || collator.compare(a.name, b.name));
+  }
+
+  function sortFolders(list) {
+    const copy = list.slice();
+    if (sortBy === 'recent') {
+      // Keep alphabetical order for folders (matches Finder/Explorer habit when browsing directories).
+      return copy.sort((a, b) => collator.compare(a.name, b.name));
+    }
+    return copy.sort((a, b) => collator.compare(a.name, b.name));
   }
 
   function renderList() {
     const t = T();
     const list = panel.querySelector('.fb-list');
     const note = panel.querySelector('.fb-note');
+    const countEl = panel.querySelector('.fb-count');
     if (!list) return;
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const match = (text) => words.every((w) => text.toLowerCase().includes(w));
+    const matchKind = (kind) => filterKind === 'all' || kind === filterKind;
     const current = P.doc && P.docs.find((d) => d.docId === P.doc.docId);
     const rows = [];
 
-    const sharedShown = shared.filter((d) => d.expiresAt > Date.now() && match(d.name));
+    const sharedShown = shared.filter((d) => d.expiresAt > Date.now() && match(d.name) && matchKind(d.editor || 'ppt'));
     if (sharedShown.length) {
       rows.push(h('div', { class: 'fb-group', text: t.sharedTitle }));
       rows.push(...sharedShown.map((d) => {
@@ -2798,37 +3115,55 @@ window.createRemotePptTransport = (request, expired) => {
         const device = d.device || String(d.path || '').split(' · ').slice(1).join(' · ') || '';
         const minutes = Math.max(1, Math.round((d.expiresAt - Date.now()) / 60000));
         const sub = t.from(device, d.folder, minutes);
-        return h('button', { class: `fb-row${isCurrent ? ' current' : ''}`, type: 'button', role: 'listitem', title: sub,
-          disabled: Boolean(opening), onclick: () => chooseShared(d) },
+        return h('button', {
+          class: `fb-row${isCurrent ? ' current' : ''}`, type: 'button', role: 'listitem', title: sub,
+          disabled: Boolean(opening), onclick: () => chooseShared(d),
+        },
         h('span', { class: `fb-badge ${kind}`, text: t.badge[kind] }),
         h('span', { class: 'fb-text' }, h('span', { class: 'fb-name', text: d.name }), h('span', { class: 'fb-sub', text: sub })),
         opening === d.docId ? h('span', { class: 'fb-tag', text: t.opening }) : isCurrent ? h('span', { class: 'fb-tag', text: t.open }) : null);
       }));
-      if (folder) rows.push(h('div', { class: 'fb-group', text: folder.crumbs[folder.crumbs.length - 1].name === '~' ? t.home : folder.crumbs[folder.crumbs.length - 1].name }));
+      if (folder) {
+        const lastCrumb = folder.crumbs[folder.crumbs.length - 1];
+        rows.push(h('div', { class: 'fb-group', text: crumbLabel(lastCrumb, folder.crumbs.length - 1) }));
+      }
     }
 
-    if (error) rows.push(h('div', { class: 'fb-msg error', text: error }));
-    else if (!folder || loading) rows.push(h('div', { class: 'fb-msg', text: t.loading }));
-    else {
-      const folders = folder.folders.filter((f) => match(f.name));
-      const files = folder.files.filter((f) => match(f.name));
-      if (!folders.length && !files.length) rows.push(h('div', { class: 'fb-msg', text: words.length ? t.noMatch : t.none }));
-      rows.push(...folders.map((f) => h('button', { class: 'fb-row fb-folder', type: 'button', role: 'listitem', title: f.path,
-        disabled: Boolean(opening), onclick: () => go(f.path) },
+    if (error) {
+      if (countEl) countEl.textContent = '';
+      rows.push(h('div', { class: 'fb-msg error', text: error }));
+    } else if (!folder || loading) {
+      if (countEl) countEl.textContent = '';
+      rows.push(h('div', { class: 'fb-msg', text: t.loading }));
+    } else {
+      const folders = sortFolders(folder.folders.filter((f) => match(f.name)));
+      const files = sortFiles(folder.files.filter((f) => matchKind(f.kind) && match(f.name)));
+      if (countEl) countEl.textContent = t.counts(folders.length, files.length);
+      if (!folders.length && !files.length) {
+        rows.push(h('div', { class: 'fb-msg', text: (words.length || filterKind !== 'all') ? t.noMatch : t.none }));
+      }
+      rows.push(...folders.map((f) => h('button', {
+        class: 'fb-row fb-folder', type: 'button', role: 'listitem', title: f.path,
+        disabled: Boolean(opening), onclick: () => go(f.path),
+      },
       h('span', { class: 'fb-ficon' }, svg(FOLDER)),
       h('span', { class: 'fb-text' }, h('span', { class: 'fb-name', text: f.name })),
       h('span', { class: 'fb-chev' }, svg('M9 6l6 6-6 6')))));
       rows.push(...files.map((f) => {
         const isCurrent = Boolean(current && !current.remote && current.path === f.display);
-        const sub = [when(f.modifiedAt), size(f.size)].join(' · ');
+        const sub = [when(f.modifiedAt), size(f.size)].filter(Boolean).join(' · ');
         return h('div', { class: 'fb-item', role: 'listitem' },
-          h('button', { class: `fb-row${isCurrent ? ' current' : ''}`, type: 'button', title: f.display,
-            disabled: Boolean(opening), onclick: () => choose(f) },
+          h('button', {
+            class: `fb-row${isCurrent ? ' current' : ''}`, type: 'button', title: f.display,
+            disabled: Boolean(opening), onclick: () => choose(f),
+          },
           h('span', { class: `fb-badge ${f.kind}`, text: t.badge[f.kind] }),
           h('span', { class: 'fb-text' }, h('span', { class: 'fb-name', text: f.name }), h('span', { class: 'fb-sub', text: sub })),
           opening === f.path ? h('span', { class: 'fb-tag', text: t.opening }) : isCurrent ? h('span', { class: 'fb-tag', text: t.open }) : null),
-          h('button', { class: 'icon fb-reveal', type: 'button', title: t.reveal, 'aria-label': `${t.reveal}: ${f.name}`,
-            onclick: () => reveal(f.path) }, svg(REVEAL)));
+          h('button', {
+            class: 'icon fb-reveal', type: 'button', title: t.reveal, 'aria-label': `${t.reveal}: ${f.name}`,
+            onclick: () => reveal(f.path),
+          }, svg(REVEAL)));
       }));
     }
     list.replaceChildren(...rows);
@@ -2840,19 +3175,30 @@ window.createRemotePptTransport = (request, expired) => {
   }
 
   /** List `dir`; without one, the folder the user was last in on this computer. */
-  async function go(dir) {
+  async function go(dir, opts) {
+    const options = opts || {};
     const mine = ++loadSeq;
     loading = true;
     error = '';
     query = '';
     const search = panel.querySelector('.fb-search');
     if (search) search.value = '';
+    const clr = panel.querySelector('.fb-clear');
+    if (clr) clr.hidden = true;
     renderNav();
     renderList();
     try {
       const data = await P.ask('files', dir ? { path: dir } : {});
       if (mine !== loadSeq) return;
       folder = data;
+      if (!options.fromHistory && data && data.dir) {
+        if (history[histIndex] !== data.dir) {
+          history = history.slice(0, histIndex + 1);
+          history.push(data.dir);
+          if (history.length > 50) history.shift();
+          histIndex = history.length - 1;
+        }
+      }
     } catch (e) {
       if (mine !== loadSeq) return;
       error = (e && e.message) || T().failed;
@@ -2866,20 +3212,27 @@ window.createRemotePptTransport = (request, expired) => {
     }
   }
 
+  function goBack() {
+    if (histIndex <= 0 || loading) return;
+    histIndex -= 1;
+    return go(history[histIndex], { fromHistory: true });
+  }
+
   function loadShared() {
     // Shares arrive over device sync and may take a few seconds; the folder shows first.
     P.ask('shared', {}).then((data) => { shared = data.docs || []; }, () => { shared = []; }).finally(renderList);
   }
 
-  /** Show the list where the user left it; it is read again each time, since files change. */
-  function open() {
+  /** Show the list where the user left it (or in `targetDir`); read again each time, since files change. */
+  function open(targetDir) {
     if (!enabled()) return;
     query = '';
     document.body.classList.add('browsing');
     panel.hidden = false;
     render();
     loadShared();
-    return go(folder ? folder.dir : '');
+    const dir = typeof targetDir === 'string' && targetDir ? targetDir : (folder ? folder.dir : '');
+    return go(dir, { fromHistory: Boolean(!targetDir && folder && history[histIndex] === folder.dir) });
   }
 
   function close() {
@@ -2918,7 +3271,29 @@ window.createRemotePptTransport = (request, expired) => {
 
   button.addEventListener('click', () => (isOpen() ? close() : open()));
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && isOpen() && P.doc) { e.preventDefault(); close(); }
+    if (!isOpen()) return;
+    if (e.key === 'Escape') {
+      if (query) {
+        e.preventDefault();
+        query = '';
+        const search = panel.querySelector('.fb-search');
+        if (search) search.value = '';
+        const clr = panel.querySelector('.fb-clear');
+        if (clr) clr.hidden = true;
+        renderList();
+        return;
+      }
+      if (P.doc) { e.preventDefault(); close(); }
+      return;
+    }
+    const inInput = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
+    if (!inInput && e.altKey && e.key === 'ArrowLeft' && histIndex > 0) {
+      e.preventDefault();
+      goBack();
+    } else if (!inInput && e.altKey && e.key === 'ArrowUp' && folder && folder.parent) {
+      e.preventDefault();
+      go(folder.parent);
+    }
   });
 
   // A "Choose a file" button on the empty page.
@@ -2927,7 +3302,9 @@ window.createRemotePptTransport = (request, expired) => {
 
   window.OfficeFileBrowser = {
     open, close, isOpen,
-    /** Called by task.js once the page knows what it is. */
+    backToFiles: open,
+    backToFile: close,
+    /** Called by task.js once the page knows what it is (and on locale updates). */
     setup() {
       button.hidden = !enabled();
       emptyButton.hidden = !enabled();
@@ -2972,7 +3349,9 @@ const TEXT = {
     locked: { footer: 'Footer locked', special: 'Not editable' },
     fixedParas: 'Keep paragraph count (animated).',
     editTitle: (n, name) => `Slide ${n} · ${name}`,
-    save: 'Save', saving: 'Saving…', saved: (p) => `Saved to ${p}`,
+    save: 'Save', saving: 'Saving…', saved: (p) => `Saved to ${p}`, alreadySaved: 'All changes saved',
+    fmtFont: 'Font family', fmtSize: 'Font size', fmtBold: 'Bold', fmtItalic: 'Italic', fmtUnderline: 'Underline',
+    fmtGrow: 'Increase font size', fmtShrink: 'Decrease font size', fmtDefaultFont: 'Default',
     askAi: 'Ask AI', askTitle: (n) => `Slide ${n}`,
     askPlaceholder: 'Describe changes for this slide…',
     send: 'Send', cancel: 'Cancel', sending: 'Sending…',
@@ -3038,7 +3417,9 @@ const TEXT = {
     locked: { footer: '页脚不可编辑', special: '暂不支持编辑' },
     fixedParas: '含段落动画，请保持段落数不变。',
     editTitle: (n, name) => `第 ${n} 页 · ${name}`,
-    save: '保存', saving: '保存中…', saved: (p) => `已保存到 ${p}`,
+    save: '保存', saving: '保存中…', saved: (p) => `已保存到 ${p}`, alreadySaved: '已是最新，无需保存',
+    fmtFont: '字体', fmtSize: '字号', fmtBold: '加粗', fmtItalic: '斜体', fmtUnderline: '下划线',
+    fmtGrow: '增大字号', fmtShrink: '减小字号', fmtDefaultFont: '默认字体',
     askAi: 'AI 修改', askTitle: (n) => `第 ${n} 页`,
     askPlaceholder: '说明如何修改本页…',
     send: '发送', cancel: '取消', sending: '发送中…',
@@ -3098,6 +3479,9 @@ const TEXT = {
 };
 let T = TEXT.en;
 const syncLang = () => { T = TEXT[P.lang] || TEXT.en; };
+const IS_MAC = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+const MOD_KEY = IS_MAC ? '⌘' : 'Ctrl+';
+const SAVE_SHORTCUT = IS_MAC ? '⌘S' : 'Ctrl+S';
 
 // ---- ui/deck/state.js
 
@@ -4014,6 +4398,41 @@ const step = (delta) => {
 
 // ------------------------------------------------------------------ editing a text box
 
+const DECK_FONTS = [
+  '微软雅黑', '苹方', '宋体', '黑体', '楷体', '仿宋',
+  'Calibri', 'Arial', 'Times New Roman', 'Georgia', 'Helvetica', 'Cambria', 'Consolas', 'Courier New',
+];
+const DECK_SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 44, 48, 54, 60, 66, 72, 80, 88, 96];
+const DECK_ZH_SIZE_LABELS = { 42: '初号', 36: '小初', 26: '一号', 24: '小一', 22: '二号', 18: '小二', 16: '三号', 15: '小三', 14: '四号', 12: '小四', 10.5: '五号', 9: '小五' };
+let activeDeckFmt = null;
+
+function deckFontFamily(name) {
+  if (!name) return '';
+  const safe = String(name).replace(/["\\]/g, '');
+  if (/[\u4e00-\u9fff]/.test(safe) || /Microsoft YaHei|SimSun|SimHei|PingFang|KaiTi|FangSong/i.test(safe)) {
+    return `"${safe}", "PingFang SC", "Microsoft YaHei", sans-serif`;
+  }
+  return `"${safe}", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+}
+
+function deckStepSize(cur, dir) {
+  const n = Number(cur) || 18;
+  if (dir > 0) {
+    const next = DECK_SIZES.find((s) => s > n + 0.05);
+    return next || Math.min(200, Math.round(n + 2));
+  }
+  for (let i = DECK_SIZES.length - 1; i >= 0; i--) {
+    if (DECK_SIZES[i] < n - 0.05) return DECK_SIZES[i];
+  }
+  return Math.max(6, Math.round(n - 1));
+}
+
+function deckFormatSizeLabel(pt) {
+  const num = Number.isInteger(pt) ? String(pt) : String(Math.round(pt * 10) / 10);
+  if (P.lang === 'zh' && DECK_ZH_SIZE_LABELS[pt]) return `${num} (${DECK_ZH_SIZE_LABELS[pt]})`;
+  return num;
+}
+
 async function editShape(shapeId) {
   const meta = current();
   const model = meta && models.get(meta.slideId);
@@ -4027,6 +4446,23 @@ async function editShape(shapeId) {
     status(deck.readOnly ? T.readOnly : T.locked[shape.reason] || T.locked.special);
     return;
   }
+  const baseStyle = (shape.style && typeof shape.style === 'object') ? { ...shape.style } : {};
+  const stylePatch = {};
+  const effectiveStyle = () => ({ ...baseStyle, ...stylePatch });
+  const cleanStyleOut = () => {
+    const out = {};
+    for (const key of ['b', 'i', 'u', 'sz', 'f']) {
+      if (!(key in stylePatch)) continue;
+      const val = stylePatch[key];
+      const base = baseStyle[key];
+      const sameVal = key === 'b' || key === 'i' || key === 'u'
+        ? Boolean(val) === Boolean(base)
+        : val === base;
+      if (!sameVal) out[key] = val;
+    }
+    return Object.keys(out).length ? out : null;
+  };
+
   const body = h('div', { class: 'sbody', contenteditable: 'true', spellcheck: 'false', role: 'textbox', 'aria-multiline': 'true', 'aria-label': name });
   fillBody(body, original(shape), shape.paragraphs.map((p) => p.level));
   body.addEventListener('beforeinput', (e) => { if (/^format/.test(e.inputType)) e.preventDefault(); });
@@ -4034,29 +4470,124 @@ async function editShape(shapeId) {
     e.preventDefault();
     document.execCommand('insertText', false, (e.clipboardData && e.clipboardData.getData('text/plain')) || '');
   });
-  const saveBtn = h('button', { type: 'button', class: 'primary', text: T.save, disabled: true });
-  const cancelBtn = h('button', { type: 'button', text: T.cancel, 'data-cancel': '', onclick: closeDialog });
+  const saveBtn = h('button', { type: 'button', class: 'primary', 'data-role': 'deck-save', title: `${T.save} (${SAVE_SHORTCUT})`, text: T.save, disabled: true });
+  const cancelBtn = h('button', { type: 'button', text: T.cancel, 'data-cancel': '', onclick: () => { activeDeckFmt = null; closeDialog(); } });
   const askBtn = !deck.remote ? h('button', {
     type: 'button', class: 'ghost push-left',
-    onclick: () => { closeDialog(); openPop(meta.slideId, shapeId, 'chat'); },
+    onclick: () => { activeDeckFmt = null; closeDialog(); openPop(meta.slideId, shapeId, 'chat'); },
   }, iconEl('btnSpark'), T.menuAsk) : null;
-  body.addEventListener('input', () => {
-    const unchanged = same(readBody(body), original(shape));
+
+  const syncDirty = () => {
+    const unchanged = same(readBody(body), original(shape)) && !cleanStyleOut();
     saveBtn.disabled = unchanged;
     if (askBtn) askBtn.disabled = !unchanged;
-  });
+  };
+
+  // Formatting bar (font family, size, A+/A-, bold, italic, underline).
+  const fontSel = h('select', { class: 'dfmt-font', title: T.fmtFont, 'aria-label': T.fmtFont });
+  const sizeSel = h('select', { class: 'dfmt-size', title: T.fmtSize, 'aria-label': T.fmtSize });
+  const growBtn = h('button', { type: 'button', class: 'dfmt-btn dfmt-sz', title: `${T.fmtGrow} (${MOD_KEY}Shift+> / ${MOD_KEY}])`, text: 'A+' });
+  const shrinkBtn = h('button', { type: 'button', class: 'dfmt-btn dfmt-sz', title: `${T.fmtShrink} (${MOD_KEY}Shift+< / ${MOD_KEY}[)`, text: 'A-' });
+  const boldBtn = h('button', { type: 'button', class: 'dfmt-btn dfmt-b', title: `${T.fmtBold} (${MOD_KEY}B)`, text: 'B' });
+  const italicBtn = h('button', { type: 'button', class: 'dfmt-btn dfmt-i', title: `${T.fmtItalic} (${MOD_KEY}I)`, text: 'I' });
+  const underlineBtn = h('button', { type: 'button', class: 'dfmt-btn dfmt-u', title: `${T.fmtUnderline} (${MOD_KEY}U)`, text: 'U' });
+
+  const syncFmtUi = () => {
+    const cur = effectiveStyle();
+    // Apply live visual preview to the editor body.
+    body.style.fontWeight = cur.b ? '700' : '';
+    body.style.fontStyle = cur.i ? 'italic' : '';
+    body.style.textDecoration = cur.u ? 'underline' : '';
+    body.style.fontFamily = cur.f ? deckFontFamily(cur.f) : '';
+    if (cur.sz) {
+      body.style.fontSize = `${Math.min(28, Math.max(11, Math.round(cur.sz * 0.85 * 10) / 10))}px`;
+    } else {
+      body.style.fontSize = '';
+    }
+    // Sync font select
+    const fonts = cur.f && !DECK_FONTS.includes(cur.f) ? [cur.f, ...DECK_FONTS] : DECK_FONTS;
+    fontSel.replaceChildren(
+      h('option', { value: '', text: T.fmtDefaultFont }),
+      ...fonts.map((name) => h('option', { value: name, text: name })),
+    );
+    fontSel.value = cur.f || '';
+    // Sync size select
+    const sizes = cur.sz && !DECK_SIZES.includes(cur.sz) ? [cur.sz, ...DECK_SIZES].sort((a, b) => a - b) : DECK_SIZES;
+    sizeSel.replaceChildren(
+      ...(!cur.sz ? [h('option', { value: '', text: '—' })] : []),
+      ...sizes.map((pt) => h('option', { value: String(pt), text: deckFormatSizeLabel(pt) })),
+    );
+    sizeSel.value = cur.sz ? String(cur.sz) : '';
+    boldBtn.classList.toggle('is-active', Boolean(cur.b));
+    italicBtn.classList.toggle('is-active', Boolean(cur.i));
+    underlineBtn.classList.toggle('is-active', Boolean(cur.u));
+    boldBtn.setAttribute('aria-pressed', cur.b ? 'true' : 'false');
+    italicBtn.setAttribute('aria-pressed', cur.i ? 'true' : 'false');
+    underlineBtn.setAttribute('aria-pressed', cur.u ? 'true' : 'false');
+  };
+
+  const applyFmt = (action, value) => {
+    const cur = effectiveStyle();
+    if (action === 'bold') stylePatch.b = !cur.b;
+    else if (action === 'italic') stylePatch.i = !cur.i;
+    else if (action === 'underline') stylePatch.u = !cur.u;
+    else if (action === 'grow') stylePatch.sz = deckStepSize(cur.sz || 18, 1);
+    else if (action === 'shrink') stylePatch.sz = deckStepSize(cur.sz || 18, -1);
+    else if (action === 'grow1') stylePatch.sz = Math.min(200, Math.round(((cur.sz || 18) + 1) * 10) / 10);
+    else if (action === 'shrink1') stylePatch.sz = Math.max(6, Math.round(((cur.sz || 18) - 1) * 10) / 10);
+    else if (action === 'size') {
+      const sz = Number(value);
+      if (Number.isFinite(sz) && sz >= 6 && sz <= 200) stylePatch.sz = Math.round(sz * 10) / 10;
+    } else if (action === 'font') {
+      const f = String(value || '').trim();
+      if (f) stylePatch.f = f;
+      else delete stylePatch.f;
+    }
+    syncFmtUi();
+    syncDirty();
+  };
+
+  for (const btn of [growBtn, shrinkBtn, boldBtn, italicBtn, underlineBtn]) {
+    btn.addEventListener('mousedown', (e) => e.preventDefault());
+  }
+  fontSel.addEventListener('change', () => { applyFmt('font', fontSel.value); body.focus(); });
+  sizeSel.addEventListener('change', () => { applyFmt('size', sizeSel.value); body.focus(); });
+  growBtn.addEventListener('click', () => applyFmt('grow'));
+  shrinkBtn.addEventListener('click', () => applyFmt('shrink'));
+  boldBtn.addEventListener('click', () => applyFmt('bold'));
+  italicBtn.addEventListener('click', () => applyFmt('italic'));
+  underlineBtn.addEventListener('click', () => applyFmt('underline'));
+
+  const fmtBar = h('div', { class: 'dfmt', role: 'toolbar', 'aria-label': T.fmtFont },
+    fontSel,
+    sizeSel,
+    growBtn,
+    shrinkBtn,
+    h('span', { class: 'dfmt-sep', 'aria-hidden': 'true' }),
+    boldBtn,
+    italicBtn,
+    underlineBtn,
+  );
+  syncFmtUi();
+
+  body.addEventListener('input', syncDirty);
   body.addEventListener('keydown', (e) => {
-    if ((e.metaKey || e.ctrlKey) && (e.key === 'Enter' || e.key.toLowerCase() === 's')) { e.preventDefault(); saveBtn.click(); }
+    if (e.isComposing) return;
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); saveBtn.click(); }
   });
   saveBtn.addEventListener('click', async () => {
     const paragraphs = readBody(body);
-    if (same(paragraphs, original(shape))) { closeDialog(); return; }
+    const styleOut = cleanStyleOut();
+    if (same(paragraphs, original(shape)) && !styleOut) { activeDeckFmt = null; closeDialog(); return; }
     saveBtn.disabled = true;
     cancelBtn.disabled = true;
-    await saveShape(meta.slideId, model.version, shapeId, paragraphs);
+    activeDeckFmt = null;
+    await saveShape(meta.slideId, model.version, shapeId, paragraphs, styleOut);
   });
+  activeDeckFmt = { body, applyFmt };
   showDialog([
     h('p', { class: 't', text: T.editTitle(meta.number, name) }),
+    fmtBar,
     body,
     shape.fixedParagraphs ? h('p', { class: 'scope', text: T.fixedParas }) : null,
     h('div', { class: 'actions' }, askBtn, cancelBtn, saveBtn),
@@ -4071,10 +4602,12 @@ async function editShape(shapeId) {
   sel.addRange(range);
 }
 
-async function saveShape(slideId, baseVersion, shapeId, paragraphs) {
+async function saveShape(slideId, baseVersion, shapeId, paragraphs, style) {
   status(T.saving, false, null, 0);
   try {
-    const r = await P.ask('deck-save', { docId: deckId(), slideId, baseVersion, changes: [{ shapeId, paragraphs }] });
+    const change = { shapeId, paragraphs };
+    if (style && Object.keys(style).length) change.style = style;
+    const r = await P.ask('deck-save', { docId: deckId(), slideId, baseVersion, changes: [change] });
     closeDialog();
     await loadState();
     renderList();
@@ -4088,6 +4621,67 @@ async function saveShape(slideId, baseVersion, shapeId, paragraphs) {
     } else status(error.message || P.t.failed, true);
   }
 }
+
+// Global PowerPoint shortcuts: Ctrl/Cmd+S, formatting inside the shape editor, undo, Enter to edit, and slide arrows.
+document.addEventListener('keydown', (e) => {
+  if (!active || document.body.classList.contains('browsing') || e.isComposing) return;
+  const mod = (e.metaKey || e.ctrlKey) && !e.altKey;
+  if (mod && (e.key === 's' || e.key === 'S')) {
+    e.preventDefault();
+    e.stopPropagation();
+    const saveBtn = !modal.hidden && dialog.querySelector('[data-role="deck-save"]');
+    if (saveBtn) {
+      if (!saveBtn.disabled) saveBtn.click();
+      else status(T.alreadySaved, false, null, 2000);
+      return;
+    }
+    if (deck && deck.readOnly) status(T.readOnly, true);
+    else status(T.alreadySaved, false, null, 2000);
+    return;
+  }
+  // Formatting shortcuts inside the shape editor dialog (consistent with PowerPoint).
+  if (!modal.hidden && activeDeckFmt && dialog.contains(activeDeckFmt.body) && mod) {
+    const lower = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    let action = null;
+    if (!e.shiftKey && lower === 'b') action = 'bold';
+    else if (!e.shiftKey && lower === 'i') action = 'italic';
+    else if (!e.shiftKey && lower === 'u') action = 'underline';
+    else if (e.shiftKey && (e.key === '>' || e.code === 'Period')) action = 'grow';
+    else if (e.shiftKey && (e.key === '<' || e.code === 'Comma')) action = 'shrink';
+    else if (!e.shiftKey && (e.key === ']' || e.code === 'BracketRight')) action = 'grow1';
+    else if (!e.shiftKey && (e.key === '[' || e.code === 'BracketLeft')) action = 'shrink1';
+    if (action) {
+      e.preventDefault();
+      e.stopPropagation();
+      activeDeckFmt.applyFmt(action);
+    }
+    return;
+  }
+  if (!modal.hidden) return;
+  const target = e.target;
+  const inInput = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable);
+  if (inInput) return;
+  if (mod && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
+    if (deck && !deck.readOnly && deck.undo) {
+      e.preventDefault();
+      e.stopPropagation();
+      undo();
+    }
+    return;
+  }
+  if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+    if (e.key === 'Enter' && selectedShape && (!target || !target.closest('button, a'))) {
+      e.preventDefault();
+      editShape(selectedShape);
+    } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+      e.preventDefault();
+      hooks.step(-1);
+    } else if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+      e.preventDefault();
+      hooks.step(1);
+    }
+  }
+}, true);
 
 // Remember the text the user selects while editing a box (for "Ask AI").
 document.addEventListener('selectionchange', () => {
@@ -4514,6 +5108,7 @@ const TEXT = {
     save: 'Save',
     saving: 'Saving…',
     saved: (p) => (p ? `Saved to ${p}` : 'Saved'),
+    alreadySaved: 'All changes saved',
     revert: 'Revert',
     reverted: 'Reverted',
     undo: 'Undo',
@@ -4540,9 +5135,21 @@ const TEXT = {
     emptySheet: 'No cells in this range.',
     wordPlainHint: 'Line breaks replaced with spaces.',
     wordEnterHint: 'Paragraphs cannot be added or split here; Enter moves to the next one.',
+    fmtFont: 'Font family',
+    fmtSize: 'Font size',
+    fmtBold: 'Bold',
+    fmtItalic: 'Italic',
+    fmtUnderline: 'Underline',
+    fmtGrow: 'Increase font size',
+    fmtShrink: 'Decrease font size',
+    fmtAlignLeft: 'Align left',
+    fmtAlignCenter: 'Align center',
+    fmtAlignRight: 'Align right',
+    fmtDefaultFont: 'Default',
+    fmtMixed: 'Mixed',
     wholeDoc: 'Whole document',
     image: 'Image',
-    imageUnsupported: (type) => `${type} vector picture cannot be displayed here`,
+    imageUnsupported: (type) => `${type} image cannot be displayed here`,
     object: 'Object',
     viewBefore: (label) => `Back to ${label}`,
     viewAfter: (label) => `Continue: ${label}`,
@@ -4628,6 +5235,7 @@ const TEXT = {
     save: '保存',
     saving: '保存中…',
     saved: (p) => (p ? `已保存到 ${p}` : '已保存'),
+    alreadySaved: '已是最新，无需保存',
     revert: '还原',
     reverted: '已还原',
     undo: '撤销',
@@ -4654,9 +5262,21 @@ const TEXT = {
     emptySheet: '当前区域无单元格。',
     wordPlainHint: '已将换行替换为空格。',
     wordEnterHint: '这里不能新增或拆分段落，回车会跳到下一段。',
+    fmtFont: '字体',
+    fmtSize: '字号',
+    fmtBold: '加粗',
+    fmtItalic: '斜体',
+    fmtUnderline: '下划线',
+    fmtGrow: '增大字号',
+    fmtShrink: '减小字号',
+    fmtAlignLeft: '左对齐',
+    fmtAlignCenter: '居中对齐',
+    fmtAlignRight: '右对齐',
+    fmtDefaultFont: '默认字体',
+    fmtMixed: '多种',
     wholeDoc: '全文',
     image: '图片',
-    imageUnsupported: (type) => `暂不支持在侧栏显示 ${type} 矢量图`,
+    imageUnsupported: (type) => `暂不支持在侧栏显示 ${type} 格式图片`,
     object: '对象',
     viewBefore: (label) => `回到${label}`,
     viewAfter: (label) => `继续：${label}`,
@@ -4739,6 +5359,9 @@ const TEXT = {
 
 let T = TEXT.en;
 const syncLang = () => { T = TEXT[P.lang] || TEXT.en; };
+const IS_MAC = /Mac|iPhone|iPad|iPod/i.test(navigator.platform || navigator.userAgent || '');
+const MOD_KEY = IS_MAC ? '⌘' : 'Ctrl+';
+const SAVE_SHORTCUT = IS_MAC ? '⌘S' : 'Ctrl+S';
 
 const ICONS = {
   spark: '<svg class="de-spark" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z"/></svg>',
@@ -4748,6 +5371,9 @@ const ICONS = {
   down: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>',
   undo: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
   lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+  alignLeft: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h14"/></svg>',
+  alignCenter: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M7 12h10M5 18h14"/></svg>',
+  alignRight: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M10 12h10M6 18h14"/></svg>',
   save: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>',
 };
 
@@ -4782,12 +5408,13 @@ const autoGrow = (area, maxH) => {
 // Root container inside #viewer (all CSS is scoped to #docEditor).
 const root = h('div', { id: 'docEditor', hidden: true });
 const toolbarEl = h('div', { class: 'de-toolbar' });
+const wordBarEl = h('div', { class: 'de-word-bar', hidden: true });
 const excelBarEl = h('div', { class: 'de-excel-bar', hidden: true });
 const bannersEl = h('div', { class: 'de-banners' });
 const workspaceEl = h('div', { class: 'de-workspace' });
 const sheetTabsEl = h('div', { class: 'de-sheet-tabs', hidden: true });
 const aiEl = h('div', { class: 'de-ai' });
-root.append(toolbarEl, excelBarEl, bannersEl, workspaceEl, sheetTabsEl, aiEl);
+root.append(toolbarEl, wordBarEl, excelBarEl, bannersEl, workspaceEl, sheetTabsEl, aiEl);
 els.viewer.append(root);
 
 // ------------------------------------------------------------------ state
@@ -4798,6 +5425,9 @@ let currentUnitId = null;
 let currentRange = DEFAULT_RANGE;
 const sheetRanges = new Map(); // unitId -> last range string
 const drafts = new Map();      // itemId -> draft string value
+const formatDrafts = new Map(); // Word itemId -> Array<{ text, style }> rich-run formatting drafts
+const cellStyleDrafts = new Map(); // Excel cellId -> { b?, i?, u?, sz?, f?, ha? }
+let savedWordSel = null;       // { itemId, start, end } preserved across toolbar select focus
 let selectedId = null;         // currently focused/selected paragraph or cell id
 let editingCellId = null;      // Excel inline editing cell id
 let cellPreEditVal = '';
@@ -4821,7 +5451,25 @@ let modalOpenByUs = false;
 let savedStageHidden = false;
 let savedZoomHidden = [false, false, false];
 
-// References to live Excel formula bar elements to avoid clobbering focus on updates.
+// References to live Word formatting toolbar elements.
+let wordFontSelectEl = null;
+let wordSizeSelectEl = null;
+let wordBoldBtn = null;
+let wordItalicBtn = null;
+let wordUnderlineBtn = null;
+let wordGrowBtn = null;
+let wordShrinkBtn = null;
+
+// References to live Excel formatting & formula bar elements to avoid clobbering focus on updates.
+let excelFmtBarEl = null;
+let excelFontSelectEl = null;
+let excelSizeSelectEl = null;
+let excelGrowBtn = null;
+let excelShrinkBtn = null;
+let excelBoldBtn = null;
+let excelItalicBtn = null;
+let excelUnderlineBtn = null;
+let excelAlignBtns = {};
 let rangeInputEl = null;
 let rangeBarEl = null;
 let rangeMetaEl = null;
@@ -4920,8 +5568,10 @@ const docIdOf = () => (docState && docState.docId) || (P.doc && P.doc.docId);
 const isWord = () => (docState && docState.kind === 'word') || (currentUnit && currentUnit.kind === 'word');
 const isExcel = () => (docState && docState.kind === 'excel') || (currentUnit && currentUnit.kind === 'excel');
 const isWritable = () => Boolean(docState && !docState.readOnly);
-// A file shared from another computer: edit, save and undo only; AI requests stay with its source task.
+// A file without a local task (global Office panel or shared from another computer): no AI requests.
 const isRemote = () => Boolean((docState && docState.remote) || (P.embed && P.embed.kind === 'remote-ppt'));
+// A file shared from another computer over device sync (media chunks stay on the source computer).
+const isShared = () => Boolean(docState && docState.shared);
 const canAsk = () => isWritable() && !isRemote();
 
 // Word's page view (docState.units) may span several of the AI's sections (docState.sections).
@@ -4967,6 +5617,21 @@ function valueOf(id) {
   if (drafts.has(id)) return drafts.get(id);
   const it = itemById(id);
   return it ? it.value : '';
+}
+
+function dirtyItemCount() {
+  const ids = new Set(drafts.keys());
+  for (const id of formatDrafts.keys()) ids.add(id);
+  for (const id of cellStyleDrafts.keys()) ids.add(id);
+  return ids.size;
+}
+function isItemDirty(id) {
+  return drafts.has(id) || formatDrafts.has(id) || cellStyleDrafts.has(id);
+}
+function clearAllDrafts() {
+  drafts.clear();
+  formatDrafts.clear();
+  cellStyleDrafts.clear();
 }
 
 function setDraft(id, nextValue) {
@@ -5093,7 +5758,8 @@ function refreshProgressLabels() {
 // ------------------------------------------------------------------ Draft protection
 async function confirmDiscardDrafts(options) {
   const opts = options || {};
-  if (drafts.size === 0) return true;
+  const count = dirtyItemCount();
+  if (count === 0) return true;
   const buttons = [];
   if (opts.allowSave !== false && isWritable()) {
     buttons.push({ label: T.saveAndContinue, value: 'save', primary: true });
@@ -5103,21 +5769,22 @@ async function confirmDiscardDrafts(options) {
 
   const choice = await dialogAsk(
     opts.title || T.unsavedTitle,
-    opts.body || T.unsavedBody(drafts.size),
+    opts.body || T.unsavedBody(count),
     buttons,
   );
   if (choice === 'stay') return false;
   if (choice === 'save') {
     return await saveEdits();
   }
-  drafts.clear();
+  clearAllDrafts();
   externalChanged = false;
   renderToolbar();
+  syncWordFormatBar();
   return true;
 }
 
 window.addEventListener('beforeunload', (e) => {
-  if (active && drafts.size > 0) {
+  if (active && dirtyItemCount() > 0) {
     e.preventDefault();
     e.returnValue = '';
   }
@@ -5170,7 +5837,7 @@ async function loadUnit(unitId, range, opts) {
       currentRange = model.range || targetRange || DEFAULT_RANGE;
       sheetRanges.set(model.id, currentRange);
     }
-    if (!options.keepDrafts) drafts.clear();
+    if (!options.keepDrafts) clearAllDrafts();
     externalChanged = false;
     loadError = null;
 
@@ -5199,7 +5866,8 @@ async function loadUnit(unitId, range, opts) {
   }
 }
 
-async function saveEdits() {
+async function saveEdits(options) {
+  const opts = options || {};
   if (!active || !docState || !currentUnit || saving) return false;
   if (!isWritable()) {
     status(T.readOnly, true);
@@ -5207,9 +5875,18 @@ async function saveEdits() {
   }
   commitActiveCellEdit(false);
   const edits = [];
-  for (const [id, val] of drafts.entries()) {
+  const dirtyIds = new Set(drafts.keys());
+  for (const id of formatDrafts.keys()) dirtyIds.add(id);
+  for (const id of cellStyleDrafts.keys()) dirtyIds.add(id);
+  for (const id of dirtyIds) {
     const orig = itemById(id);
-    if (!orig || !orig.editable || orig.value === val) continue;
+    if (!orig || !orig.editable) continue;
+    const hasFormat = isWord() && formatDrafts.has(id);
+    const hasCellStyle = isExcel() && cellStyleDrafts.has(id);
+    const rawRuns = hasFormat ? formatDrafts.get(id) : null;
+    const rawVal = hasFormat ? rawRuns.map((r) => r.text).join('') : drafts.get(id);
+    const val = rawVal !== undefined ? rawVal : orig.value;
+    if (!hasFormat && !hasCellStyle && orig.value === val) continue;
     if (val.length > MAX_VALUE_LEN) {
       status(`${id}: ${T.tooLong}`, true);
       focusItem(id);
@@ -5220,17 +5897,28 @@ async function saveEdits() {
       focusItem(id);
       return false;
     }
-    edits.push({ id, value: isWord() ? val.replace(/[\r\n\t]+/g, ' ') : val });
+    const cleanVal = isWord() ? val.replace(/[\r\n\t]+/g, ' ') : val;
+    if (hasFormat) {
+      const cleanedRuns = serializeRunsForSave(rawRuns.map((r) => ({ ...r, text: r.text.replace(/[\r\n\t]+/g, ' ') })));
+      edits.push({ id, value: cleanVal, runs: cleanedRuns });
+    } else if (hasCellStyle) {
+      edits.push({ id, value: cleanVal, style: cellStyleDrafts.get(id) });
+    } else {
+      edits.push({ id, value: cleanVal });
+    }
   }
   if (!edits.length) {
-    drafts.clear();
+    clearAllDrafts();
     renderToolbar();
+    syncWordFormatBar();
     syncWorkspaceMarks();
+    if (opts.announceNoop) status(T.alreadySaved, false, null, 2000);
     return true;
   }
 
   saving = true;
   renderToolbar();
+  syncWordFormatBar();
   status(T.saving, false, null, 0);
   try {
     const r = await P.ask('doc-save', {
@@ -5240,7 +5928,7 @@ async function saveEdits() {
       baseVersion: currentUnit.version,
       edits,
     });
-    drafts.clear();
+    clearAllDrafts();
     externalChanged = false;
     await loadState();
     await loadUnit(currentUnit.id, isExcel() ? currentUnit.range : undefined, { remember: false });
@@ -5277,7 +5965,7 @@ async function handleSaveConflict() {
     return;
   }
   if (choice === 'reload') {
-    drafts.clear();
+    clearAllDrafts();
     await loadState().catch(() => {});
     await loadUnit(currentUnitId, isExcel() ? currentRange : undefined, { remember: false });
     status(T.changedOutside);
@@ -5285,24 +5973,35 @@ async function handleSaveConflict() {
   }
   // Rebase: keep user's modified drafts on top of the freshly loaded latest version.
   const savedDrafts = new Map(drafts);
+  const savedFormats = new Map(formatDrafts);
+  const savedCellStyles = new Map(cellStyleDrafts);
   await loadState().catch(() => {});
   const ok = await loadUnit(currentUnitId, isExcel() ? currentRange : undefined, { remember: false, keepDrafts: true });
   if (!ok || !currentUnit) return;
-  drafts.clear();
+  clearAllDrafts();
   for (const [id, val] of savedDrafts.entries()) {
     const latestItem = itemById(id);
     if (latestItem && latestItem.editable && latestItem.value !== val) {
       drafts.set(id, val);
     }
   }
+  for (const [id, runs] of savedFormats.entries()) {
+    const latestItem = itemById(id);
+    if (latestItem && latestItem.editable) formatDrafts.set(id, runs);
+  }
+  for (const [id, st] of savedCellStyles.entries()) {
+    const latestItem = itemById(id);
+    if (latestItem && latestItem.editable) cellStyleDrafts.set(id, st);
+  }
   renderAll({ rebuildWorkspace: true });
-  status(drafts.size ? T.unsaved(drafts.size) : T.changedOutside);
+  const count = dirtyItemCount();
+  status(count ? T.unsaved(count) : T.changedOutside);
 }
 
 async function revertAllDrafts() {
-  if (!drafts.size) return;
+  if (!dirtyItemCount()) return;
   commitActiveCellEdit(false);
-  drafts.clear();
+  clearAllDrafts();
   renderAll({ rebuildWorkspace: true });
   status(T.reverted);
 }
@@ -5443,7 +6142,7 @@ async function sendAsk(custom) {
   } catch (error) {
     if (error && error.code === 'VERSION_CONFLICT') {
       status(error.message, true);
-      if (!drafts.size) {
+      if (!dirtyItemCount()) {
         await loadState().catch(() => {});
         await loadUnit(currentUnitId, isExcel() ? currentRange : undefined, { remember: false });
       } else {
@@ -5477,11 +6176,11 @@ async function resolveRequest(r, action) {
       status(T.readOnly, true);
       return;
     }
-    if (drafts.size > 0) {
+    if (dirtyItemCount() > 0) {
       const ok = await confirmDiscardDrafts({
         allowSave: false,
         title: T.applyDirtyTitle,
-        body: T.applyDirtyBody(drafts.size),
+        body: T.applyDirtyBody(dirtyItemCount()),
         discardLabel: T.applyAnyway,
       });
       if (!ok) return;
@@ -5495,7 +6194,7 @@ async function resolveRequest(r, action) {
     fallbacks.delete(r.requestId);
     await loadState();
     if (action === 'apply') {
-      drafts.clear();
+      clearAllDrafts();
       const targetRange = isExcel() ? (rangeContains(currentRange, r.range) ? currentRange : (r.range || currentRange)) : undefined;
       await loadUnit(r.unitId, targetRange, { remember: true });
       status(T.applied(scopeText(r.unitId, r.range)), false, docState && docState.undo ? { label: T.undo, run: undo } : null);
@@ -5584,7 +6283,7 @@ async function pollNow() {
     syncWorkspaceMarks();
     renderAiDock();
     // If readOnly flipped, rebuild workspace inputs to enable/disable cleanly.
-    if (isWritable() !== prevWritable && !drafts.size) {
+    if (isWritable() !== prevWritable && !dirtyItemCount()) {
       renderWorkspace();
       renderExcelBar();
     }
@@ -5749,8 +6448,42 @@ function cellIsRawFormula(item) {
   return !(item.look && item.look.d !== undefined);
 }
 
+function effectiveExcelStyle(item) {
+  const baseFont = (sheetLook() && sheetLook().font) || {};
+  const cellStyle = item && item.look ? excelStyleOf(item.look.s) : null;
+  const draft = item && cellStyleDrafts.get(item.id);
+  const out = { ...baseFont, ...(cellStyle || {}) };
+  if (draft) {
+    if (draft.b !== undefined) out.b = draft.b ? 1 : 0;
+    if (draft.i !== undefined) out.i = draft.i ? 1 : 0;
+    if (draft.u !== undefined) out.u = draft.u ? 1 : 0;
+    if (draft.sz !== undefined) out.sz = draft.sz;
+    if (draft.f !== undefined) out.f = draft.f;
+    if (draft.ha !== undefined) out.ha = draft.ha;
+  }
+  return out;
+}
+
+function applyLiveCellFormat(td, item) {
+  if (!td || !item) return;
+  const st = effectiveExcelStyle(item);
+  td.style.fontWeight = st.b ? '700' : '';
+  td.style.fontStyle = st.i ? 'italic' : '';
+  const lines = [st.u ? 'underline' : '', st.s ? 'line-through' : ''].filter(Boolean);
+  td.style.textDecorationLine = lines.length ? lines.join(' ') : '';
+  td.style.fontSize = st.sz ? `${st.sz}pt` : '';
+  td.style.fontFamily = st.f ? fontFamily(st.f) : '';
+  if (st.ha) {
+    td.style.textAlign = (st.ha === 'center' || st.ha === 'centerContinuous') ? 'center'
+      : st.ha === 'right' ? 'right'
+      : (st.ha === 'justify' || st.ha === 'distributed') ? 'justify' : 'left';
+  } else {
+    td.style.textAlign = '';
+  }
+}
+
 function cellDefaultAlign(item, displayText) {
-  const st = item && item.look ? excelStyleOf(item.look.s) : null;
+  const st = effectiveExcelStyle(item);
   if (st && st.ha) return '';
   if (cellIsRawFormula(item)) return '';
   const t = item && item.look && item.look.t;
@@ -5933,6 +6666,96 @@ function updateCellAddrStyle(val) {
 }
 
 // ------------------------------------------------------------------ Excel Formula Bar & Sheet Tabs
+function applyExcelFormat(kind, val) {
+  if (!active || !isExcel() || !isWritable() || !selectedId) return false;
+  const item = itemById(selectedId);
+  if (!item || !item.editable) return false;
+  const cur = effectiveExcelStyle(item);
+  const next = { ...(cellStyleDrafts.get(item.id) || {}) };
+
+  if (kind === 'bold') next.b = !cur.b;
+  else if (kind === 'italic') next.i = !cur.i;
+  else if (kind === 'underline') next.u = !cur.u;
+  else if (kind === 'font') {
+    const font = String(val || '').trim();
+    if (!font) return false;
+    next.f = font;
+  } else if (kind === 'size') {
+    const sz = Number(val);
+    if (!Number.isFinite(sz) || sz < 5 || sz > 144) return false;
+    next.sz = Math.round(sz * 2) / 2;
+  } else if (kind === 'growStep' || kind === 'shrinkStep' || kind === 'grow1' || kind === 'shrink1') {
+    const baseSz = Number(cur.sz) || 11;
+    if (kind === 'growStep') next.sz = stepPresetSize(baseSz, 1);
+    else if (kind === 'shrinkStep') next.sz = stepPresetSize(baseSz, -1);
+    else if (kind === 'grow1') next.sz = Math.min(144, Math.round((baseSz + 1) * 2) / 2);
+    else next.sz = Math.max(5, Math.round((baseSz - 1) * 2) / 2);
+  } else if (kind === 'align') {
+    if (!['left', 'center', 'right'].includes(val)) return false;
+    next.ha = val;
+  } else {
+    return false;
+  }
+
+  cellStyleDrafts.set(item.id, next);
+  const td = root.querySelector(`.de-cell[data-item-id="${CSS.escape(item.id)}"]`);
+  if (td) {
+    applyLiveCellFormat(td, item);
+    if (editingCellId !== item.id) refreshCellDisplay(td, item);
+  }
+  renderToolbar();
+  syncExcelFormulaBar();
+  syncWorkspaceMarks();
+  syncAiDraftHint();
+  return true;
+}
+
+function syncExcelFormatBar() {
+  if (!isExcel() || !excelFmtBarEl) return;
+  const writable = isWritable();
+  excelFmtBarEl.hidden = !writable;
+  if (!writable) return;
+  const item = selectedId ? itemById(selectedId) : null;
+  const canFmt = Boolean(item && item.editable && !saving && !loadingUnit);
+  const controls = [
+    excelFontSelectEl, excelSizeSelectEl, excelGrowBtn, excelShrinkBtn,
+    excelBoldBtn, excelItalicBtn, excelUnderlineBtn,
+    excelAlignBtns.left, excelAlignBtns.center, excelAlignBtns.right,
+  ];
+  for (const el of controls) if (el) el.disabled = !canFmt;
+
+  const st = canFmt ? effectiveExcelStyle(item) : {};
+  excelBoldBtn.classList.toggle('is-active', Boolean(canFmt && st.b));
+  excelBoldBtn.setAttribute('aria-pressed', canFmt && st.b ? 'true' : 'false');
+  excelItalicBtn.classList.toggle('is-active', Boolean(canFmt && st.i));
+  excelItalicBtn.setAttribute('aria-pressed', canFmt && st.i ? 'true' : 'false');
+  excelUnderlineBtn.classList.toggle('is-active', Boolean(canFmt && st.u));
+  excelUnderlineBtn.setAttribute('aria-pressed', canFmt && st.u ? 'true' : 'false');
+  for (const dir of ['left', 'center', 'right']) {
+    const on = Boolean(canFmt && st.ha === dir);
+    excelAlignBtns[dir].classList.toggle('is-active', on);
+    excelAlignBtns[dir].setAttribute('aria-pressed', on ? 'true' : 'false');
+  }
+
+  const curFont = canFmt ? primaryFontName(st.f) : '';
+  const fontOpts = [];
+  if (!curFont) fontOpts.push(h('option', { value: '', text: T.fmtDefaultFont }));
+  else if (!WORD_FONTS.some((f) => f.value === curFont)) fontOpts.push(h('option', { value: curFont, text: curFont }));
+  for (const f of WORD_FONTS) fontOpts.push(h('option', { value: f.value, text: P.lang === 'zh' ? f.zh : f.en }));
+  excelFontSelectEl.replaceChildren(...fontOpts);
+  excelFontSelectEl.value = curFont;
+
+  const curSize = canFmt && st.sz ? Number(st.sz) : 0;
+  const sizeOpts = [];
+  if (!curSize) sizeOpts.push(h('option', { value: '', text: '—' }));
+  const allSizes = curSize && !WORD_SIZES.includes(curSize)
+    ? [...WORD_SIZES, curSize].sort((a, b) => a - b)
+    : WORD_SIZES;
+  for (const sz of allSizes) sizeOpts.push(h('option', { value: String(sz), text: formatSizeLabel(sz) }));
+  excelSizeSelectEl.replaceChildren(...sizeOpts);
+  excelSizeSelectEl.value = curSize ? String(curSize) : '';
+}
+
 function renderExcelBar() {
   if (!isExcel()) {
     excelBarEl.hidden = true;
@@ -6044,7 +6867,53 @@ function renderExcelBar() {
       rangeMetaEl,
     );
 
+    excelFontSelectEl = h('select', {
+      class: 'de-fmt-select de-fmt-font',
+      'aria-label': T.fmtFont,
+      title: T.fmtFont,
+      onchange: () => { if (excelFontSelectEl.value) applyExcelFormat('font', excelFontSelectEl.value); },
+    });
+    excelSizeSelectEl = h('select', {
+      class: 'de-fmt-select de-fmt-size',
+      'aria-label': T.fmtSize,
+      title: T.fmtSize,
+      onchange: () => { if (excelSizeSelectEl.value) applyExcelFormat('size', Number(excelSizeSelectEl.value)); },
+    });
+    const mkExcelBtn = (cls, content, kind, val, title) => h('button', {
+      type: 'button',
+      class: `de-fmt-btn ${cls}`,
+      title,
+      'aria-label': title,
+      onmousedown: (e) => e.preventDefault(),
+      onclick: () => applyExcelFormat(kind, val),
+    }, typeof content === 'string' ? content : content);
+    excelGrowBtn = mkExcelBtn('de-fmt-sz', 'A+', 'growStep', null, `${T.fmtGrow} (${MOD_KEY}⇧> / ${MOD_KEY}])`);
+    excelShrinkBtn = mkExcelBtn('de-fmt-sz', 'A-', 'shrinkStep', null, `${T.fmtShrink} (${MOD_KEY}⇧< / ${MOD_KEY}[)`);
+    excelBoldBtn = mkExcelBtn('de-fmt-b', 'B', 'bold', null, `${T.fmtBold} (${MOD_KEY}B)`);
+    excelItalicBtn = mkExcelBtn('de-fmt-i', 'I', 'italic', null, `${T.fmtItalic} (${MOD_KEY}I)`);
+    excelUnderlineBtn = mkExcelBtn('de-fmt-u', 'U', 'underline', null, `${T.fmtUnderline} (${MOD_KEY}U)`);
+    excelAlignBtns = {
+      left: mkExcelBtn('', iconEl('alignLeft'), 'align', 'left', T.fmtAlignLeft),
+      center: mkExcelBtn('', iconEl('alignCenter'), 'align', 'center', T.fmtAlignCenter),
+      right: mkExcelBtn('', iconEl('alignRight'), 'align', 'right', T.fmtAlignRight),
+    };
+    excelFmtBarEl = h('div', { class: 'de-excel-fmt' },
+      excelFontSelectEl,
+      excelSizeSelectEl,
+      excelGrowBtn,
+      excelShrinkBtn,
+      h('span', { class: 'de-fmt-sep', 'aria-hidden': 'true' }),
+      excelBoldBtn,
+      excelItalicBtn,
+      excelUnderlineBtn,
+      h('span', { class: 'de-fmt-sep', 'aria-hidden': 'true' }),
+      excelAlignBtns.left,
+      excelAlignBtns.center,
+      excelAlignBtns.right,
+    );
+
     excelBarEl.replaceChildren(
+      excelFmtBarEl,
       h('div', { class: 'de-formula-row' }, cellAddrEl, fxTagEl, formulaInputEl, lockTagEl),
       rangeBarEl,
     );
@@ -6055,6 +6924,7 @@ function renderExcelBar() {
 
 function syncExcelFormulaBar() {
   if (!isExcel() || !formulaInputEl) return;
+  syncExcelFormatBar();
   const curRange = (currentUnit && currentUnit.range) || currentRange || DEFAULT_RANGE;
   const { start, end } = parseExactRange(curRange);
   const used = sheetLook()?.used;
@@ -6243,7 +7113,7 @@ function renderExcelWorkspace() {
         'de-cell',
         item.editable ? '' : 'is-locked',
         selectedId === id ? 'is-selected' : '',
-        drafts.has(id) ? 'is-dirty' : '',
+        isItemDirty(id) ? 'is-dirty' : '',
         proposed.has(id) ? 'is-proposed' : '',
         rawFormula ? 'is-formula' : '',
         alignCls,
@@ -6267,6 +7137,7 @@ function renderExcelWorkspace() {
 
       const style = item.look ? excelStyleOf(item.look.s) : null;
       applyCellStyle(td, style, item.look);
+      if (cellStyleDrafts.has(id)) applyLiveCellFormat(td, item);
       if (isFRow) td.style.top = `${frozenTop.get(r)}px`;
       if (isFCol) td.style.left = `${frozenLeft.get(c)}px`;
       renderCellContent(td, item, isAf);
@@ -6347,6 +7218,203 @@ const FONT_FALLBACK = {
 const DEFAULT_PAGE = { w: 794, ml: 96, mr: 96, mt: 96, mb: 96 };
 const MAX_IMAGES = 40;
 const images = new Map(); // `${docId}:${version}:${id}` -> Promise<{ src?, unsupported? }>
+
+const WORD_FONTS = [
+  { value: '宋体', zh: '宋体', en: 'SimSun (宋体)' },
+  { value: '黑体', zh: '黑体', en: 'SimHei (黑体)' },
+  { value: '微软雅黑', zh: '微软雅黑', en: 'Microsoft YaHei' },
+  { value: '楷体', zh: '楷体', en: 'KaiTi (楷体)' },
+  { value: '仿宋', zh: '仿宋', en: 'FangSong (仿宋)' },
+  { value: '等线', zh: '等线', en: 'DengXian (等线)' },
+  { value: 'PingFang SC', zh: '苹方', en: 'PingFang SC' },
+  { value: 'Calibri', zh: 'Calibri', en: 'Calibri' },
+  { value: 'Aptos', zh: 'Aptos', en: 'Aptos' },
+  { value: 'Arial', zh: 'Arial', en: 'Arial' },
+  { value: 'Times New Roman', zh: 'Times New Roman', en: 'Times New Roman' },
+  { value: 'Georgia', zh: 'Georgia', en: 'Georgia' },
+  { value: 'Cambria', zh: 'Cambria', en: 'Cambria' },
+  { value: 'Courier New', zh: 'Courier New', en: 'Courier New' },
+];
+const WORD_SIZES = [8, 9, 10, 10.5, 11, 12, 14, 15, 16, 18, 20, 22, 24, 26, 28, 36, 48, 72];
+const ZH_SIZE_NAMES = { 10.5: '五号', 12: '小四', 14: '四号', 15: '小三', 16: '三号', 18: '小二', 22: '二号', 26: '一号', 36: '小初' };
+const primaryFontName = (f) => String(f || '').split('|').map((s) => s.trim()).filter(Boolean)[0] || '';
+
+function cloneRunStyle(style) {
+  const src = style || {};
+  const out = {};
+  if (src.b) out.b = 1;
+  if (src.i) out.i = 1;
+  if (src.u) out.u = 1;
+  if (src.s) out.s = 1;
+  if (src.caps) out.caps = 1;
+  if (src.sc) out.sc = 1;
+  if (src.h) out.h = 1;
+  if (src.sz) out.sz = Number(src.sz);
+  if (src.f) out.f = src.f;
+  if (src.c) out.c = src.c;
+  if (src.hl) out.hl = src.hl;
+  if (src.bg) out.bg = src.bg;
+  if (src.va) out.va = src.va;
+  return out;
+}
+
+function styleKey(style) {
+  const s = style || {};
+  return JSON.stringify([s.b ? 1 : 0, s.i ? 1 : 0, s.u ? 1 : 0, s.s ? 1 : 0, s.sz || 0, primaryFontName(s.f), s.c || '', s.hl || '', s.bg || '', s.va || '', s.caps ? 1 : 0, s.sc ? 1 : 0]);
+}
+
+function mergeAdjacentRuns(runs) {
+  const out = [];
+  for (const r of runs) {
+    if (!r.text) continue;
+    const prev = out[out.length - 1];
+    if (prev && styleKey(prev.style) === styleKey(r.style)) prev.text += r.text;
+    else out.push({ text: r.text, style: cloneRunStyle(r.style) });
+  }
+  if (!out.length) {
+    const fallback = runs[0] ? cloneRunStyle(runs[0].style) : {};
+    out.push({ text: '', style: fallback });
+  }
+  return out;
+}
+
+function baseRunStyleOf(item) {
+  const look = item && item.look;
+  const pStyle = look ? paraStyleOf(look.p) : null;
+  return cloneRunStyle(pStyle ? runStyleOf(pStyle.m) : { sz: 10 });
+}
+
+function initialRunsOf(item) {
+  const look = (item && item.look) || {};
+  const value = (item && item.value) || '';
+  const base = baseRunStyleOf(item);
+  if (!look.r || !look.r.length) return [{ text: value, style: base }];
+  const out = [];
+  let at = 0;
+  for (const run of look.r) {
+    if (run.n !== undefined) {
+      const text = value.slice(at, at + run.n);
+      at += run.n;
+      if (text) out.push({ text, style: cloneRunStyle(runStyleOf(run.s) || base) });
+    }
+  }
+  if (at < value.length) out.push({ text: value.slice(at), style: base });
+  return mergeAdjacentRuns(out.length ? out : [{ text: value, style: base }]);
+}
+
+function applyTextDiffToRuns(runs, nextText) {
+  const normalized = mergeAdjacentRuns(runs);
+  const oldText = normalized.map((r) => r.text).join('');
+  if (oldText === nextText) return normalized;
+  if (!nextText) return [{ text: '', style: cloneRunStyle(normalized[0]?.style) }];
+  if (!oldText) return [{ text: nextText, style: cloneRunStyle(normalized[0]?.style) }];
+  let start = 0;
+  while (start < oldText.length && start < nextText.length && oldText[start] === nextText[start]) start += 1;
+  let oldEnd = oldText.length;
+  let newEnd = nextText.length;
+  while (oldEnd > start && newEnd > start && oldText[oldEnd - 1] === nextText[newEnd - 1]) { oldEnd -= 1; newEnd -= 1; }
+  const inserted = nextText.slice(start, newEnd);
+  const out = [];
+  let pos = 0;
+  let didInsert = false;
+  for (let idx = 0; idx < normalized.length; idx += 1) {
+    const r = normalized[idx];
+    const limit = pos + r.text.length;
+    const left = r.text.slice(0, Math.max(0, start - pos));
+    const right = r.text.slice(Math.max(0, oldEnd - pos));
+    let mid = '';
+    if (!didInsert && (start < limit || idx === normalized.length - 1)) {
+      mid = inserted;
+      didInsert = true;
+    }
+    const piece = left + mid + right;
+    if (piece) out.push({ text: piece, style: cloneRunStyle(r.style) });
+    pos = limit;
+  }
+  return mergeAdjacentRuns(out.length ? out : [{ text: nextText, style: cloneRunStyle(normalized[0]?.style) }]);
+}
+
+function currentRunsOf(item) {
+  if (formatDrafts.has(item.id)) return formatDrafts.get(item.id);
+  const initial = initialRunsOf(item);
+  if (drafts.has(item.id)) return applyTextDiffToRuns(initial, drafts.get(item.id));
+  return initial;
+}
+
+function applyStyleRange(runs, start, end, updater) {
+  const normalized = mergeAdjacentRuns(runs);
+  const total = normalized.reduce((sum, r) => sum + r.text.length, 0);
+  if (total === 0) {
+    const st = cloneRunStyle(normalized[0]?.style);
+    updater(st);
+    return [{ text: '', style: st }];
+  }
+  const s = Math.max(0, Math.min(total, start));
+  const e = Math.max(s, Math.min(total, end));
+  const targetStart = e > s ? s : 0;
+  const targetEnd = e > s ? e : total;
+  const out = [];
+  let pos = 0;
+  for (const r of normalized) {
+    const limit = pos + r.text.length;
+    if (limit <= targetStart || pos >= targetEnd) {
+      out.push({ text: r.text, style: cloneRunStyle(r.style) });
+    } else {
+      if (pos < targetStart) {
+        out.push({ text: r.text.slice(0, targetStart - pos), style: cloneRunStyle(r.style) });
+      }
+      const midStart = Math.max(pos, targetStart) - pos;
+      const midEnd = Math.min(limit, targetEnd) - pos;
+      const st = cloneRunStyle(r.style);
+      updater(st);
+      out.push({ text: r.text.slice(midStart, midEnd), style: st });
+      if (limit > targetEnd) {
+        out.push({ text: r.text.slice(targetEnd - pos), style: cloneRunStyle(r.style) });
+      }
+    }
+    pos = limit;
+  }
+  return mergeAdjacentRuns(out);
+}
+
+function runsInSelection(runs, start, end) {
+  const normalized = mergeAdjacentRuns(runs);
+  const total = normalized.reduce((sum, r) => sum + r.text.length, 0);
+  if (total === 0) return normalized;
+  const s = Math.max(0, Math.min(total, start));
+  const e = Math.max(s, Math.min(total, end));
+  if (e === s) {
+    // Collapsed caret: inspect the run right before or at the caret.
+    let pos = 0;
+    for (const r of normalized) {
+      const limit = pos + r.text.length;
+      if (s <= limit) return [r];
+      pos = limit;
+    }
+    return [normalized[normalized.length - 1]];
+  }
+  const covered = [];
+  let pos = 0;
+  for (const r of normalized) {
+    const limit = pos + r.text.length;
+    if (limit > s && pos < e) covered.push(r);
+    pos = limit;
+  }
+  return covered.length ? covered : [normalized[0]];
+}
+
+function serializeRunsForSave(runs) {
+  return mergeAdjacentRuns(runs).map((r) => {
+    const st = r.style || {};
+    const out = { text: r.text, b: Boolean(st.b), i: Boolean(st.i), u: Boolean(st.u) };
+    if (st.s) out.s = true;
+    if (st.sz && Number.isFinite(Number(st.sz))) out.sz = Math.max(5, Math.min(144, Math.round(Number(st.sz) * 2) / 2));
+    const font = primaryFontName(st.f);
+    if (font) out.f = font.slice(0, 120);
+    if (st.c && /^#[0-9a-f]{6}$/i.test(st.c)) out.c = st.c.toUpperCase();
+    return out;
+  });
+}
 
 function fontFamily(list) {
   const names = [];
@@ -6430,24 +7498,64 @@ function trimMargins(src) {
   });
 }
 
-/** An image of the document, loaded once per file version. Shared files show a placeholder. */
+/** Fetch a Word image, assembling multiple chunks transparently when it exceeds the RPC line limit. */
+async function loadMedia(docId, mediaId) {
+  let offset = 0;
+  let mimeType = '';
+  let trim = false;
+  const parts = [];
+  let totalBytes = 0;
+  let singleData = null;
+  do {
+    const r = await P.ask('doc-media', offset ? { docId, mediaId, offset } : { docId, mediaId });
+    if (!r || !r.image) return { unsupported: r && r.unsupported };
+    mimeType = mimeType || r.image.mimeType;
+    trim = trim || Boolean(r.image.trim);
+    if (offset === 0 && !r.next) {
+      singleData = r.image.data;
+      break;
+    }
+    const bin = atob(r.image.data);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    parts.push(bytes);
+    totalBytes += bytes.length;
+    offset = r.next || 0;
+  } while (offset);
+
+  let data = singleData;
+  if (data === null) {
+    const joined = new Uint8Array(totalBytes);
+    let pos = 0;
+    for (const part of parts) { joined.set(part, pos); pos += part.length; }
+    let bin = '';
+    for (let i = 0; i < joined.length; i += 0x8000) {
+      bin += String.fromCharCode.apply(null, joined.subarray(i, i + 0x8000));
+    }
+    data = btoa(bin);
+  }
+  const src = `data:${mimeType};base64,${data}`;
+  return { src: trim ? await trimMargins(src) : src };
+}
+
+/** An image of the document, loaded once per file version. Cross-device shared files show a placeholder. */
 function imageEl(token) {
-  const w = token.w || 120;
-  const hgt = token.h || 80;
+  const hasSize = token.w > 0 && token.h > 0;
+  const phW = token.w || 120;
+  const phH = token.h || 80;
   const holder = h('span', { class: 'de-img-ph', title: T.image, contenteditable: 'false' });
-  holder.style.width = `${w}px`;
-  holder.style.aspectRatio = `${w} / ${hgt}`;
+  holder.style.width = `${phW}px`;
+  holder.style.aspectRatio = `${phW} / ${phH}`;
   holder.append(h('span', { text: T.image }));
-  if (isRemote() || !currentUnit) return holder;
-  const key = `${docIdOf()}:${currentUnit.version}:${token.img}`;
+  if (isShared() || !currentUnit) return holder;
+  const docId = docIdOf();
+  const key = `${docId}:${currentUnit.version}:${token.img}`;
   if (!images.has(key)) {
     while (images.size >= MAX_IMAGES) images.delete(images.keys().next().value);
-    images.set(key, P.ask('doc-media', { docId: docIdOf(), mediaId: token.img })
-      .then(async (r) => {
-        if (!r || !r.image) return { unsupported: r && r.unsupported };
-        const src = `data:${r.image.mimeType};base64,${r.image.data}`;
-        return { src: r.image.trim ? await trimMargins(src) : src };
-      }, () => ({})));
+    images.set(key, loadMedia(docId, token.img).catch(() => {
+      images.delete(key);
+      return {};
+    }));
   }
   holder.classList.add('is-loading');
   images.get(key).then(({ src, unsupported }) => {
@@ -6458,17 +7566,31 @@ function imageEl(token) {
       return;
     }
     const img = h('img', { class: 'de-img', src, alt: T.image, draggable: 'false' });
-    img.style.width = `${w}px`;
-    img.style.aspectRatio = `${w} / ${hgt}`;
+    if (hasSize) {
+      img.style.width = `${token.w}px`;
+      img.style.aspectRatio = `${token.w} / ${token.h}`;
+    }
+    img.addEventListener('error', () => {
+      if (img.isConnected) {
+        holder.firstChild.textContent = T.image;
+        img.replaceWith(holder);
+      }
+    }, { once: true });
     holder.replaceWith(img);
   });
   return holder;
 }
 
-/** Fill a paragraph's text with its runs; a draft shows as plain text in the paragraph's style. */
+/** Fill a paragraph's text with its runs (from formatDrafts when formatted, else look.r). */
 function fillRuns(host, item) {
   const look = item.look || {};
   host.replaceChildren();
+  if (formatDrafts.has(item.id)) {
+    for (const run of formatDrafts.get(item.id)) {
+      if (run.text) host.append(styledSpan(run.text, run.style));
+    }
+    return;
+  }
   const value = drafts.has(item.id) ? drafts.get(item.id) : item.value;
   if (drafts.has(item.id) || !look.r) {
     if (value) host.append(document.createTextNode(value));
@@ -6568,15 +7690,17 @@ function paragraphEl(item, inCell) {
       type: 'button',
       class: 'de-btn de-icon',
       'data-role': 'revert-item',
-      hidden: !drafts.has(item.id),
+      hidden: !isItemDirty(item.id),
       title: T.revertPara,
       'aria-label': T.revertPara,
       onmousedown: (e) => e.preventDefault(),
       onclick: (e) => {
         e.stopPropagation();
         drafts.delete(item.id);
+        formatDrafts.delete(item.id);
         fillRuns(host, item);
         renderToolbar();
+        syncWordFormatBar();
         syncWorkspaceMarks();
         syncAiDraftHint();
       },
@@ -6611,6 +7735,297 @@ function caretOffset(host) {
   return before.toString().length;
 }
 
+function selectionOffsets(host) {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return null;
+  const range = sel.getRangeAt(0);
+  if (!host.contains(range.startContainer) || !host.contains(range.endContainer)) return null;
+  const preStart = document.createRange();
+  preStart.selectNodeContents(host);
+  preStart.setEnd(range.startContainer, range.startOffset);
+  const start = preStart.toString().length;
+  const preEnd = document.createRange();
+  preEnd.selectNodeContents(host);
+  preEnd.setEnd(range.endContainer, range.endOffset);
+  const end = preEnd.toString().length;
+  return start <= end ? { start, end } : { start: end, end: start };
+}
+
+function restoreSelection(host, start, end) {
+  host.focus({ preventScroll: true });
+  const walker = document.createTreeWalker(host, NodeFilter.SHOW_TEXT);
+  let node = walker.nextNode();
+  let pos = 0;
+  let startNode = null;
+  let startOffset = 0;
+  let endNode = null;
+  let endOffset = 0;
+  while (node) {
+    const len = node.nodeValue.length;
+    if (!startNode && pos + len >= start) {
+      startNode = node;
+      startOffset = Math.max(0, start - pos);
+    }
+    if (!endNode && pos + len >= end) {
+      endNode = node;
+      endOffset = Math.max(0, end - pos);
+      break;
+    }
+    pos += len;
+    node = walker.nextNode();
+  }
+  const range = document.createRange();
+  if (startNode && endNode) {
+    range.setStart(startNode, startOffset);
+    range.setEnd(endNode, endOffset);
+  } else {
+    range.selectNodeContents(host);
+    range.collapse(false);
+  }
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
+function wordHostOf(itemId) {
+  if (!itemId) return null;
+  return root.querySelector(`.de-pw[data-item-id="${CSS.escape(itemId)}"] .de-t[contenteditable]`);
+}
+
+function captureWordSelection() {
+  if (!active || !isWord()) return null;
+  const sel = window.getSelection();
+  if (sel && sel.rangeCount) {
+    const anchor = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
+    const host = anchor && anchor.closest && anchor.closest('.de-pw .de-t[contenteditable]');
+    if (host) {
+      const row = host.closest('.de-pw');
+      const itemId = row && row.dataset.itemId;
+      const off = selectionOffsets(host);
+      if (itemId && off) {
+        savedWordSel = { itemId, start: off.start, end: off.end };
+        return savedWordSel;
+      }
+    }
+  }
+  if (selectedId) {
+    const it = itemById(selectedId);
+    if (it && it.editable) {
+      if (savedWordSel && savedWordSel.itemId === selectedId) return savedWordSel;
+      return { itemId: selectedId, start: 0, end: 0 };
+    }
+  }
+  return null;
+}
+
+function stepPresetSize(current, delta) {
+  const cur = Number(current) || 11;
+  if (delta > 0) {
+    for (const sz of WORD_SIZES) if (sz > cur + 0.01) return sz;
+    return Math.min(144, cur + 2);
+  }
+  for (let i = WORD_SIZES.length - 1; i >= 0; i -= 1) if (WORD_SIZES[i] < cur - 0.01) return WORD_SIZES[i];
+  return Math.max(5, cur - 1);
+}
+
+function applyWordFormat(kind, val) {
+  if (!active || !isWord() || !isWritable()) return false;
+  const sel = captureWordSelection();
+  if (!sel) return false;
+  const item = itemById(sel.itemId);
+  if (!item || !item.editable) return false;
+  const host = wordHostOf(item.id);
+  const runs = currentRunsOf(item);
+  const hasRange = sel.end > sel.start;
+  const covered = hasRange ? runsInSelection(runs, sel.start, sel.end) : runs;
+
+  let nextRuns;
+  if (kind === 'bold' || kind === 'italic' || kind === 'underline') {
+    const key = kind === 'bold' ? 'b' : kind === 'italic' ? 'i' : 'u';
+    const turnOn = !covered.every((r) => Boolean(r.style && r.style[key]));
+    nextRuns = applyStyleRange(runs, sel.start, sel.end, (st) => {
+      if (turnOn) st[key] = 1;
+      else delete st[key];
+    });
+  } else if (kind === 'font') {
+    const font = String(val || '').trim();
+    if (!font) return false;
+    nextRuns = applyStyleRange(runs, sel.start, sel.end, (st) => { st.f = font; });
+  } else if (kind === 'size') {
+    const sz = Number(val);
+    if (!Number.isFinite(sz) || sz < 5 || sz > 144) return false;
+    const clamped = Math.round(sz * 2) / 2;
+    nextRuns = applyStyleRange(runs, sel.start, sel.end, (st) => { st.sz = clamped; });
+  } else if (kind === 'growStep' || kind === 'shrinkStep' || kind === 'grow1' || kind === 'shrink1') {
+    nextRuns = applyStyleRange(runs, sel.start, sel.end, (st) => {
+      const cur = Number(st.sz) || 11;
+      if (kind === 'growStep') st.sz = stepPresetSize(cur, 1);
+      else if (kind === 'shrinkStep') st.sz = stepPresetSize(cur, -1);
+      else if (kind === 'grow1') st.sz = Math.min(144, Math.round((cur + 1) * 2) / 2);
+      else st.sz = Math.max(5, Math.round((cur - 1) * 2) / 2);
+    });
+  } else {
+    return false;
+  }
+
+  formatDrafts.set(item.id, nextRuns);
+  const fullText = nextRuns.map((r) => r.text).join('');
+  if (fullText !== item.value) drafts.set(item.id, fullText);
+  if (host) {
+    fillRuns(host, item);
+    restoreSelection(host, sel.start, sel.end);
+    savedWordSel = { itemId: item.id, start: sel.start, end: sel.end };
+  }
+  renderToolbar();
+  syncWordFormatBar();
+  syncWorkspaceMarks();
+  syncAiDraftHint();
+  return true;
+}
+
+function formatSizeLabel(sz) {
+  if (P.lang === 'zh' && ZH_SIZE_NAMES[sz]) return `${sz} ${ZH_SIZE_NAMES[sz]}`;
+  return String(sz);
+}
+
+function renderWordFormatBar() {
+  if (!active || !isWord() || !isWritable()) {
+    wordBarEl.hidden = true;
+    return;
+  }
+  wordBarEl.hidden = false;
+  if (!wordFontSelectEl) {
+    wordFontSelectEl = h('select', {
+      class: 'de-fmt-select de-fmt-font',
+      'aria-label': T.fmtFont,
+      title: T.fmtFont,
+      onmousedown: () => { captureWordSelection(); },
+      onfocus: () => { captureWordSelection(); },
+      onchange: () => {
+        if (wordFontSelectEl.value) applyWordFormat('font', wordFontSelectEl.value);
+      },
+    });
+    wordSizeSelectEl = h('select', {
+      class: 'de-fmt-select de-fmt-size',
+      'aria-label': T.fmtSize,
+      title: T.fmtSize,
+      onmousedown: () => { captureWordSelection(); },
+      onfocus: () => { captureWordSelection(); },
+      onchange: () => {
+        if (wordSizeSelectEl.value) applyWordFormat('size', Number(wordSizeSelectEl.value));
+      },
+    });
+    const mkBtn = (cls, text, kind) => h('button', {
+      type: 'button',
+      class: `de-fmt-btn ${cls}`,
+      text,
+      onmousedown: (e) => { e.preventDefault(); captureWordSelection(); },
+      onclick: () => applyWordFormat(kind),
+    });
+    wordGrowBtn = mkBtn('de-fmt-sz', 'A+', 'growStep');
+    wordShrinkBtn = mkBtn('de-fmt-sz', 'A-', 'shrinkStep');
+    wordBoldBtn = mkBtn('de-fmt-b', 'B', 'bold');
+    wordItalicBtn = mkBtn('de-fmt-i', 'I', 'italic');
+    wordUnderlineBtn = mkBtn('de-fmt-u', 'U', 'underline');
+    wordBarEl.replaceChildren(
+      wordFontSelectEl,
+      wordSizeSelectEl,
+      wordGrowBtn,
+      wordShrinkBtn,
+      h('span', { class: 'de-fmt-sep', 'aria-hidden': 'true' }),
+      wordBoldBtn,
+      wordItalicBtn,
+      wordUnderlineBtn,
+    );
+  }
+  wordFontSelectEl.title = T.fmtFont;
+  wordFontSelectEl.setAttribute('aria-label', T.fmtFont);
+  wordSizeSelectEl.title = T.fmtSize;
+  wordSizeSelectEl.setAttribute('aria-label', T.fmtSize);
+  wordGrowBtn.title = `${T.fmtGrow} (${MOD_KEY}⇧> / ${MOD_KEY}])`;
+  wordGrowBtn.setAttribute('aria-label', T.fmtGrow);
+  wordShrinkBtn.title = `${T.fmtShrink} (${MOD_KEY}⇧< / ${MOD_KEY}[)`;
+  wordShrinkBtn.setAttribute('aria-label', T.fmtShrink);
+  wordBoldBtn.title = `${T.fmtBold} (${MOD_KEY}B)`;
+  wordBoldBtn.setAttribute('aria-label', T.fmtBold);
+  wordItalicBtn.title = `${T.fmtItalic} (${MOD_KEY}I)`;
+  wordItalicBtn.setAttribute('aria-label', T.fmtItalic);
+  wordUnderlineBtn.title = `${T.fmtUnderline} (${MOD_KEY}U)`;
+  wordUnderlineBtn.setAttribute('aria-label', T.fmtUnderline);
+  syncWordFormatBar();
+}
+
+function syncWordFormatBar() {
+  if (!active || !isWord() || !isWritable() || !wordFontSelectEl) return;
+  const sel = captureWordSelection();
+  const item = sel && itemById(sel.itemId);
+  const canFmt = Boolean(item && item.editable && !saving && !loadingUnit);
+
+  for (const el of [wordFontSelectEl, wordSizeSelectEl, wordGrowBtn, wordShrinkBtn, wordBoldBtn, wordItalicBtn, wordUnderlineBtn]) {
+    el.disabled = !canFmt;
+  }
+
+  let covered = [];
+  if (canFmt) {
+    const runs = currentRunsOf(item);
+    covered = sel.end > sel.start ? runsInSelection(runs, sel.start, sel.end) : runsInSelection(runs, sel.start, sel.start);
+  }
+
+  const allBold = canFmt && covered.length > 0 && covered.every((r) => Boolean(r.style && r.style.b));
+  const allItalic = canFmt && covered.length > 0 && covered.every((r) => Boolean(r.style && r.style.i));
+  const allUnderline = canFmt && covered.length > 0 && covered.every((r) => Boolean(r.style && r.style.u));
+  wordBoldBtn.classList.toggle('is-active', allBold);
+  wordBoldBtn.setAttribute('aria-pressed', allBold ? 'true' : 'false');
+  wordItalicBtn.classList.toggle('is-active', allItalic);
+  wordItalicBtn.setAttribute('aria-pressed', allItalic ? 'true' : 'false');
+  wordUnderlineBtn.classList.toggle('is-active', allUnderline);
+  wordUnderlineBtn.setAttribute('aria-pressed', allUnderline ? 'true' : 'false');
+
+  const fonts = [...new Set(covered.map((r) => primaryFontName(r.style && r.style.f)).filter(Boolean))];
+  const curFont = fonts.length === 1 ? fonts[0] : '';
+  const fontOpts = [];
+  if (fonts.length > 1) fontOpts.push(h('option', { value: '', text: T.fmtMixed, disabled: true }));
+  else if (!curFont) fontOpts.push(h('option', { value: '', text: T.fmtDefaultFont }));
+  else if (!WORD_FONTS.some((f) => f.value === curFont)) fontOpts.push(h('option', { value: curFont, text: curFont }));
+  for (const f of WORD_FONTS) {
+    fontOpts.push(h('option', { value: f.value, text: P.lang === 'zh' ? f.zh : f.en }));
+  }
+  wordFontSelectEl.replaceChildren(...fontOpts);
+  wordFontSelectEl.value = curFont;
+
+  const sizes = [...new Set(covered.map((r) => (r.style && r.style.sz ? Number(r.style.sz) : 0)).filter(Boolean))];
+  const curSize = sizes.length === 1 ? sizes[0] : 0;
+  const sizeOpts = [];
+  if (sizes.length > 1) sizeOpts.push(h('option', { value: '', text: T.fmtMixed, disabled: true }));
+  else if (!curSize) sizeOpts.push(h('option', { value: '', text: '—' }));
+  const allSizes = curSize && !WORD_SIZES.includes(curSize)
+    ? [...WORD_SIZES, curSize].sort((a, b) => a - b)
+    : WORD_SIZES;
+  for (const sz of allSizes) {
+    sizeOpts.push(h('option', { value: String(sz), text: formatSizeLabel(sz) }));
+  }
+  wordSizeSelectEl.replaceChildren(...sizeOpts);
+  wordSizeSelectEl.value = curSize ? String(curSize) : '';
+}
+
+document.addEventListener('selectionchange', () => {
+  if (!active || !isWord() || !isWritable()) return;
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return;
+  const anchor = sel.anchorNode && (sel.anchorNode.nodeType === 1 ? sel.anchorNode : sel.anchorNode.parentElement);
+  const host = anchor && anchor.closest && anchor.closest('.de-pw .de-t[contenteditable]');
+  if (!host) return;
+  const row = host.closest('.de-pw');
+  const itemId = row && row.dataset.itemId;
+  if (itemId && itemId !== selectedId) {
+    selectedId = itemId;
+    syncWorkspaceMarks();
+    syncAiScope();
+  }
+  captureWordSelection();
+  syncWordFormatBar();
+});
+
 function placeCaret(host, atEnd) {
   host.focus({ preventScroll: true });
   const range = document.createRange();
@@ -6624,7 +8039,11 @@ function placeCaret(host, atEnd) {
 const cleanText = (text) => String(text || '').replace(/[\r\n\t\u2028\u2029]+/g, ' ');
 
 function wireParagraph(host, item) {
-  host.addEventListener('focus', () => selectItem(item.id));
+  host.addEventListener('focus', () => {
+    selectItem(item.id);
+    captureWordSelection();
+    syncWordFormatBar();
+  });
   host.addEventListener('beforeinput', (e) => {
     if (e.inputType === 'insertParagraph' || e.inputType === 'insertLineBreak') {
       e.preventDefault();
@@ -6648,14 +8067,20 @@ function wireParagraph(host, item) {
       placeCaret(host, true);
       status(T.wordPlainHint, false, null, 3000);
     }
+    if (formatDrafts.has(item.id)) {
+      const nextRuns = applyTextDiffToRuns(formatDrafts.get(item.id), value);
+      formatDrafts.set(item.id, nextRuns);
+    }
     setDraft(item.id, value);
+    captureWordSelection();
+    syncWordFormatBar();
   });
   host.addEventListener('keydown', (e) => {
     if (e.isComposing) return;
     if ((e.metaKey || e.ctrlKey) && (e.key.toLowerCase() === 's' || e.key === 'Enter')) {
       e.preventDefault();
       e.stopPropagation();
-      saveEdits();
+      saveEdits({ announceNoop: true });
       return;
     }
     if (e.key === 'Enter') {
@@ -6831,6 +8256,7 @@ function selectItem(id, opts) {
   if (editingCellId && editingCellId !== id) commitActiveCellEdit(false);
   selectedId = id;
   syncWorkspaceMarks();
+  syncWordFormatBar();
   syncExcelFormulaBar();
   syncAiScope();
   if (options.scroll) {
@@ -6870,11 +8296,13 @@ function renderAll(opts) {
   root.classList.toggle('de-readonly', !isWritable());
   P.renderChrome();
   renderToolbar();
+  renderWordFormatBar();
   renderExcelBar();
   renderExcelSheetTabs();
   renderBanners();
   if (options.rebuildWorkspace) renderWorkspace();
   else syncWorkspaceMarks();
+  syncWordFormatBar();
   renderAiDock();
 }
 
@@ -6884,7 +8312,7 @@ function renderToolbar() {
   // A document that fits on one page view needs no section name.
   const whole = isWord() && docState && docState.units && docState.units.length === 1;
   const label = whole ? T.wholeDoc : (currentUnit && currentUnit.label) || (u && u.label) || '';
-  const dirtyCount = drafts.size;
+  const dirtyCount = dirtyItemCount();
 
   const info = h('div', { class: 'de-toolbar-info' },
     h('span', {
@@ -6912,8 +8340,8 @@ function renderToolbar() {
       type: 'button',
       class: 'de-btn de-primary',
       disabled: saving || loadingUnit || dirtyCount === 0,
-      title: `${T.save} (⌘/Ctrl+S)`,
-      onclick: saveEdits,
+      title: `${T.save} (${SAVE_SHORTCUT})`,
+      onclick: () => saveEdits({ announceNoop: true }),
     }, iconEl('save'), saving ? T.saving : T.save));
   }
   toolbarEl.replaceChildren(info, actions);
@@ -6997,7 +8425,7 @@ function syncWorkspaceMarks() {
   if (isWord()) {
     for (const row of workspaceEl.querySelectorAll('.de-pw')) {
       const id = row.dataset.itemId;
-      const dirty = drafts.has(id);
+      const dirty = isItemDirty(id);
       const prop = proposed.has(id);
       row.classList.toggle('is-selected', id === selectedId);
       row.classList.toggle('is-dirty', dirty);
@@ -7027,7 +8455,7 @@ function syncWorkspaceMarks() {
       const id = td.dataset.itemId;
       const isSel = id === selectedId;
       td.classList.toggle('is-selected', isSel);
-      td.classList.toggle('is-dirty', drafts.has(id));
+      td.classList.toggle('is-dirty', isItemDirty(id));
       td.classList.toggle('is-proposed', proposed.has(id));
       td.setAttribute('tabindex', isSel ? '0' : '-1');
     }
@@ -7131,9 +8559,10 @@ function syncAiScope() {
 function syncAiDraftHint() {
   const hint = aiEl.querySelector('[data-role="draft-hint"]');
   if (!hint) return;
-  hint.hidden = drafts.size === 0;
+  const count = dirtyItemCount();
+  hint.hidden = count === 0;
   const msg = hint.querySelector('.de-banner-msg');
-  if (msg) msg.textContent = T.draftHint(drafts.size);
+  if (msg) msg.textContent = T.draftHint(count);
 }
 
 function renderComposer() {
@@ -7184,8 +8613,9 @@ function renderComposer() {
     )
     : null;
 
-  const draftHint = h('div', { class: 'de-banner', 'data-role': 'draft-hint', hidden: drafts.size === 0 },
-    h('span', { class: 'de-banner-msg', text: T.draftHint(drafts.size) }),
+  const count = dirtyItemCount();
+  const draftHint = h('div', { class: 'de-banner', 'data-role': 'draft-hint', hidden: count === 0 },
+    h('span', { class: 'de-banner-msg', text: T.draftHint(count) }),
     h('div', { class: 'de-banner-actions' },
       h('button', { type: 'button', class: 'de-btn', text: T.saveFirst, onclick: () => saveEdits() }),
     ),
@@ -7323,17 +8753,50 @@ if (topBar) {
   }, true);
 }
 
+// Global Ctrl/Cmd+S and Word formatting shortcuts (⌘/Ctrl + B / I / U / Shift+> / Shift+< / ] / [).
+document.addEventListener('keydown', (e) => {
+  if (!active || document.body.classList.contains('browsing') || e.isComposing) return;
+  const mod = (e.metaKey || e.ctrlKey) && !e.altKey;
+  if (!mod) return;
+  const lower = String(e.key || '').toLowerCase();
+  if (lower === 's') {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!isWritable()) {
+      status(T.readOnly, true);
+      return;
+    }
+    if (saving) return;
+    commitActiveCellEdit(false);
+    if (dirtyItemCount() > 0) saveEdits({ announceNoop: true });
+    else status(T.alreadySaved, false, null, 2000);
+    return;
+  }
+  if (!isWritable() || !modal.hidden) return;
+  if (e.target && e.target.tagName === 'TEXTAREA') return;
+  if (e.target && e.target.tagName === 'INPUT' && e.target === cellAddrEl) return;
+  let fmt = null;
+  if (!e.shiftKey && lower === 'b') fmt = 'bold';
+  else if (!e.shiftKey && lower === 'i') fmt = 'italic';
+  else if (!e.shiftKey && lower === 'u') fmt = 'underline';
+  else if ((e.key === '>' || (e.shiftKey && e.code === 'Period'))) fmt = 'growStep';
+  else if ((e.key === '<' || (e.shiftKey && e.code === 'Comma'))) fmt = 'shrinkStep';
+  else if (!e.shiftKey && (e.key === ']' || e.code === 'BracketRight')) fmt = 'grow1';
+  else if (!e.shiftKey && (e.key === '[' || e.code === 'BracketLeft')) fmt = 'shrink1';
+  if (fmt) {
+    const applied = isWord() ? applyWordFormat(fmt) : isExcel() ? applyExcelFormat(fmt) : false;
+    if (applied) {
+      e.preventDefault();
+      e.stopPropagation();
+    }
+  }
+}, true);
+
 // Prevent #viewer's preview keyboard shortcuts (=, +, -, 0, arrows) from hijacking editor typing / grid navigation.
 root.addEventListener('keydown', (e) => {
   if (!active) return;
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
-    e.preventDefault();
-    e.stopPropagation();
-    if (drafts.size > 0) saveEdits();
-    return;
-  }
   const inText = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable);
-  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !inText && drafts.size === 0 && isWritable() && docState && docState.undo) {
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && e.key.toLowerCase() === 'z' && !inText && dirtyItemCount() === 0 && isWritable() && docState && docState.undo) {
     e.preventDefault();
     e.stopPropagation();
     undo();
@@ -7385,12 +8848,13 @@ async function open(record, options) {
   root.hidden = false;
 
   if (switching) {
-    docState = { docId: record.docId, name: record.name, path: record.path, kind: record.editor || record.kind, units: [], requests: [], readOnly: true, undo: null, remote: Boolean(record.remote) };
+    docState = { docId: record.docId, name: record.name, path: record.path, kind: record.editor || record.kind, units: [], requests: [], readOnly: true, undo: null, remote: Boolean(record.remote), shared: Boolean(record.shared) };
     currentUnit = null;
     currentUnitId = null;
     currentRange = DEFAULT_RANGE;
     sheetRanges.clear();
-    drafts.clear();
+    clearAllDrafts();
+    savedWordSel = null;
     fallbacks.clear();
     selectedId = null;
     editingCellId = null;
@@ -7420,7 +8884,7 @@ async function open(record, options) {
     || (docState.lastUnitId && unitById(docState.lastUnitId) ? docState.lastUnitId : null)
     || (docState.units[0] && docState.units[0].id);
 
-  const sameAlreadyLoaded = !switching && currentUnit && coversUnit(targetUnit) && drafts.size > 0;
+  const sameAlreadyLoaded = !switching && currentUnit && coversUnit(targetUnit) && dirtyItemCount() > 0;
   if (sameAlreadyLoaded) {
     renderAll();
   } else if (targetUnit) {
@@ -7443,7 +8907,8 @@ function close() {
   currentUnitId = null;
   currentRange = DEFAULT_RANGE;
   sheetRanges.clear();
-  drafts.clear();
+  clearAllDrafts();
+  savedWordSel = null;
   fallbacks.clear();
   selectedId = null;
   editingCellId = null;
@@ -7456,6 +8921,7 @@ function close() {
   root.hidden = true;
   root.classList.remove('de-word', 'de-excel', 'de-readonly');
   toolbarEl.replaceChildren();
+  wordBarEl.hidden = true;
   excelBarEl.hidden = true;
   sheetTabsEl.hidden = true;
   sheetTabsEl.replaceChildren();
@@ -7535,7 +9001,7 @@ async function fileChanged() {
   const targetUnit = unitById(currentUnitId) ? currentUnitId : (docState.units[0] && docState.units[0].id);
   if (!targetUnit) return;
 
-  if (drafts.size === 0) {
+  if (dirtyItemCount() === 0) {
     await loadUnit(targetUnit, isExcel() ? currentRange : undefined, { remember: false });
     if (currentUnit && currentUnit.version !== prevVersion) {
       status(P.t.updated || T.changedOutside);
@@ -7575,7 +9041,7 @@ async function proposal(target) {
   await loadState().catch(() => {});
   if (!active) return;
   const req = focusRequestId && (docState.requests || []).find((r) => r.requestId === focusRequestId);
-  if (req && !requestMatchesCurrent(req) && drafts.size === 0) {
+  if (req && !requestMatchesCurrent(req) && dirtyItemCount() === 0) {
     await loadUnit(req.unitId, isExcel() ? (req.range || DEFAULT_RANGE) : undefined, { remember: true, focusId: req.targetId });
   } else {
     renderAll();
@@ -7882,7 +9348,7 @@ function applyContext() {
   renderBar();
   if (P && P.renderChrome) P.renderChrome();
   if (P && P.hooks && P.hooks.relayout) P.hooks.relayout();
-  if (previousLanguage !== lang() && P.hooks.locale) P.loadLocale().then(() => { P.renderChrome(); P.hooks.locale(); });
+  if (previousLanguage !== lang() && P.hooks.locale) P.loadLocale().then(() => { P.renderChrome(); window.OfficeFileBrowser?.setup(); P.hooks.locale(); });
 }
 
 function setPreviewSize() {

@@ -151,10 +151,16 @@ async function filePicker() {
   fs.copyFileSync(path.join(work, 'budget.xlsx'), path.join(work, '~$budget.xlsx'));
   fs.writeFileSync(path.join(work, 'notes.txt'), 'x');
   fs.mkdirSync(path.join(home, 'Docs'), { recursive: true });
+  fs.mkdirSync(path.join(home, 'Desktop'), { recursive: true });
   fs.copyFileSync(path.join(work, 'sample-report.docx'), path.join(home, 'Docs', 'mine.docx'));
 
   const first = await ui('file list: opens in the home folder', 'files', {});
   check('file list: home folder first, with its folders', first.dir === home && first.folders.some((f) => f.name === 'Docs'), first);
+  check('file list: includes common folder shortcuts (task, desktop, home)',
+    Array.isArray(first.shortcuts)
+      && first.shortcuts.some((s) => s.key === 'task' && s.path === work)
+      && first.shortcuts.some((s) => s.key === 'desktop' && s.path === path.join(home, 'Desktop'))
+      && first.shortcuts.some((s) => s.key === 'home' && s.path === home), first.shortcuts);
   const task = await ui('file list: task folder', 'files', { path: work });
   check('file list: folders and Office files only, no hidden or lock files',
     task.folders.map((f) => f.name).join() === 'sub' && task.files.map((f) => f.name).sort().join() === 'budget.xlsx,deck.pptx,sample-report.docx', task);
@@ -326,12 +332,231 @@ async function bundledOfficeCli() {
   check('inspect: deck.pptx has 4 slides', inspected && inspected.data && inspected.data.slides === 4, inspected);
 }
 
+async function wordImages() {
+  const zip = require(path.join(ROOT, 'node', 'lib', 'zip.cjs'));
+  const baseBytes = fs.readFileSync(path.join(work, 'sample-report.docx'));
+  const entries = zip.parse(baseBytes);
+  // Minimal valid 1x1 PNG + a 900 KB PNG payload (exceeds 600 KB chunk & 720 KB single JSON-RPC line limit).
+  const tinyPng = Buffer.from(
+    '89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000000020001e221bc330000000049454e44ae426082',
+    'hex',
+  );
+  const bigPng = Buffer.concat([tinyPng, Buffer.alloc(900 * 1024, 0x41)]);
+
+  const relsEntry = entries.find((e) => e.name === 'word/_rels/document.xml.rels');
+  const relsXml = zip.inflate(relsEntry).toString('utf8').replace(
+    '</Relationships>',
+    '<Relationship Id="rIdAltImg" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media\\AltImg.PNG"/>'
+    + '<Relationship Id="rIdBigImg" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/big.png"/>'
+    + '</Relationships>',
+  );
+  const docEntry = entries.find((e) => e.name === 'word/document.xml');
+  const imgPara = '<w:p>'
+    + '<w:r><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">'
+    + '<mc:Choice Requires="wps"><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">'
+    + '<wp:extent cx="1905000" cy="952500"/>'
+    + '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+    + '<pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rIdAltImg"/></pic:blipFill>'
+    + '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></mc:Choice>'
+    + '<mc:Fallback><w:pict><v:shape xmlns:v="urn:schemas-microsoft-com:vml" style="width:100pt;height:50pt"><v:imagedata xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rIdAltImg"/></v:shape></w:pict></mc:Fallback>'
+    + '</mc:AlternateContent></w:r>'
+    + '<w:r><w:drawing><wp:inline xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">'
+    + '<wp:extent cx="2857500" cy="1905000"/>'
+    + '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+    + '<pic:blipFill><a:blip xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:embed="rIdBigImg"/></pic:blipFill>'
+    + '</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>'
+    + '</w:p>';
+  const docXml = zip.inflate(docEntry).toString('utf8').replace('</w:body>', `${imgPara}</w:body>`);
+
+  const makeEntry = (name) => ({
+    name, nameBytes: Buffer.from(name, 'utf8'), method: 0, crc: 0, compressedSize: 0, size: 0,
+    raw: Buffer.alloc(0), flags: 0, time: 0, date: 0, versionMadeBy: 20, internalAttr: 0, externalAttr: 0,
+  });
+  const extraEntries = [
+    ...entries,
+    makeEntry('word/media/altimg.png'),
+    makeEntry('word/media/big.png'),
+  ];
+  const docxBytes = zip.build(extraEntries, new Map([
+    ['word/_rels/document.xml.rels', Buffer.from(relsXml, 'utf8')],
+    ['word/document.xml', Buffer.from(docXml, 'utf8')],
+    ['word/media/altimg.png', tinyPng],
+    ['word/media/big.png', bigPng],
+  ]));
+  const home = fs.realpathSync(path.join(sandbox, 'home'));
+  const imgDocPath = path.join(home, 'Docs', 'with-images.docx');
+  fs.mkdirSync(path.dirname(imgDocPath), { recursive: true });
+  fs.writeFileSync(imgDocPath, docxBytes);
+
+  // Open via global Office panel (panelOperation) where remote:true must NOT block local doc-media.
+  const opened = await logic.panelOperation({ op: 'open-file', path: imgDocPath });
+  const pState = await logic.panelOperation({ op: 'doc-state', docId: opened.docId });
+  check('word-images: panel doc-state is remote (no AI) but not shared (allows local media)',
+    pState && pState.remote === true && !pState.shared, pState);
+  const pUnit = await logic.panelOperation({ op: 'doc-unit', docId: opened.docId, unitId: pState.lastUnitId });
+  const imgRuns = (pUnit.items || []).flatMap((it) => (it.look && it.look.r) || []).filter((r) => r.img);
+  check('word-images: extracts mc:AlternateContent image once (no fallback duplicate) and large drawing image',
+    imgRuns.length === 2 && imgRuns[0].img === 'rIdAltImg' && imgRuns[0].w === 200 && imgRuns[0].h === 100
+      && imgRuns[1].img === 'rIdBigImg' && imgRuns[1].w === 300 && imgRuns[1].h === 200, imgRuns);
+
+  const altRes = await logic.panelOperation({ op: 'doc-media', docId: opened.docId, mediaId: 'rIdAltImg' });
+  check('word-images: resolves backslash + mixed-case target via panel doc-media in one chunk',
+    altRes && altRes.image && altRes.image.mimeType === 'image/png' && !altRes.next
+      && Buffer.from(altRes.image.data, 'base64').equals(tinyPng), altRes && { mimeType: altRes.image?.mimeType, next: altRes.next });
+
+  // Large 900 KB image streams cleanly across multiple chunks without hitting RESULT_TOO_LARGE.
+  let offset = 0;
+  let chunks = 0;
+  const parts = [];
+  do {
+    const res = await logic.panelOperation({ op: 'doc-media', docId: opened.docId, mediaId: 'rIdBigImg', ...(offset ? { offset } : {}) });
+    check(`word-images: chunk ${chunks + 1} returned valid image slice`, Boolean(res && res.image && res.image.data), res && { next: res.next });
+    parts.push(Buffer.from(res.image.data, 'base64'));
+    offset = res.next || 0;
+    chunks += 1;
+  } while (offset);
+  check('word-images: reassembled 900 KB chunked image matches original bytes',
+    chunks >= 2 && Buffer.concat(parts).equals(bigPng), { chunks, total: Buffer.concat(parts).length, expected: bigPng.length });
+}
+
+async function wordFormatting() {
+  const fmtDoc = 'format-test.docx';
+  fs.copyFileSync(path.join(work, 'sample-report.docx'), path.join(work, fmtDoc));
+  const opened = await ui('word-fmt: open', 'open-file', { path: path.join(work, fmtDoc) });
+  const st = await ui('word-fmt: state', 'doc-state', { docId: opened.docId });
+  const unit = await ui('word-fmt: read unit', 'doc-unit', { docId: opened.docId, unitId: st.lastUnitId });
+  const item = unit.items.find((i) => i.editable && i.value.length >= 6);
+  check('word-fmt: found editable paragraph', Boolean(item), item);
+  const left = item.value.slice(0, 3);
+  const right = item.value.slice(3);
+  const saved = await ui('word-fmt: save rich runs (bold, italic, underline, font, size)', 'doc-save', {
+    docId: opened.docId,
+    unitId: unit.id,
+    baseVersion: unit.version,
+    edits: [{
+      id: item.id,
+      value: item.value,
+      runs: [
+        { text: left, b: true, i: true, u: true, sz: 10.5, f: '微软雅黑' },
+        { text: right, b: false, i: false, u: false, sz: 16, f: 'Arial' },
+      ],
+    }],
+  });
+  check('word-fmt: edited copy created', Boolean(saved && saved.editing && fs.existsSync(path.join(work, saved.editing))), saved);
+
+  const after = await ui('word-fmt: read formatted unit', 'doc-unit', { docId: opened.docId, unitId: unit.id });
+  const updated = after.items.find((i) => i.id === item.id);
+  const runList = (updated && updated.look && updated.look.r) || [];
+  const runStyles = (after && after.look && after.look.runs) || [];
+  const s0 = runList[0] ? runStyles[runList[0].s] : null;
+  const s1 = runList[1] ? runStyles[runList[1].s] : null;
+  check('word-fmt: preserves bold/italic/underline, half-pt size 10.5/16, and explicit fonts over theme',
+    runList.length === 2
+      && runList[0].n === left.length && s0 && s0.b === 1 && s0.i === 1 && s0.u === 1 && s0.sz === 10.5 && String(s0.f || '').includes('微软雅黑')
+      && runList[1].n === right.length && s1 && !s1.b && !s1.i && !s1.u && s1.sz === 16 && String(s1.f || '').includes('Arial'),
+    { runList, s0, s1 });
+
+  // Validate OOXML schema with bundled OfficeCLI: formatting must introduce zero new schema errors.
+  const beforeCheck = await tool('word-fmt: baseline schema check', 'document_check', { input: fmtDoc });
+  const afterCheck = await tool('word-fmt: validate formatted docx with OfficeCLI', 'document_check', { input: saved.editing });
+  check('word-fmt: formatted docx introduces zero new OpenXML schema errors',
+    afterCheck && beforeCheck && afterCheck.schemaErrorCount <= beforeCheck.schemaErrorCount,
+    { before: beforeCheck?.schemaErrorCount, after: afterCheck?.schemaErrorCount, sample: afterCheck?.schemaErrors?.slice(0, 3) });
+
+  await ui('word-fmt: undo restores original', 'doc-undo', { docId: opened.docId });
+}
+
+async function excelFormatting() {
+  const fmtXlsx = 'format-test.xlsx';
+  fs.copyFileSync(path.join(work, 'budget.xlsx'), path.join(work, fmtXlsx));
+  const opened = await ui('excel-fmt: open', 'open-file', { path: path.join(work, fmtXlsx) });
+  const st = await ui('excel-fmt: state', 'doc-state', { docId: opened.docId });
+  const unit = await ui('excel-fmt: read sheet', 'doc-unit', { docId: opened.docId, unitId: st.lastUnitId });
+  const cell = unit.items.find((i) => i.editable && i.value !== '');
+  check('excel-fmt: found editable cell', Boolean(cell), cell);
+
+  const saved = await ui('excel-fmt: save cell style (bold, italic, underline, font, size, alignment)', 'doc-save', {
+    docId: opened.docId,
+    unitId: unit.id,
+    baseVersion: unit.version,
+    edits: [{
+      id: cell.id,
+      value: cell.value,
+      style: { b: true, i: true, u: true, sz: 14, f: '微软雅黑', ha: 'center' },
+    }],
+  });
+  check('excel-fmt: edited copy created', Boolean(saved && saved.editing && fs.existsSync(path.join(work, saved.editing))), saved);
+
+  const after = await ui('excel-fmt: read formatted sheet', 'doc-unit', { docId: opened.docId, unitId: unit.id });
+  const updated = after.items.find((i) => i.id === cell.id);
+  const styleIdx = updated && updated.look ? updated.look.s : undefined;
+  const stObj = styleIdx !== undefined && after.look && after.look.styles ? after.look.styles[styleIdx] : null;
+  check('excel-fmt: preserves bold/italic/underline, size 14, explicit font, and center alignment',
+    Boolean(stObj && stObj.b === 1 && stObj.i === 1 && stObj.u === 1 && stObj.sz === 14
+      && String(stObj.f || '').includes('微软雅黑') && stObj.ha === 'center'),
+    { cellId: cell.id, styleIdx, stObj });
+
+  // Validate OOXML schema with bundled OfficeCLI: cell formatting must introduce zero new schema errors.
+  const beforeCheck = await tool('excel-fmt: baseline schema check', 'document_check', { input: fmtXlsx });
+  const afterCheck = await tool('excel-fmt: validate formatted xlsx with OfficeCLI', 'document_check', { input: saved.editing });
+  check('excel-fmt: formatted xlsx introduces zero new OpenXML schema errors',
+    afterCheck && beforeCheck && afterCheck.schemaErrorCount <= beforeCheck.schemaErrorCount,
+    { before: beforeCheck?.schemaErrorCount, after: afterCheck?.schemaErrorCount, sample: afterCheck?.schemaErrors?.slice(0, 3) });
+
+  await ui('excel-fmt: undo restores original', 'doc-undo', { docId: opened.docId });
+}
+
+async function deckFormatting() {
+  const fmtPptx = 'format-test.pptx';
+  fs.copyFileSync(path.join(work, 'deck.pptx'), path.join(work, fmtPptx));
+  const opened = await ui('deck-fmt: open', 'open-file', { path: path.join(work, fmtPptx) });
+  const st = await ui('deck-fmt: state', 'deck-state', { docId: opened.docId });
+  const firstSlide = st.slides && st.slides[0];
+  check('deck-fmt: has slide', Boolean(firstSlide), st);
+  const model = await ui('deck-fmt: read slide', 'deck-slide', { docId: opened.docId, slideId: firstSlide.slideId });
+  const shape = model.shapes.find((s) => s.editable && s.paragraphs && s.paragraphs.length > 0);
+  check('deck-fmt: found editable shape with style metadata', Boolean(shape && typeof shape.style === 'object'), shape);
+
+  const paras = shape.paragraphs.map((p) => p.text);
+  const saved = await ui('deck-fmt: save shape formatting (bold, italic, underline, font, size)', 'deck-save', {
+    docId: opened.docId,
+    slideId: firstSlide.slideId,
+    baseVersion: model.version,
+    changes: [{
+      shapeId: shape.id,
+      paragraphs: paras,
+      style: { b: true, i: true, u: true, sz: 24, f: '微软雅黑' },
+    }],
+  });
+  check('deck-fmt: edited copy created', Boolean(saved && saved.editing && fs.existsSync(path.join(work, saved.editing))), saved);
+
+  const after = await ui('deck-fmt: read formatted slide', 'deck-slide', { docId: opened.docId, slideId: firstSlide.slideId });
+  const updated = after.shapes.find((s) => s.id === shape.id);
+  const s = updated && updated.style;
+  check('deck-fmt: preserves bold/italic/underline, size 24, and explicit font',
+    Boolean(s && s.b === true && s.i === true && s.u === true && s.sz === 24 && s.f === '微软雅黑'),
+    { shapeId: shape.id, style: s });
+
+  // Validate OOXML schema with bundled OfficeCLI: shape formatting must introduce zero new schema errors.
+  const beforeCheck = await tool('deck-fmt: baseline schema check', 'document_check', { input: fmtPptx });
+  const afterCheck = await tool('deck-fmt: validate formatted pptx with OfficeCLI', 'document_check', { input: saved.editing });
+  check('deck-fmt: formatted pptx introduces zero new OpenXML schema errors',
+    afterCheck && beforeCheck && afterCheck.schemaErrorCount <= beforeCheck.schemaErrorCount,
+    { before: beforeCheck?.schemaErrorCount, after: afterCheck?.schemaErrorCount, sample: afterCheck?.schemaErrors?.slice(0, 3) });
+
+  await ui('deck-fmt: undo restores original', 'deck-undo', { docId: opened.docId });
+}
+
 (async () => {
   try {
     await tool('unknown tool refused', 'no_such_tool', {}, true);
     await tool('path outside the task folder refused', 'presentation_open', { input: '../outside.pptx' }, true);
     await msOfficeStaging();
     await filePicker();
+    await wordImages();
+    await wordFormatting();
+    await excelFormatting();
+    await deckFormatting();
     await bundledOfficeCli();
     await presentation();
     await document('sample-report.docx', 'Edited paragraph');

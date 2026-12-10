@@ -913,7 +913,7 @@ async function serveDocSync(lease, data) {
   if (action === 'doc-state') return {
     ...pick(reply, ['name', 'kind', 'lastUnitId', 'units', 'sections']), docId: data.share, path: reply.name,
     editing: reply.editing ? t('syncSavedToSourceCopy') : null,
-    readOnly: !lease.writable, remote: true, requests: [],
+    readOnly: !lease.writable, remote: true, shared: true, requests: [],
     undo: lease.writable && reply.undo?.id ? pick(reply.undo, ['id', 'unitId']) : null,
   };
   if (action === 'doc-save') return { version: reply.version, editing: reply.editing ? t('syncSourceEditedCopy') : null };

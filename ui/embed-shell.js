@@ -260,7 +260,7 @@ function applyContext() {
   renderBar();
   if (P && P.renderChrome) P.renderChrome();
   if (P && P.hooks && P.hooks.relayout) P.hooks.relayout();
-  if (previousLanguage !== lang() && P.hooks.locale) P.loadLocale().then(() => { P.renderChrome(); P.hooks.locale(); });
+  if (previousLanguage !== lang() && P.hooks.locale) P.loadLocale().then(() => { P.renderChrome(); window.OfficeFileBrowser?.setup(); P.hooks.locale(); });
 }
 
 function setPreviewSize() {

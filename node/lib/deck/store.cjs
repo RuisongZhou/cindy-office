@@ -169,7 +169,33 @@ function cleanChanges(changes, model) {
     if (shape.fixedParagraphs && paragraphs.length !== shape.paragraphs.length) {
       throw new OfficeError('PARAGRAPHS_FIXED', t('paragraphsAnimated', shapeId));
     }
-    return { shapeId, paragraphs: paragraphs.map((p) => p.replace(/\r\n?/g, '\n')) };
+    let style;
+    if (c.style !== undefined) {
+      if (!c.style || typeof c.style !== 'object' || Array.isArray(c.style)) {
+        throw new OfficeError('INVALID_ARGS', t('paragraphsInvalid', shapeId));
+      }
+      const next = {};
+      for (const flag of ['b', 'i', 'u']) {
+        if (c.style[flag] !== undefined) {
+          if (typeof c.style[flag] !== 'boolean') throw new OfficeError('INVALID_ARGS', t('paragraphsInvalid', shapeId));
+          next[flag] = c.style[flag];
+        }
+      }
+      if (c.style.sz !== undefined) {
+        if (typeof c.style.sz !== 'number' || !Number.isFinite(c.style.sz) || c.style.sz < 5 || c.style.sz > 144) {
+          throw new OfficeError('INVALID_ARGS', t('paragraphsInvalid', shapeId));
+        }
+        next.sz = Math.round(c.style.sz * 2) / 2;
+      }
+      if (c.style.f !== undefined) {
+        if (typeof c.style.f !== 'string' || !c.style.f.trim() || c.style.f.length > 120 || /[\u0000-\u001f]/u.test(c.style.f)) {
+          throw new OfficeError('INVALID_ARGS', t('paragraphsInvalid', shapeId));
+        }
+        next.f = c.style.f.trim();
+      }
+      if (Object.keys(next).length) style = next;
+    }
+    return { shapeId, paragraphs: paragraphs.map((p) => p.replace(/\r\n?/g, '\n')), ...(style ? { style } : {}) };
   });
 }
 

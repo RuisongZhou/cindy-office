@@ -4,6 +4,41 @@
 
 // ------------------------------------------------------------------ editing a text box
 
+const DECK_FONTS = [
+  '微软雅黑', '苹方', '宋体', '黑体', '楷体', '仿宋',
+  'Calibri', 'Arial', 'Times New Roman', 'Georgia', 'Helvetica', 'Cambria', 'Consolas', 'Courier New',
+];
+const DECK_SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 44, 48, 54, 60, 66, 72, 80, 88, 96];
+const DECK_ZH_SIZE_LABELS = { 42: '初号', 36: '小初', 26: '一号', 24: '小一', 22: '二号', 18: '小二', 16: '三号', 15: '小三', 14: '四号', 12: '小四', 10.5: '五号', 9: '小五' };
+let activeDeckFmt = null;
+
+function deckFontFamily(name) {
+  if (!name) return '';
+  const safe = String(name).replace(/["\\]/g, '');
+  if (/[\u4e00-\u9fff]/.test(safe) || /Microsoft YaHei|SimSun|SimHei|PingFang|KaiTi|FangSong/i.test(safe)) {
+    return `"${safe}", "PingFang SC", "Microsoft YaHei", sans-serif`;
+  }
+  return `"${safe}", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif`;
+}
+
+function deckStepSize(cur, dir) {
+  const n = Number(cur) || 18;
+  if (dir > 0) {
+    const next = DECK_SIZES.find((s) => s > n + 0.05);
+    return next || Math.min(200, Math.round(n + 2));
+  }
+  for (let i = DECK_SIZES.length - 1; i >= 0; i--) {
+    if (DECK_SIZES[i] < n - 0.05) return DECK_SIZES[i];
+  }
+  return Math.max(6, Math.round(n - 1));
+}
+
+function deckFormatSizeLabel(pt) {
+  const num = Number.isInteger(pt) ? String(pt) : String(Math.round(pt * 10) / 10);
+  if (P.lang === 'zh' && DECK_ZH_SIZE_LABELS[pt]) return `${num} (${DECK_ZH_SIZE_LABELS[pt]})`;
+  return num;
+}
+
 async function editShape(shapeId) {
   const meta = current();
   const model = meta && models.get(meta.slideId);
@@ -17,6 +52,23 @@ async function editShape(shapeId) {
     status(deck.readOnly ? T.readOnly : T.locked[shape.reason] || T.locked.special);
     return;
   }
+  const baseStyle = (shape.style && typeof shape.style === 'object') ? { ...shape.style } : {};
+  const stylePatch = {};
+  const effectiveStyle = () => ({ ...baseStyle, ...stylePatch });
+  const cleanStyleOut = () => {
+    const out = {};
+    for (const key of ['b', 'i', 'u', 'sz', 'f']) {
+      if (!(key in stylePatch)) continue;
+      const val = stylePatch[key];
+      const base = baseStyle[key];
+      const sameVal = key === 'b' || key === 'i' || key === 'u'
+        ? Boolean(val) === Boolean(base)
+        : val === base;
+      if (!sameVal) out[key] = val;
+    }
+    return Object.keys(out).length ? out : null;
+  };
+
   const body = h('div', { class: 'sbody', contenteditable: 'true', spellcheck: 'false', role: 'textbox', 'aria-multiline': 'true', 'aria-label': name });
   fillBody(body, original(shape), shape.paragraphs.map((p) => p.level));
   body.addEventListener('beforeinput', (e) => { if (/^format/.test(e.inputType)) e.preventDefault(); });
@@ -24,29 +76,124 @@ async function editShape(shapeId) {
     e.preventDefault();
     document.execCommand('insertText', false, (e.clipboardData && e.clipboardData.getData('text/plain')) || '');
   });
-  const saveBtn = h('button', { type: 'button', class: 'primary', text: T.save, disabled: true });
-  const cancelBtn = h('button', { type: 'button', text: T.cancel, 'data-cancel': '', onclick: closeDialog });
+  const saveBtn = h('button', { type: 'button', class: 'primary', 'data-role': 'deck-save', title: `${T.save} (${SAVE_SHORTCUT})`, text: T.save, disabled: true });
+  const cancelBtn = h('button', { type: 'button', text: T.cancel, 'data-cancel': '', onclick: () => { activeDeckFmt = null; closeDialog(); } });
   const askBtn = !deck.remote ? h('button', {
     type: 'button', class: 'ghost push-left',
-    onclick: () => { closeDialog(); openPop(meta.slideId, shapeId, 'chat'); },
+    onclick: () => { activeDeckFmt = null; closeDialog(); openPop(meta.slideId, shapeId, 'chat'); },
   }, iconEl('btnSpark'), T.menuAsk) : null;
-  body.addEventListener('input', () => {
-    const unchanged = same(readBody(body), original(shape));
+
+  const syncDirty = () => {
+    const unchanged = same(readBody(body), original(shape)) && !cleanStyleOut();
     saveBtn.disabled = unchanged;
     if (askBtn) askBtn.disabled = !unchanged;
-  });
+  };
+
+  // Formatting bar (font family, size, A+/A-, bold, italic, underline).
+  const fontSel = h('select', { class: 'dfmt-font', title: T.fmtFont, 'aria-label': T.fmtFont });
+  const sizeSel = h('select', { class: 'dfmt-size', title: T.fmtSize, 'aria-label': T.fmtSize });
+  const growBtn = h('button', { type: 'button', class: 'dfmt-btn dfmt-sz', title: `${T.fmtGrow} (${MOD_KEY}Shift+> / ${MOD_KEY}])`, text: 'A+' });
+  const shrinkBtn = h('button', { type: 'button', class: 'dfmt-btn dfmt-sz', title: `${T.fmtShrink} (${MOD_KEY}Shift+< / ${MOD_KEY}[)`, text: 'A-' });
+  const boldBtn = h('button', { type: 'button', class: 'dfmt-btn dfmt-b', title: `${T.fmtBold} (${MOD_KEY}B)`, text: 'B' });
+  const italicBtn = h('button', { type: 'button', class: 'dfmt-btn dfmt-i', title: `${T.fmtItalic} (${MOD_KEY}I)`, text: 'I' });
+  const underlineBtn = h('button', { type: 'button', class: 'dfmt-btn dfmt-u', title: `${T.fmtUnderline} (${MOD_KEY}U)`, text: 'U' });
+
+  const syncFmtUi = () => {
+    const cur = effectiveStyle();
+    // Apply live visual preview to the editor body.
+    body.style.fontWeight = cur.b ? '700' : '';
+    body.style.fontStyle = cur.i ? 'italic' : '';
+    body.style.textDecoration = cur.u ? 'underline' : '';
+    body.style.fontFamily = cur.f ? deckFontFamily(cur.f) : '';
+    if (cur.sz) {
+      body.style.fontSize = `${Math.min(28, Math.max(11, Math.round(cur.sz * 0.85 * 10) / 10))}px`;
+    } else {
+      body.style.fontSize = '';
+    }
+    // Sync font select
+    const fonts = cur.f && !DECK_FONTS.includes(cur.f) ? [cur.f, ...DECK_FONTS] : DECK_FONTS;
+    fontSel.replaceChildren(
+      h('option', { value: '', text: T.fmtDefaultFont }),
+      ...fonts.map((name) => h('option', { value: name, text: name })),
+    );
+    fontSel.value = cur.f || '';
+    // Sync size select
+    const sizes = cur.sz && !DECK_SIZES.includes(cur.sz) ? [cur.sz, ...DECK_SIZES].sort((a, b) => a - b) : DECK_SIZES;
+    sizeSel.replaceChildren(
+      ...(!cur.sz ? [h('option', { value: '', text: '—' })] : []),
+      ...sizes.map((pt) => h('option', { value: String(pt), text: deckFormatSizeLabel(pt) })),
+    );
+    sizeSel.value = cur.sz ? String(cur.sz) : '';
+    boldBtn.classList.toggle('is-active', Boolean(cur.b));
+    italicBtn.classList.toggle('is-active', Boolean(cur.i));
+    underlineBtn.classList.toggle('is-active', Boolean(cur.u));
+    boldBtn.setAttribute('aria-pressed', cur.b ? 'true' : 'false');
+    italicBtn.setAttribute('aria-pressed', cur.i ? 'true' : 'false');
+    underlineBtn.setAttribute('aria-pressed', cur.u ? 'true' : 'false');
+  };
+
+  const applyFmt = (action, value) => {
+    const cur = effectiveStyle();
+    if (action === 'bold') stylePatch.b = !cur.b;
+    else if (action === 'italic') stylePatch.i = !cur.i;
+    else if (action === 'underline') stylePatch.u = !cur.u;
+    else if (action === 'grow') stylePatch.sz = deckStepSize(cur.sz || 18, 1);
+    else if (action === 'shrink') stylePatch.sz = deckStepSize(cur.sz || 18, -1);
+    else if (action === 'grow1') stylePatch.sz = Math.min(200, Math.round(((cur.sz || 18) + 1) * 10) / 10);
+    else if (action === 'shrink1') stylePatch.sz = Math.max(6, Math.round(((cur.sz || 18) - 1) * 10) / 10);
+    else if (action === 'size') {
+      const sz = Number(value);
+      if (Number.isFinite(sz) && sz >= 6 && sz <= 200) stylePatch.sz = Math.round(sz * 10) / 10;
+    } else if (action === 'font') {
+      const f = String(value || '').trim();
+      if (f) stylePatch.f = f;
+      else delete stylePatch.f;
+    }
+    syncFmtUi();
+    syncDirty();
+  };
+
+  for (const btn of [growBtn, shrinkBtn, boldBtn, italicBtn, underlineBtn]) {
+    btn.addEventListener('mousedown', (e) => e.preventDefault());
+  }
+  fontSel.addEventListener('change', () => { applyFmt('font', fontSel.value); body.focus(); });
+  sizeSel.addEventListener('change', () => { applyFmt('size', sizeSel.value); body.focus(); });
+  growBtn.addEventListener('click', () => applyFmt('grow'));
+  shrinkBtn.addEventListener('click', () => applyFmt('shrink'));
+  boldBtn.addEventListener('click', () => applyFmt('bold'));
+  italicBtn.addEventListener('click', () => applyFmt('italic'));
+  underlineBtn.addEventListener('click', () => applyFmt('underline'));
+
+  const fmtBar = h('div', { class: 'dfmt', role: 'toolbar', 'aria-label': T.fmtFont },
+    fontSel,
+    sizeSel,
+    growBtn,
+    shrinkBtn,
+    h('span', { class: 'dfmt-sep', 'aria-hidden': 'true' }),
+    boldBtn,
+    italicBtn,
+    underlineBtn,
+  );
+  syncFmtUi();
+
+  body.addEventListener('input', syncDirty);
   body.addEventListener('keydown', (e) => {
-    if ((e.metaKey || e.ctrlKey) && (e.key === 'Enter' || e.key.toLowerCase() === 's')) { e.preventDefault(); saveBtn.click(); }
+    if (e.isComposing) return;
+    if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); saveBtn.click(); }
   });
   saveBtn.addEventListener('click', async () => {
     const paragraphs = readBody(body);
-    if (same(paragraphs, original(shape))) { closeDialog(); return; }
+    const styleOut = cleanStyleOut();
+    if (same(paragraphs, original(shape)) && !styleOut) { activeDeckFmt = null; closeDialog(); return; }
     saveBtn.disabled = true;
     cancelBtn.disabled = true;
-    await saveShape(meta.slideId, model.version, shapeId, paragraphs);
+    activeDeckFmt = null;
+    await saveShape(meta.slideId, model.version, shapeId, paragraphs, styleOut);
   });
+  activeDeckFmt = { body, applyFmt };
   showDialog([
     h('p', { class: 't', text: T.editTitle(meta.number, name) }),
+    fmtBar,
     body,
     shape.fixedParagraphs ? h('p', { class: 'scope', text: T.fixedParas }) : null,
     h('div', { class: 'actions' }, askBtn, cancelBtn, saveBtn),
@@ -61,10 +208,12 @@ async function editShape(shapeId) {
   sel.addRange(range);
 }
 
-async function saveShape(slideId, baseVersion, shapeId, paragraphs) {
+async function saveShape(slideId, baseVersion, shapeId, paragraphs, style) {
   status(T.saving, false, null, 0);
   try {
-    const r = await P.ask('deck-save', { docId: deckId(), slideId, baseVersion, changes: [{ shapeId, paragraphs }] });
+    const change = { shapeId, paragraphs };
+    if (style && Object.keys(style).length) change.style = style;
+    const r = await P.ask('deck-save', { docId: deckId(), slideId, baseVersion, changes: [change] });
     closeDialog();
     await loadState();
     renderList();
@@ -78,6 +227,67 @@ async function saveShape(slideId, baseVersion, shapeId, paragraphs) {
     } else status(error.message || P.t.failed, true);
   }
 }
+
+// Global PowerPoint shortcuts: Ctrl/Cmd+S, formatting inside the shape editor, undo, Enter to edit, and slide arrows.
+document.addEventListener('keydown', (e) => {
+  if (!active || document.body.classList.contains('browsing') || e.isComposing) return;
+  const mod = (e.metaKey || e.ctrlKey) && !e.altKey;
+  if (mod && (e.key === 's' || e.key === 'S')) {
+    e.preventDefault();
+    e.stopPropagation();
+    const saveBtn = !modal.hidden && dialog.querySelector('[data-role="deck-save"]');
+    if (saveBtn) {
+      if (!saveBtn.disabled) saveBtn.click();
+      else status(T.alreadySaved, false, null, 2000);
+      return;
+    }
+    if (deck && deck.readOnly) status(T.readOnly, true);
+    else status(T.alreadySaved, false, null, 2000);
+    return;
+  }
+  // Formatting shortcuts inside the shape editor dialog (consistent with PowerPoint).
+  if (!modal.hidden && activeDeckFmt && dialog.contains(activeDeckFmt.body) && mod) {
+    const lower = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    let action = null;
+    if (!e.shiftKey && lower === 'b') action = 'bold';
+    else if (!e.shiftKey && lower === 'i') action = 'italic';
+    else if (!e.shiftKey && lower === 'u') action = 'underline';
+    else if (e.shiftKey && (e.key === '>' || e.code === 'Period')) action = 'grow';
+    else if (e.shiftKey && (e.key === '<' || e.code === 'Comma')) action = 'shrink';
+    else if (!e.shiftKey && (e.key === ']' || e.code === 'BracketRight')) action = 'grow1';
+    else if (!e.shiftKey && (e.key === '[' || e.code === 'BracketLeft')) action = 'shrink1';
+    if (action) {
+      e.preventDefault();
+      e.stopPropagation();
+      activeDeckFmt.applyFmt(action);
+    }
+    return;
+  }
+  if (!modal.hidden) return;
+  const target = e.target;
+  const inInput = target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable);
+  if (inInput) return;
+  if (mod && !e.shiftKey && (e.key === 'z' || e.key === 'Z')) {
+    if (deck && !deck.readOnly && deck.undo) {
+      e.preventDefault();
+      e.stopPropagation();
+      undo();
+    }
+    return;
+  }
+  if (!e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+    if (e.key === 'Enter' && selectedShape && (!target || !target.closest('button, a'))) {
+      e.preventDefault();
+      editShape(selectedShape);
+    } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
+      e.preventDefault();
+      hooks.step(-1);
+    } else if (e.key === 'ArrowRight' || e.key === 'PageDown') {
+      e.preventDefault();
+      hooks.step(1);
+    }
+  }
+}, true);
 
 // Remember the text the user selects while editing a box (for "Ask AI").
 document.addEventListener('selectionchange', () => {
