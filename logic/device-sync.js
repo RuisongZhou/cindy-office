@@ -156,7 +156,7 @@ function syncResponse(reply) {
 }
 function validateSyncPacket(data) {
   if (!data || data.protocol !== SYNC_PROTOCOL ||
-      (!['read', 'save', 'page-chunk'].includes(data.action) && !Object.hasOwn(PPT_SYNC_METHODS, data.action) &&
+      (!['read', 'save', 'page-chunk', 'result-chunk'].includes(data.action) && !Object.hasOwn(PPT_SYNC_METHODS, data.action) &&
        !Object.hasOwn(DOC_SYNC_METHODS, data.action)) ||
       typeof data.share !== 'string' || !SYNC_TICKET.test(data.share) || !syncFits(data)) {
     throw syncError('INVALID_SYNC_PACKET', 'syncInvalidPacket');
@@ -226,11 +226,11 @@ async function serveDocSync(lease, data) {
   const view = action !== 'doc-undo';
   let reply = await worker(DOC_SYNC_METHODS[action], { docId, sessionId, access, unitId, range, baseVersion, edits, undoId,
     ...(view ? { view: true } : {}), ...(action === 'doc-unit' ? { look: true } : {}) });
-  if (action === 'doc-unit' && reply.kind === 'excel' && !range && !syncFits(reply)) {
+  if (data.chunked !== true && action === 'doc-unit' && reply.kind === 'excel' && !range && !syncFits(reply)) {
     // A wide auto-fitted sheet did not fit in one sync packet: fall back to the default A1:J20 window.
     reply = await worker(DOC_SYNC_METHODS[action], { docId, sessionId, access, unitId, range: 'A1:J20', look: true });
   }
-  if (action === 'doc-unit' && reply.look && !syncFits(reply)) {
+  if (data.chunked !== true && action === 'doc-unit' && reply.look && !syncFits(reply)) {
     // Too much to send with the formatting: send the text alone.
     delete reply.look;
     for (const item of reply.items || []) delete item.look;
@@ -278,6 +278,57 @@ function sharedWith(peer, all) {
   return shares;
 }
 
+// Only the receiver opts into chunked *reads*. Keep the worker's response immutable
+// across requests, in memory only, scoped to the grant and its authenticated peer.
+const CHUNKED_READS = new Set(['doc-unit', 'doc-state', 'deck-state', 'deck-slide']);
+const RESULT_CHARS = 14 * 1024; // JSON inside JSON, up to three UTF-8 bytes per code unit
+const RESULT_LIMIT = 1000000; // worker line limit
+const resultCache = new WeakMap();
+
+function resultChunk(lease, resultId, offset) {
+  const cache = resultCache.get(lease);
+  const entry = cache?.get(resultId);
+  if (!entry || entry.expiresAt <= Date.now() || !Number.isSafeInteger(offset) ||
+      offset < 0 || offset >= entry.json.length || offset % RESULT_CHARS) {
+    throw syncError('INVALID_SYNC_PACKET', 'syncInvalidPacket');
+  }
+  const chunk = entry.json.slice(offset, offset + RESULT_CHARS);
+  const next = offset + chunk.length;
+  if (next === entry.json.length) cache.delete(resultId);
+  return { resultId, offset, chunk, next: next < entry.json.length ? next : null };
+}
+
+function fitReadResult(lease, data, result) {
+  if (syncFits(result)) return result;
+  const json = JSON.stringify(result);
+  if (!CHUNKED_READS.has(data.action) || data.chunked !== true || json.length > RESULT_LIMIT) {
+    throw syncError('SYNC_RESULT_TOO_LARGE', lease.kind === 'ppt' ? 'syncPptTooLarge' : 'syncSectionTooLarge');
+  }
+  const cache = resultCache.get(lease) || new Map();
+  if (cache.size >= 2) cache.delete(cache.keys().next().value);
+  const id = crypto.randomUUID();
+  cache.set(id, { json, expiresAt: Date.now() + 120000 });
+  resultCache.set(lease, cache);
+  return resultChunk(lease, id, 0);
+}
+
+async function receiveResult(first, ask) {
+  const { resultId } = first;
+  let part = first;
+  let json = '';
+  const invalid = () => syncError('INVALID_SYNC_PACKET', 'syncInvalidPacket');
+  if (typeof resultId !== 'string' || !SYNC_TICKET.test(resultId)) throw invalid();
+  for (;;) {
+    if (part?.resultId !== resultId || part.offset !== json.length || typeof part.chunk !== 'string' ||
+        !part.chunk.length || part.chunk.length > RESULT_CHARS || json.length + part.chunk.length > RESULT_LIMIT) throw invalid();
+    json += part.chunk;
+    if (part.next === null) break;
+    if (part.next !== json.length || part.chunk.length !== RESULT_CHARS) throw invalid();
+    part = await ask('result-chunk', { resultId, offset: json.length });
+  }
+  try { return JSON.parse(json); } catch { throw invalid(); }
+}
+
 async function serveSyncPacket(peer, data) {
   if (data?.protocol === SYNC_PROTOCOL && ['ppt-inbox', 'inbox'].includes(data.action) && Object.keys(data).length === 2) {
     return sharedWith(peer, data.action === 'inbox');
@@ -286,15 +337,13 @@ async function serveSyncPacket(peer, data) {
   const lease = activeLeases().get(data.share);
   if (!lease && expiredSyncShares.get(data.share)?.peer === peer) throw syncError('SYNC_SHARE_EXPIRED', 'syncShareExpired');
   if (!lease || lease.peer !== peer) throw syncError('SYNC_SHARE_UNAVAILABLE', 'syncGrantUnavailable');
-  if (lease.kind === 'ppt') {
-    const result = await servePptSync(lease, data);
-    if (!syncFits(result)) throw syncError('SYNC_RESULT_TOO_LARGE', 'syncPptTooLarge');
-    return result;
-  }
-  if (Object.hasOwn(DOC_SYNC_METHODS, data.action)) {
-    const result = await serveDocSync(lease, data);
-    if (!syncFits(result)) throw syncError('SYNC_RESULT_TOO_LARGE', 'syncSectionTooLarge');
-    return result;
+  if (data.action === 'result-chunk') return resultChunk(lease, data.resultId, data.offset);
+  if (lease.kind === 'ppt' || Object.hasOwn(DOC_SYNC_METHODS, data.action)) {
+    const result = await (lease.kind === 'ppt' ? servePptSync(lease, data) : serveDocSync(lease, data));
+    if (CHUNKED_READS.has(data.action) && activeLeases().get(data.share) !== lease) {
+      throw syncError('SYNC_SHARE_UNAVAILABLE', 'syncGrantUnavailable');
+    }
+    return fitReadResult(lease, data, result);
   }
   if (!['read', 'save'].includes(data.action)) throw syncError('INVALID_SYNC_PACKET', 'syncGrantWordExcelOnly');
   const { docId, sessionId } = lease;
@@ -436,7 +485,7 @@ async function requestSyncInbox(peer) {
       reject(syncError('SYNC_INBOX_TIMEOUT', 'syncInboxUnavailable'));
     }, SYNC_INBOX_TIMEOUT_MS);
   });
-  const ask = (action) => requestSync(peer, { protocol: SYNC_PROTOCOL, action });
+  const ask = (action) => requestSync(peer, { protocol: SYNC_PROTOCOL, action }, true);
   try {
     // PowerPoint-only senders reject this exact packet with INVALID_SYNC_PACKET.
     const inbox = ask('inbox').catch((error) => {
@@ -514,11 +563,12 @@ async function remotePptOperation(args) {
   const listed = receivedSyncShares.get(sourceDeviceId)?.find((share) => share.docId === ticket);
   if (listed && (listed.expired || listed.expiresAt <= Date.now())) throw syncError('SYNC_SHARE_EXPIRED', 'syncShareExpired');
   const ask = (action, fields) => {
-    const packet = { protocol: SYNC_PROTOCOL, action, share: ticket, ...fields };
+    const packet = { protocol: SYNC_PROTOCOL, action, share: ticket, ...(CHUNKED_READS.has(action) ? { chunked: true } : {}), ...fields };
     validateSyncPacket(packet);
     return requestSync(sourceDeviceId, packet, true);
   };
   const reply = await ask(op, pick(args, ['slideId', 'baseVersion', 'changes', 'page', 'undoId', 'unitId', 'range', 'edits']));
+  if (CHUNKED_READS.has(op) && reply?.resultId !== undefined) return receiveResult(reply, ask);
   if (op === 'page') {
     const { imageId, chunk, next, ...meta } = reply.image;
     let data = '';

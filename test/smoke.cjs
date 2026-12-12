@@ -147,7 +147,8 @@ async function presentation() {
   }
   await tool('pptx: showing the copy from another computer is refused', 'presentation_ui', { op: 'reveal-save', docId }, true,
     { ...session, workdir_is_local: false });
-  await ui('pptx: undo', 'deck-undo', { docId });
+  await ui('pptx: stale undo refused', 'deck-undo', { docId, undoId: '0'.repeat(16) }, true);
+  await ui('pptx: undo', 'deck-undo', { docId, undoId: savedState.undo.id });
   const fresh = await ui('pptx: read slide again', 'deck-slide', { docId, slideId });
   const asked = await ui('pptx: ask AI', 'deck-ask', { docId, slideId, baseVersion: fresh.version, instruction: 'Shorter' });
   const requestId = asked.request.requestId;
@@ -190,7 +191,9 @@ async function document(input, value) {
   const edit = { docId, unitId: unit.id, range: unit.range, baseVersion: unit.version, edits: [{ id: item.id, value }, ...(secondItem ? [{ id: secondItem.id, value: `${value} 2` }] : [])] };
   await ui(`${input}: save`, 'doc-save', edit);
   await ui(`${input}: stale save refused`, 'doc-save', edit, true);
-  await ui(`${input}: undo`, 'doc-undo', { docId });
+  const saved = await ui(`${input}: saved state`, 'doc-state', { docId });
+  await ui(`${input}: stale undo refused`, 'doc-undo', { docId, undoId: '0'.repeat(20) }, true);
+  await ui(`${input}: undo`, 'doc-undo', { docId, undoId: saved.undo.id });
   const fresh = await ui(`${input}: read section again`, 'doc-unit', { docId, unitId: unit.id, range: unit.range });
   const askTarget = secondItem || item;
   const askUnit = secondSection ? secondSection.id : unit.id;
@@ -983,6 +986,14 @@ async function largeSlide() {
   execFileSync('zip', ['-q', '-r', '-X', big, '.'], { cwd: dir });
   const opened = await tool('large slide: open', 'presentation_open', { input: 'big.pptx' });
   const docId = opened._meta.officeDeck.docId;
+  const first = await ui('large deck: start export', 'deck-export', { docId, offset: 0 });
+  const rest = await ui('large deck: resume export', 'deck-export', { docId, offset: first.next, baseVersion: first.version });
+  check('large deck: complete unchanged package', first.next > 0 && rest.next === null &&
+    Buffer.concat([first, rest].map(part => Buffer.from(part.data, 'base64'))).equals(fs.readFileSync(big)));
+  const replacement = big + '.new';
+  fs.copyFileSync(big, replacement);
+  fs.renameSync(replacement, big);
+  await ui('large deck: reject replacement during export', 'deck-export', { docId, offset: first.next, baseVersion: first.version }, true);
   const page = await ui('large slide: page', 'page', { docId, page: 1 });
   const image = page.image || {};
   check('large slide: SVG sent in pieces, not a screenshot', image.mimeType === 'image/svg+xml' && !image.data && image.chunks && image.chunks.size > 900 * 1024,

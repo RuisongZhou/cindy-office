@@ -14,8 +14,8 @@
     "en": "locales/en.json",
     "zh-CN": "locales/zh-CN.json"
   },
-  "version": "0.16.3",
-  "releaseNotes": "相较已上架的 0.16.2：\n1. AI 生成 PPT、Word、Excel 后，会主动用插件打开整份文件（带全部幻灯片缩略图的卡片和「编辑」按钮），不再只留下单页预览。",
+  "version": "0.17.2",
+  "releaseNotes": "相较 0.17.1：\n1. 修复同一任务并发打开 PPT 出现多份编辑记录的问题，导出期间文件变化会中止下载。\n2. Word、Excel、PPT 撤销前核对操作记录，避免撤销其他窗口的新修改。已归档任务按只读处理。\n3. 跨电脑查看较大的文档页面时支持分段接收，连接恢复后可刷新失败的幻灯片预览。\n4. 保存失败时保留 PPT 编辑框，减少 Word 和 Excel 在保存过程中丢失新输入的风险。\n5. 复用同一预览快照的并发读取结果，减少翻页时的重复读盘。",
   "entry": "main.js",
   "launch": "on-demand",
   "command": "office",
@@ -743,6 +743,7 @@
           "baseVersion": {
             "type": "string"
           },
+          "undoId": { "type": "string", "pattern": "^(?:[a-f0-9]{16}|[a-f0-9]{20})$" },
           "changes": {
             "type": "array",
             "items": {

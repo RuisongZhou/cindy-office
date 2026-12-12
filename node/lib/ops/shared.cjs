@@ -59,10 +59,12 @@ async function stageRenderSource(verified, family, display) {
   const file = path.join(root, key + path.extname(verified.path));
   await util.shared(file, async () => {
     await withRecordedFile(verified, async (handle) => {
-      if (statRecordedPath(file, verified.name)?.isFile()) {
-        const now = new Date(Date.now());
-        // Touch mtime and atime because some filesystems disable automatic atime updates.
-        await fsp.utimes(file, now, now);
+      const cached = statRecordedPath(file, verified.name);
+      if (cached?.isFile() && cached.size === size) {
+        // A touch invalidates the content hash. Renew only when less than a full
+        // worker request (15 minutes) plus a clock margin remains before eviction.
+        const now = Date.now();
+        if (now - cached.mtimeMs >= 30000) await fsp.utimes(file, new Date(now), new Date(now));
         return;
       }
       await fsp.mkdir(root, { recursive: true, mode: 0o700 });

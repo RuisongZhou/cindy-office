@@ -12,7 +12,7 @@ const content = require('./content.cjs');
 const util = require('../util.cjs');
 const { lang, t } = require('../i18n.cjs');
 const { dirs, realpath, resolveInput, resolvePicked, verifyRecordedFile, verifyEditedTarget, currentRecordedFile,
-  statRecordedPath, withRecordedFile } = require('../paths.cjs');
+  statRecordedPath, withRecordedFile, EXPORT_CHUNK, exportRecordedChunk } = require('../paths.cjs');
 const { housekeeping } = require('../ops/shared.cjs');
 const { withIndex, checkSession, sessionRecord, MAX_DOCS_PER_SESSION } = require('../ops/preview.cjs');
 
@@ -21,7 +21,6 @@ const queues = new Map();
 const hash = (bytes) => crypto.createHash('sha256').update(bytes).digest('hex');
 const kindOf = (file) => kinds[path.extname(file).toLowerCase()];
 const active = (r) => ['waiting', 'proposed'].includes(r.status);
-const EXPORT_CHUNK = 600 * 1024;
 const MAX_HISTORY = 5;
 const MAX_REQUESTS = 20;
 const MAX_EDITS_TEXT = 30000;
@@ -148,7 +147,7 @@ async function open(params) {
     const existing = await withIndex((index) => ({
       dirty: false, value: Object.entries(index).find(([, r]) => r.sessionId === sessionId && (r.path === source.path || r.editPath === source.path)),
     }));
-    const docId = existing?.[0] || util.randomId(16);
+    let docId = existing?.[0] || util.randomId(16);
     const record = existing?.[1] || {
       sessionId, name: path.basename(source.path), display: source.display, root: source.root,
       path: source.path, family: source.family, createdAt: Date.now(), editor,
@@ -159,7 +158,8 @@ async function open(params) {
     const unitId = params.unitId || previous || file.model.units[0].id;
     if (!file.model.units.some((unit) => unit.id === unitId)) fail('INVALID_ARGS', 'editorUnknownUnit');
     await withIndex((index) => {
-      index[docId] = { ...record, editor, lastUnitId: unitId, lastUsed: Date.now(), mtimeMs: file.stat.mtimeMs, size: file.stat.size };
+      if (!existing) docId = Object.keys(index).find(id => index[id].sessionId === sessionId && index[id].path === source.path) || docId;
+      index[docId] = { ...(index[docId] || record), editor, lastUnitId: unitId, lastUsed: Date.now(), mtimeMs: file.stat.mtimeMs, size: file.stat.size };
       const mine = Object.entries(index).filter(([, r]) => r.sessionId === sessionId).sort((a, b) => b[1].lastUsed - a[1].lastUsed);
       for (const [id] of mine.slice(MAX_DOCS_PER_SESSION)) delete index[id];
     });
@@ -512,25 +512,7 @@ function media(params) {
 }
 
 function exportChunk(params) {
-  return access(params, async (record) => {
-    const verified = currentRecordedFile(record);
-    const { path: file } = verified;
-    return withRecordedFile(verified, async (handle) => {
-      const stat = await handle.stat();
-      const version = hash(JSON.stringify([file, stat.dev, stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs]));
-      const offset = Number.isInteger(params.offset) ? Math.min(stat.size, Math.max(0, params.offset)) : 0;
-      if (offset > 0 && version !== params.baseVersion) conflict();
-      const buffer = Buffer.alloc(Math.min(EXPORT_CHUNK, stat.size - offset));
-      const { bytesRead } = await handle.read(buffer, 0, buffer.length, offset);
-      const after = await handle.stat();
-      if (after.size !== stat.size || after.mtimeMs !== stat.mtimeMs) conflict();
-      const end = offset + bytesRead;
-      return {
-        name: path.basename(file), path: path.relative(record.root, file), size: stat.size, offset, version,
-        data: buffer.subarray(0, bytesRead).toString('base64'), next: bytesRead && end < stat.size ? end : null, edited: file === record.editPath,
-      };
-    });
-  });
+  return access(params, (record) => exportRecordedChunk(record, params));
 }
 
 module.exports = { open, state, unit, save, undo, createRequest, markRequest, read, propose, resolve, exportChunk, media };

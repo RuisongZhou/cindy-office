@@ -170,7 +170,7 @@ async function offerEditedFile(ctx, file, slide) {
 }
 const NAV_FRESH_MS = 2 * 60 * 1000;
 function documentWorker(method, m) {
-  const fields = pick(m, ['docId', 'unitId', 'range', 'remember', 'baseVersion', 'edits',
+  const fields = pick(m, ['docId', 'unitId', 'range', 'remember', 'baseVersion', 'undoId', 'edits',
     'instruction', 'targetId', 'requestId', 'action', 'delivery', 'offset', 'view', 'look', 'mediaId']);
   return worker(`doc/${method}`, { ...fields, sessionId: m.session, access: m.access }, m.reqId);
 }
@@ -210,12 +210,12 @@ const UI_OPS = {
     if (m.access.local !== true) throw new ToolError('NOT_LOCAL', t('revealNotLocal'));
     return worker('office/reveal-save', { sessionId: m.session, docId: m.docId }, m.reqId);
   },
-  'deck-export': (m) => worker('deck/export', { sessionId: m.session, docId: m.docId, offset: m.offset }, m.reqId),
+  'deck-export': (m) => worker('deck/export', { sessionId: m.session, baseVersion: m.baseVersion, docId: m.docId, offset: m.offset }, m.reqId),
   'deck-ask': (m) => askAi(m),
   'deck-cancel': (m) => cancelRequest(m),
   // Writes: the worker refuses unless this very call says the task can write files now.
   'deck-save': (m) => worker('deck/save', { sessionId: m.session, docId: m.docId, slideId: m.slideId, baseVersion: m.baseVersion, changes: m.changes, access: m.access }, m.reqId),
-  'deck-undo': (m) => worker('deck/undo', { sessionId: m.session, docId: m.docId, access: m.access }, m.reqId),
+  'deck-undo': (m) => worker('deck/undo', { sessionId: m.session, undoId: m.undoId, docId: m.docId, access: m.access }, m.reqId),
   'deck-resolve': (m) => worker('deck/resolve', { sessionId: m.session, docId: m.docId, requestId: m.requestId, action: m.action === 'discard' ? 'discard' : 'apply', access: m.access }, m.reqId),
   'doc-state': async (m) => Object.assign(await stateWithProgress(m, 'doc'), {
     readOnly: m.access.readOnly !== false || m.access.local !== true,
@@ -266,7 +266,7 @@ const UI_OPS = {
     return rest;
   },
 };
-const UI_FIELDS = ['chunk', 'docId', 'slideId', 'remember', 'from', 'count', 'page', 'refresh', 'revision', 'baseVersion', 'changes', 'instruction', 'selection', 'replaces', 'requestId', 'action', 'offset', 'unitId', 'range', 'edits', 'targetId', 'path', 'mediaId'];
+const UI_FIELDS = ['chunk', 'docId', 'slideId', 'remember', 'from', 'count', 'page', 'refresh', 'revision', 'baseVersion', 'undoId', 'changes', 'instruction', 'selection', 'replaces', 'requestId', 'action', 'offset', 'unitId', 'range', 'edits', 'targetId', 'path', 'mediaId'];
 const UI_DOCLESS = new Set(['state', 'nav', 'files', 'open-file', 'reveal']);
 
 servePage(channel, PAGE_OPS, true);

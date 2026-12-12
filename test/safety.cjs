@@ -222,6 +222,20 @@ if (!work) {
     await assert.rejects(() => officecli.edit({ ctx: { ...context('read-only', root), readOnly: true } }, tick), { code: 'READ_ONLY_TASK' });
   });
 
+  test('concurrent opens of one deck in one task share one record and edit history', async () => {
+    const root = dir('same-open-');
+    fixture(root, 'deck.pptx');
+    const ctx = context('concurrent-open', root);
+    const args = { input: 'deck.pptx', ctx, sessionId: ctx.sessionId };
+    const opened = await Promise.all(Array.from({ length: 4 }, () => deck.openDeck(args)));
+    assert.equal(new Set(opened.map(item => item.docId)).size, 1);
+    const first = await firstSlide(ctx, opened[0].docId);
+    await saveDeck(ctx, opened[0].docId, first, 'visible from the other window');
+    const second = await firstSlide(ctx, opened[1].docId);
+    assert.notEqual(first.version, second.version);
+    await assert.rejects(saveDeck(ctx, opened[1].docId, first, 'stale'), { code: 'VERSION_CONFLICT' });
+  });
+
   test('concurrent first saves from separate sessions publish independent intact PPTX copies', async () => {
     const root = dir('concurrent-');
     fixture(root, 'deck.pptx');

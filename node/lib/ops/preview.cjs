@@ -400,7 +400,7 @@ async function previewOpen(params, tick) {
     dirty: false,
     value: Object.entries(index).find(([, r]) => r.sessionId === sessionId && r.path === source.path),
   }));
-  const docId = existing ? existing[0] : util.randomId(16);
+  let docId = existing ? existing[0] : util.randomId(16);
   const base = existing ? existing[1] : {
     sessionId, path: source.path, root: source.root, display: source.display, name: path.basename(source.path), family: source.family, createdAt: Date.now(),
   };
@@ -408,6 +408,8 @@ async function previewOpen(params, tick) {
   const { view, stat } = await renderRecord(base, page, tick, true);
   warmAhead(base, view.page, view.pageCount);
   await withIndex((index) => {
+    // Rendering may finish after a concurrent editor has registered the file.
+    if (!existing) docId = Object.keys(index).find(id => index[id].sessionId === sessionId && index[id].path === source.path) || docId;
     const current = index[docId] || base;
     const renderedCurrent = current.editPath === base.editPath;
     index[docId] = { ...current, readOnly: params.ctx?.readOnly !== false, lastPage: view.page, lastUsed: Date.now(), ...(renderedCurrent ? stat : {}) };

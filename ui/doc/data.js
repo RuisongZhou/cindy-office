@@ -4,6 +4,7 @@
 
 // ------------------------------------------------------------------ Draft protection
 async function confirmDiscardDrafts(options) {
+  if (saving || undoing) return false;
   const opts = options || {};
   const count = dirtyItemCount();
   if (count === 0) return true;
@@ -163,7 +164,10 @@ async function saveEdits(options) {
     return true;
   }
 
+  // The response replaces the workspace. Do not let input made in flight be
+  // silently discarded when the saved revision arrives.
   saving = true;
+  root.inert = true;
   renderToolbar();
   syncWordFormatBar();
   status(T.saving, false, null, 0);
@@ -193,6 +197,7 @@ async function saveEdits(options) {
     return false;
   } finally {
     saving = false;
+    root.inert = false;
     if (active) {
       P.renderChrome();
       renderToolbar();
@@ -266,9 +271,10 @@ async function undo() {
   if (!active || !docState || !isWritable() || !docState.undo || undoing) return;
   if (!await confirmDiscardDrafts({ allowSave: false })) return;
   undoing = true;
+  root.inert = true;
   P.renderChrome();
   try {
-    const r = await P.ask('doc-undo', { docId: docIdOf(), ...(isRemote() && docState.undo.id ? { undoId: docState.undo.id } : {}) });
+    const r = await P.ask('doc-undo', { docId: docIdOf(), ...(docState.undo.id ? { undoId: docState.undo.id } : {}) });
     await loadState();
     const targetUnit = (r && r.unitId) || currentUnitId;
     const targetRange = isExcel() ? ((r && r.range) || currentRange) : undefined;
@@ -281,6 +287,7 @@ async function undo() {
     renderAll();
   } finally {
     undoing = false;
+    root.inert = false;
     if (active) P.renderChrome();
   }
 }

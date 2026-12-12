@@ -168,14 +168,17 @@ async function sha256File(file) {
     const before = await handle.stat();
     const id = `${file}|${before.dev}|${before.ino}|${before.size}|${before.mtimeMs}|${before.ctimeMs}`;
     if (knownHashes.has(id)) return knownHashes.get(id);
-    const digest = await sha256Handle(handle);
-    const after = await handle.stat();
-    // A file changed while it was read is hashed again next time.
-    if (after.size === before.size && after.mtimeMs === before.mtimeMs && after.ctimeMs === before.ctimeMs) {
-      if (knownHashes.size >= 200) knownHashes.delete(knownHashes.keys().next().value);
-      knownHashes.set(id, digest);
-    }
-    return digest;
+    // Each caller verifies its own handle. Keep the first one open until the shared read completes.
+    return await shared(`sha256|${id}`, async () => {
+      const digest = await sha256Handle(handle);
+      const after = await handle.stat();
+      // A file changed while it was read is hashed again next time.
+      if (after.size === before.size && after.mtimeMs === before.mtimeMs && after.ctimeMs === before.ctimeMs) {
+        if (knownHashes.size >= 200) knownHashes.delete(knownHashes.keys().next().value);
+        knownHashes.set(id, digest);
+      }
+      return digest;
+    });
   } finally { await handle.close(); }
 }
 

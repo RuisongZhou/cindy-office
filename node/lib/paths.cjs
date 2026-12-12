@@ -2,6 +2,7 @@
 // Paths shared by every tool: the plugin's own folders, and the checks that keep each tool
 // inside the task's working folder handed over by Cindy.
 
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const os = require('node:os');
@@ -61,6 +62,27 @@ function statRecordedPath(file, name) {
 
 const FILE_ID_FIELDS = ['dev', 'ino', 'size', 'mtimeMs', 'ctimeMs'];
 const sameFile = (a, b) => FILE_ID_FIELDS.every((key) => a[key] === b[key]);
+
+// Keep downloads on one revision even if the user saves or switches files between chunks.
+const EXPORT_CHUNK = 600 * 1024;
+function exportRecordedChunk(record, params) {
+  const verified = currentRecordedFile(record);
+  const { path: file, stat } = verified;
+  return withRecordedFile(verified, async (handle) => {
+    const version = crypto.createHash('sha256').update(JSON.stringify([file, ...FILE_ID_FIELDS.map(k => stat[k])])).digest('hex');
+    const offset = Number.isSafeInteger(params.offset) ? Math.max(0, params.offset) : 0;
+    const conflict = () => new OfficeError('VERSION_CONFLICT', t('editorVersionConflict'));
+    if (offset > stat.size || (offset && params.baseVersion !== version)) throw conflict();
+    const buffer = Buffer.alloc(Math.min(EXPORT_CHUNK, stat.size - offset));
+    const { bytesRead } = await handle.read(buffer, 0, buffer.length, offset);
+    if (bytesRead !== buffer.length || !sameFile(stat, await handle.stat())) throw conflict();
+    const end = offset + bytesRead;
+    return {
+      name: path.basename(file), path: path.relative(record.root, file), size: stat.size, offset, version,
+      data: buffer.toString('base64'), next: end < stat.size ? end : null, edited: file === record.editPath,
+    };
+  });
+}
 
 async function withRecordedFile(verified, run) {
   let handle;
@@ -230,7 +252,7 @@ function resolveNewFile(file, ctx, allowedExts) {
   return { path: resolved, root, exists: fs.existsSync(resolved), display: path.relative(root, resolved) };
 }
 
-module.exports = { MAX_INPUT_BYTES, dirs, realpath, isInside, verifyRecordedFile, verifyEditedTarget, currentRecordedFile,
+module.exports = { MAX_INPUT_BYTES, EXPORT_CHUNK, exportRecordedChunk, dirs, realpath, isInside, verifyRecordedFile, verifyEditedTarget, currentRecordedFile,
   recordedFileUnavailable, statRecordedPath, sameFile, withRecordedFile,
   assertKnownWritePermission, assertTaskWritable, requireWorkdir, resolveInput, resolvePicked, homeDir, homeDisplay,
   resolveOutput, resolveNewFile, findExistingAncestor, display };

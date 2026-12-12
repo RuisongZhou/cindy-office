@@ -19,7 +19,7 @@ const work = fs.realpathSync(path.join(sandbox, 'work'));
 for (const name of fs.readdirSync(path.join(__dirname, 'fixtures'))) fs.copyFileSync(path.join(__dirname, 'fixtures', name), path.join(work, name));
 
 const child = spawn(process.execPath, [path.join(ROOT, 'node', 'worker.cjs')], {
-  env: { ...process.env, HOME: path.join(sandbox, 'home'), TMPDIR: path.join(sandbox, 'tmp') }, stdio: ['pipe', 'pipe', 'inherit'],
+  env: { ...process.env, OFFICE_KIT_NO_MSOFFICE: '1', HOME: path.join(sandbox, 'home'), TMPDIR: path.join(sandbox, 'tmp') }, stdio: ['pipe', 'pipe', 'inherit'],
 });
 const pending = new Map();
 let rpcId = 0;
@@ -102,7 +102,10 @@ function computer(deviceId, peerId) {
     cindy, console, clearTimeout, TextEncoder, crypto: globalThis.crypto,
     setTimeout: (fn, delay) => setTimeout(fn, ignoreSlowInbox && delay === 10000 ? 25 : delay),
     Date: class extends Date { static now() { return Date.now() + timeOffset; } },
-    BroadcastChannel: class { postMessage() {} },
+    BroadcastChannel: class {
+      constructor(name) { if (name === 'office-kit-remote-ppt') self.channel = this; }
+      postMessage(msg) { if (msg.type === 'result') self.panelReply?.(msg); }
+    },
     localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) },
   }), { filename: 'main.js' });
   computers[deviceId] = self;
@@ -174,6 +177,72 @@ async function document(input, kind, value) {
   await panel(`${input}: formatting undo`, 'doc-undo', { ...at, undoId: (await panel(`${input}: state before undo`, 'doc-state', at)).undo.id });
   await panel(`${input}: AI request refused`, 'doc-ask', { ...at, unitId: unit.id }, true);
   return granted.share_id;
+}
+
+async function recovery(ppt, deck) {
+  const at = { ticket: ppt.share_id, sourceDeviceId: SOURCE };
+  const slideId = deck.slides[0].slideId;
+  const slide = await panel('pptx: read slide', 'deck-slide', { ...at, slideId });
+  const page = await panel('pptx: render through device sync', 'page', { ...at, page: 1 });
+  check('pptx: actual slide image', page.image?.data?.length > 0 && page.image.mimeType);
+  const shape = slide.shapes.find(s => s.editable);
+  let deliveries = 0;
+  inboxIntercept = async req => {
+    if (req.data.action !== 'deck-save') return deliverPacket(RECEIVER, SOURCE, req.data);
+    deliveries++;
+    await deliverPacket(RECEIVER, SOURCE, req.data);
+    return { ok: false, errorCode: 'SYNC_RESULT_UNKNOWN' };
+  };
+  const failure = await panel('pptx: drop reply after saving', 'deck-save', { ...at, slideId, baseVersion: slide.version,
+    changes: [{ shapeId: shape.id, paragraphs: shape.paragraphs.map(() => 'Remote edit') }] }, true);
+  inboxIntercept = undefined;
+  const changed = await panel('pptx: reconnect and read', 'deck-slide', { ...at, slideId });
+  check('pptx: one delivery, saved on source', failure.code === 'SYNC_RESULT_UNKNOWN' && deliveries === 1 &&
+    changed.version !== slide.version && changed.shapes.some(s => s.paragraphs.some(p => p.text === 'Remote edit')));
+  const state = await panel('pptx: reconcile after lost reply', 'deck-state', at);
+  await panel('pptx: remote undo', 'deck-undo', { ...at, undoId: state.undo.id });
+  let tries = 0;
+  inboxIntercept = () => ++tries === 1 ? { ok: false, errorCode: 'SYNC_CONNECTING' } : null;
+  const connected = await panel('reconnect: first inbox after key negotiation', 'state', {});
+  inboxIntercept = undefined;
+  check('reconnect: did not wait for the next polling cycle', tries === 2 && !connected.refreshFailed);
+}
+
+async function largeReply() {
+  const zip = require('../node/lib/zip.cjs');
+  const entries = zip.parse(fs.readFileSync(path.join(work, 'sample-report.docx')));
+  const part = 'word/document.xml';
+  const paragraph = '测试😄'.repeat(400);
+  const xml = zip.inflate(entries.find(e => e.name === part)).toString().replace(/<w:body>/,
+    '<w:body>' + ('<w:p><w:r><w:t>' + paragraph + '</w:t></w:r></w:p>').repeat(20));
+  fs.writeFileSync(path.join(work, 'large.docx'), zip.build(entries, new Map([[part, Buffer.from(xml)]])));
+  const grant = await share('large Word: share', 'large.docx', false);
+  const at = { ticket: grant.share_id, sourceDeviceId: SOURCE };
+  const state = await panel('large Word: state', 'doc-state', at);
+  const fields = { ...at, unitId: state.lastUnitId };
+  let chunks = 0;
+  inboxIntercept = req => { if (req.data.action === 'result-chunk') chunks++; };
+  const result = await panel('large Word: read formatted unit', 'doc-unit', fields);
+  inboxIntercept = undefined;
+  check('large Word: bounded chunks preserve unicode and formatting', chunks > 0 && result.items?.[0]?.value === paragraph &&
+    !!result.look && Buffer.byteLength(JSON.stringify(result)) > 48 * 1024);
+  const legacy = await deliverPacket(RECEIVER, SOURCE, { protocol: 'office-edit/1', action: 'doc-unit', unitId: fields.unitId, share: at.ticket });
+  check('large Word: legacy reader gets the original error', legacy.data.code === 'SYNC_RESULT_TOO_LARGE');
+  if (!chunks) return;
+  inboxIntercept = async req => {
+    const answer = await deliverPacket(RECEIVER, SOURCE, req.data);
+    if (req.data.action === 'result-chunk') answer.data.result.offset++;
+    return answer;
+  };
+  await panel('large Word: reject out-of-order data', 'doc-unit', fields, true);
+  inboxIntercept = undefined;
+  const packet = { protocol: 'office-edit/1', action: 'doc-unit', unitId: fields.unitId, share: at.ticket, chunked: true };
+  const { data: { result: first } } = await deliverPacket(RECEIVER, SOURCE, packet);
+  const continuation = { protocol: packet.protocol, action: 'result-chunk', share: at.ticket, resultId: first.resultId, offset: first.next };
+  const wrong = await deliverPacket(SECOND_SOURCE, SOURCE, continuation);
+  await call(source, 'large Word: revoke mid-transfer', 'office_sync_revoke', { share_id: at.ticket, session_context: session });
+  const revoked = await deliverPacket(RECEIVER, SOURCE, continuation);
+  check('large Word: chunks require the same peer and an active lease', !wrong.data.ok && !revoked.data.ok);
 }
 
 async function observedWriteRevocation() {
@@ -595,6 +664,11 @@ async function polling() {
 
 (async () => {
   try {
+    if (process.argv.includes('--browser')) {
+      await require('./sidebar.cjs')({ source, receiver, share, session, work, intercept: fn => { inboxIntercept = fn; } });
+      process.exitCode = failures ? 1 : 0;
+      return;
+    }
     // The viewing computer's tool must accept what the editor sends, as the task's own tool does.
     const tools = JSON.parse(fs.readFileSync(path.join(ROOT, 'ghost.json'), 'utf8')).tools;
     const editsOf = (name) => tools.find((tool) => tool.name === name).parameters.properties.edits.items.properties;
@@ -633,6 +707,15 @@ async function polling() {
     const first = section.items.find((i) => i.editable);
     await call(source, 'loopback: save', 'office_sync_edit', { peer: 'loopback', share_id: loop.share_id, action: 'save', unit_id: section.id,
       base_version: section.version, edits: [{ id: first.id, value: 'Loopback edit' }], session_context: session });
+    await recovery(ppt, deck);
+    const files = await call(source, 'archive: open files', 'presentation_ui', { op: 'state', session_context: session });
+    const archived = await call(source, 'archive: task is no longer editable', 'presentation_ui',
+      { op: 'deck-state', docId: files.docs.find(d => d.name === 'deck.pptx').docId,
+        session_context: { ...session, archived: true } });
+    check('archive: archived context overrides a stale writable flag', archived.readOnly === true);
+    const denied = await call(source, 'archive: undo rejected before accessing history', 'presentation_ui',
+      { op: 'deck-undo', docId: archived.docId, session_context: { ...session, archived: true } }, true);
+    check('archive: write blocked at the worker', denied.code === 'READ_ONLY', denied);
     await observedWriteRevocation();
     await sharingRaces();
     await discovery();
@@ -642,8 +725,11 @@ async function polling() {
     await expiredAtSource();
     await openedRoute();
     await polling();
+    await largeReply();
   } finally {
+    const closed = new Promise(resolve => child.once('close', resolve));
     child.stdin.end();
+    await closed;
     fs.rmSync(sandbox, { recursive: true, force: true });
   }
   console.log(failures ? `${failures} check(s) failed` : 'all checks passed');

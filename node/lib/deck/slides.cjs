@@ -14,7 +14,7 @@ const pptx = require('../pptx.cjs');
 const renderCopy = require('./render-copy.cjs');
 const { housekeeping, stageRenderSource, tryOfficePdf } = require('../ops/shared.cjs');
 const { withIndex, checkSession, sessionRecord, bindImageChunks, previewOfficeCliImage, warmAhead, MAX_DOCS_PER_SESSION } = require('../ops/preview.cjs');
-const { dirs, resolveInput, resolvePicked, currentRecordedFile, withRecordedFile } = require('../paths.cjs');
+const { dirs, resolveInput, resolvePicked, currentRecordedFile, exportRecordedChunk } = require('../paths.cjs');
 const { t } = require('../i18n.cjs');
 const {
   readState, writeState, undoFile, serial, recordFor, followReadOnly, updateRecord, loadDeck, editingDisplay, saveTarget,
@@ -23,7 +23,6 @@ const {
 
 const THUMB_LONG_SIDE = 320;
 const MAX_THUMBS_PER_REPLY = 24;
-const EXPORT_CHUNK = 600 * 1024;
 
 // ------------------------------------------------------------------------- opening
 
@@ -41,7 +40,7 @@ async function openDeck(params) {
     dirty: false,
     value: Object.entries(index).find(([, r]) => r.sessionId === sessionId && (r.path === source.path || r.editPath === source.path)),
   }));
-  const docId = found ? found[0] : util.randomId(16);
+  let docId = found ? found[0] : util.randomId(16);
   const base = found ? found[1] : {
     sessionId, path: source.path, root: source.root, display: source.display, name: path.basename(source.path), family: source.family, createdAt: Date.now(),
     ...(source.picked ? { picked: true } : {}),
@@ -57,6 +56,13 @@ async function openDeck(params) {
   slideNumber = slideNumber || 1;
   const slide = visible[slideNumber - 1];
   await withIndex((index) => {
+    // Another open (including a share or preview) may have registered the same
+    // deck while it was being parsed. Publish one ID and one undo history.
+    if (!found) {
+      const registered = Object.keys(index).find(id => index[id].sessionId === sessionId &&
+        (index[id].path === source.path || index[id].editPath === source.path));
+      if (registered) docId = registered;
+    }
     index[docId] = { ...(index[docId] || base), readOnly: record.readOnly, lastUsed: Date.now(), ...(slide ? { lastSlideId: slide.slideId, lastPage: slide.page || 1 } : {}) };
     const mine = Object.entries(index).filter(([, r]) => r.sessionId === sessionId).sort((a, b) => b[1].lastUsed - a[1].lastUsed);
     for (const [id] of mine.slice(MAX_DOCS_PER_SESSION)) delete index[id];
@@ -234,19 +240,7 @@ async function locate(params) {
 /** Sidebar: the deck's current file in chunks, for a download. */
 async function exportChunk(params) {
   const record = await recordFor(params.sessionId, params.docId);
-  const verified = currentRecordedFile(record);
-  const { path: file, stat } = verified;
-  const offset = Math.max(0, Number.isInteger(params.offset) ? params.offset : 0);
-  return withRecordedFile(verified, async (handle) => {
-    const length = Math.min(EXPORT_CHUNK, Math.max(0, stat.size - offset));
-    const buf = Buffer.alloc(length);
-    const { bytesRead } = length ? await handle.read(buf, 0, length, offset) : { bytesRead: 0 };
-    return {
-      name: path.basename(file), path: path.relative(record.root, file), size: stat.size, offset,
-      data: buf.subarray(0, bytesRead).toString('base64'),
-      next: bytesRead && offset + bytesRead < stat.size ? offset + bytesRead : null, edited: file !== record.path,
-    };
-  });
+  return exportRecordedChunk(record, params);
 }
 
 module.exports = { openDeck, deckState, slideDetail, thumbnails, saveSlide, undo, locate, exportChunk };

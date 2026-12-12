@@ -1796,6 +1796,17 @@ async function loadImage(slideId) {
 async function reload() {
   if (!active) return;
   await loadState().catch(() => {});
+  // A failed preview is not a cache hit after reconnecting. Re-observe just
+  // these slides so a refresh retries visible pages without fetching the whole deck.
+  for (const [id, image] of images) {
+    if (!image.failed) continue;
+    images.delete(id);
+    const row = list.querySelector(`.slide[data-id="${CSS.escape(id)}"]`);
+    if (row && observer) {
+      observer.unobserve(row);
+      observer.observe(row);
+    }
+  }
   if (currentId && !slideMeta(currentId)) currentId = null;
   renderList();
   setCurrent(currentId || deck.lastSlideId || (deck.slides[0] && deck.slides[0].slideId), {});
@@ -2625,7 +2636,18 @@ async function editShape(shapeId) {
     saveBtn.disabled = true;
     cancelBtn.disabled = true;
     activeDeckFmt = null;
-    await saveShape(meta.slideId, model.version, shapeId, paragraphs, styleOut);
+    body.inert = fmtBar.inert = true;
+    try {
+      await saveShape(meta.slideId, model.version, shapeId, paragraphs, styleOut);
+    } finally {
+      if (body.isConnected) {
+        body.inert = fmtBar.inert = false;
+        activeDeckFmt = { body, applyFmt };
+        cancelBtn.disabled = false;
+        syncDirty();
+        body.focus();
+      }
+    }
   });
   activeDeckFmt = { body, applyFmt };
   showDialog([
@@ -2657,8 +2679,10 @@ async function saveShape(slideId, baseVersion, shapeId, paragraphs, style) {
     await setCurrent(slideId, {});
     status(T.saved(r.editing || ''));
   } catch (error) {
-    closeDialog();
+    // A remote write can fail before delivery. Keep the user's text and formatting
+    // available for copying or manual retry. Never automatically replay a write.
     if (error.code === 'VERSION_CONFLICT') {
+      closeDialog();
       await reload();
       await dialogAsk(T.conflictTitle, T.conflictBody, [{ label: T.ok, value: 'ok', primary: true }]);
     } else status(error.message || P.t.failed, true);
@@ -2740,7 +2764,7 @@ document.addEventListener('selectionchange', () => {
 async function undo() {
   if (!deck || deck.readOnly || !deck.undo) return;
   try {
-    const r = await P.ask('deck-undo', { docId: deckId(), ...(deck.remote ? { undoId: deck.undo.id } : {}) });
+    const r = await P.ask('deck-undo', { docId: deckId(), undoId: deck.undo.id });
     await loadState();
     renderList();
     await setCurrent(r.slideId, { scroll: r.slideId !== currentId });
@@ -2749,11 +2773,12 @@ async function undo() {
 }
 
 async function exportDeck() {
+  const docId = deckId();
   try {
     let offset = 0; const parts = []; let info = null;
     status(T.exporting((deck && deck.editing) || (deck && deck.path) || ''), false, null, 0);
     do {
-      const r = await P.ask('deck-export', { docId: deckId(), offset });
+      const r = await P.ask('deck-export', { docId, offset, ...(info ? { baseVersion: info.version } : {}) });
       info = info || r;
       const bin = atob(r.data); const bytes = new Uint8Array(bin.length);
       for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
@@ -3813,6 +3838,7 @@ function refreshProgressLabels() {
 
 // ------------------------------------------------------------------ Draft protection
 async function confirmDiscardDrafts(options) {
+  if (saving || undoing) return false;
   const opts = options || {};
   const count = dirtyItemCount();
   if (count === 0) return true;
@@ -3972,7 +3998,10 @@ async function saveEdits(options) {
     return true;
   }
 
+  // The response replaces the workspace. Do not let input made in flight be
+  // silently discarded when the saved revision arrives.
   saving = true;
+  root.inert = true;
   renderToolbar();
   syncWordFormatBar();
   status(T.saving, false, null, 0);
@@ -4002,6 +4031,7 @@ async function saveEdits(options) {
     return false;
   } finally {
     saving = false;
+    root.inert = false;
     if (active) {
       P.renderChrome();
       renderToolbar();
@@ -4075,9 +4105,10 @@ async function undo() {
   if (!active || !docState || !isWritable() || !docState.undo || undoing) return;
   if (!await confirmDiscardDrafts({ allowSave: false })) return;
   undoing = true;
+  root.inert = true;
   P.renderChrome();
   try {
-    const r = await P.ask('doc-undo', { docId: docIdOf(), ...(isRemote() && docState.undo.id ? { undoId: docState.undo.id } : {}) });
+    const r = await P.ask('doc-undo', { docId: docIdOf(), ...(docState.undo.id ? { undoId: docState.undo.id } : {}) });
     await loadState();
     const targetUnit = (r && r.unitId) || currentUnitId;
     const targetRange = isExcel() ? ((r && r.range) || currentRange) : undefined;
@@ -4090,6 +4121,7 @@ async function undo() {
     renderAll();
   } finally {
     undoing = false;
+    root.inert = false;
     if (active) P.renderChrome();
   }
 }

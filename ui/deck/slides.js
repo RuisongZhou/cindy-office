@@ -109,6 +109,17 @@ async function loadImage(slideId) {
 async function reload() {
   if (!active) return;
   await loadState().catch(() => {});
+  // A failed preview is not a cache hit after reconnecting. Re-observe just
+  // these slides so a refresh retries visible pages without fetching the whole deck.
+  for (const [id, image] of images) {
+    if (!image.failed) continue;
+    images.delete(id);
+    const row = list.querySelector(`.slide[data-id="${CSS.escape(id)}"]`);
+    if (row && observer) {
+      observer.unobserve(row);
+      observer.observe(row);
+    }
+  }
   if (currentId && !slideMeta(currentId)) currentId = null;
   renderList();
   setCurrent(currentId || deck.lastSlideId || (deck.slides[0] && deck.slides[0].slideId), {});
