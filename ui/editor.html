@@ -45,8 +45,28 @@ body{
 }
 
 /* ---- top & bottom toolbars ---- */
-.bar{display:flex;align-items:center;gap:4px;padding:7px 10px;min-width:0;flex-shrink:0}
-.bar.top{padding:8px 10px;gap:6px}
+.bar{display:flex;align-items:center;gap:4px;padding:7px 10px;min-width:0;flex-shrink:0;background:var(--bg)}
+.bar.top{padding:7px 10px;gap:6px;min-height:42px}
+.top-sep{width:1px;height:14px;background:var(--line);flex-shrink:0;margin:0 1px}
+#browse[hidden]+.top-sep{display:none}
+.doc-title-wrap{display:flex;align-items:center;gap:6px;flex:1;min-width:0}
+.doc-kind{
+  flex:0 0 20px;height:20px;border-radius:5px;
+  display:grid;place-items:center;
+  font-size:10.5px;font-weight:700;letter-spacing:-.01em;line-height:1;
+  user-select:none;
+}
+.doc-kind[hidden]{display:none}
+.doc-kind.ppt{color:light-dark(#c44924,#f28b6b);background:color-mix(in srgb,#d24726 14%,var(--bg))}
+.doc-kind.word{color:light-dark(#2557b4,#76a6ff);background:color-mix(in srgb,#2b5cb8 14%,var(--bg))}
+.doc-kind.excel{color:light-dark(#1d6f42,#54c788);background:color-mix(in srgb,#21754a 14%,var(--bg))}
+.doc-kind.pdf{font-size:8px;letter-spacing:.01em;color:light-dark(#b92d1b,#f27c6d);background:color-mix(in srgb,#c4321f 14%,var(--bg))}
+.top-actions{display:inline-flex;align-items:center;gap:2px;flex-shrink:0}
+.bar.top .icon{width:28px;height:28px;border-radius:7px}
+.bar-tools{display:inline-flex;align-items:center;gap:6px;flex-shrink:0}
+.bar-tools:not(:has(button:not([hidden]))){display:none}
+.zoom-group{display:inline-flex;align-items:center;gap:1px;flex-shrink:0}
+.zoom-group:not(:has(button:not([hidden]))){display:none}
 .spacer{flex:1;min-width:4px}
 
 button,select{
@@ -81,37 +101,107 @@ button.icon:hover:enabled{background:var(--hover);color:var(--fg)}
 .icon svg,.ico{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 .btn-ico{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 
-#docs{flex:1;max-width:100%;font-weight:600;font-size:13.5px;text-overflow:ellipsis;padding:0 8px}
-#docs:disabled{opacity:1;cursor:default;background:transparent}
-#docs.single{pointer-events:none;appearance:none;-webkit-appearance:none;padding-right:4px}
+#docs{
+  flex:1;min-width:0;max-width:100%;height:28px;
+  font-weight:600;font-size:13px;letter-spacing:-.01em;
+  text-overflow:ellipsis;white-space:nowrap;overflow:hidden;
+  padding:0 22px 0 6px;border-radius:7px;border-color:transparent;
+  appearance:none;-webkit-appearance:none;
+  background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
+  background-position:calc(100% - 11px) 50%,calc(100% - 7px) 50%;
+  background-size:4px 4px;background-repeat:no-repeat;
+}
+#docs:disabled{opacity:1;cursor:default;background-color:transparent}
+#docs.single{pointer-events:none;background-image:none;padding:0 4px 0 2px}
 #zoomFit{min-width:52px;font-variant-numeric:tabular-nums;font-size:12.5px;border-color:transparent;border-radius:8px;padding:0 8px;color:var(--muted)}
 #zoomFit:hover:enabled{color:var(--fg)}
 #pageSelect{max-width:168px;font-variant-numeric:tabular-nums;font-size:12.5px}
+.engine-badge{
+  display:inline-flex;align-items:center;gap:4px;
+  height:22px;padding:0 7px 0 6px;
+  border-radius:999px;
+  border:1px solid var(--line-subtle);
+  background:var(--soft);
+  color:var(--muted);
+  font-size:11.5px;font-weight:500;line-height:1;
+  white-space:nowrap;flex-shrink:0;
+  max-width:132px;overflow:hidden;
+  user-select:none;
+}
+.engine-badge[hidden]{display:none}
+.engine-badge svg{
+  width:12px;height:12px;
+  stroke:currentColor;fill:none;
+  stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;
+  flex-shrink:0;
+}
+.engine-badge .eb-label{overflow:hidden;text-overflow:ellipsis}
+.engine-badge.is-office{
+  color:var(--ins-fg);
+  background:color-mix(in srgb,var(--ok-color) 11%,var(--bg));
+  border-color:color-mix(in srgb,var(--ok-color) 26%,transparent);
+}
+.engine-badge.is-officecli{
+  color:color-mix(in srgb,var(--accent) 82%,var(--fg));
+  background:color-mix(in srgb,var(--accent) 10%,var(--bg));
+  border-color:color-mix(in srgb,var(--accent) 24%,transparent);
+}
+body.deck .bar.bottom{flex-wrap:wrap;gap:5px 6px;padding:6px 10px}
+body.deck #slideInd{order:-2;font-size:12px}
+body.deck #engineBadge{order:-1}
+body.deck .bar-tools{margin-left:auto}
+body.deck .bar.bottom .icon{width:24px;height:24px}
+body.deck #zoomFit{height:24px;min-width:38px;padding:0 5px;font-size:12px}
+body.deck #deckAsk{height:26px;padding:0 9px;font-size:12px;gap:4px}
 button:focus-visible,select:focus-visible,#viewer:focus-visible,textarea:focus-visible,.sbody:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 
 /* ---- subtle read-only bar ---- */
 .meta{
-  padding:4px 12px;
+  padding:5px 12px;
   border-top:1px solid var(--line-subtle);
-  background:var(--soft);
-  color:var(--muted);font-size:12px;line-height:1.4;
+  background:color-mix(in srgb,var(--warn-color) 8%,var(--bg));
+  color:color-mix(in srgb,var(--warn-color) 76%,var(--fg));
+  font-size:11.5px;line-height:1.4;
   overflow-wrap:anywhere;
 }
 .meta:empty{display:none}
 /* ---- where the open file's changes are saved ---- */
-.saveto{display:flex;align-items:center;gap:8px;min-width:0;padding:3px 8px 3px 12px;border-top:1px solid var(--line-subtle);background:var(--soft);color:var(--muted);font-size:12px;line-height:1.4}
+.saveto{
+  display:flex;align-items:center;gap:6px;min-width:0;
+  padding:4px 8px 4px 12px;
+  border-top:1px solid var(--line-subtle);
+  background:var(--soft);
+  color:var(--muted);font-size:11.5px;line-height:1.35;
+}
 .saveto[hidden]{display:none}
+.saveto-ico{
+  width:13px;height:13px;stroke:currentColor;fill:none;
+  stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;
+  flex-shrink:0;opacity:.72;
+}
 .saveto .saveto-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.saveto button{height:22px;padding:0 8px;border-radius:6px;font-size:12px;font-weight:500;color:var(--fg);flex-shrink:0}
+.saveto .saveto-btn{
+  height:22px;padding:0 7px;gap:4px;
+  border-radius:6px;border-color:transparent;
+  background:transparent;
+  font-size:11.5px;font-weight:500;color:var(--muted);
+  flex-shrink:0;
+}
+.saveto .saveto-btn:hover:enabled{background:var(--hover);color:var(--fg)}
+.saveto .saveto-btn svg{
+  width:12.5px;height:12.5px;stroke:currentColor;fill:none;
+  stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;
+  flex-shrink:0;
+}
 
 /* ---- main viewport ---- */
 #viewer{
   position:relative;flex:1;min-height:0;overflow:auto;
   background:var(--desk);
   border-top:1px solid var(--line-subtle);
+  border-bottom:1px solid var(--line-subtle);
   outline:none;
 }
-body:not(.deck) #viewer{border-bottom:1px solid var(--line-subtle)}
 body.deck #stage,body.deck #thumbs,body.deck #prev,body.deck #next,body.deck #pageSelect{display:none}
 
 /* ---- slide column ---- */
@@ -392,10 +482,10 @@ del{background:var(--del);color:var(--del-fg);border-radius:3px;padding:0 2px}
 .empty .browse{margin-top:6px}
 
 /* ---- file picker: the task folder's Office files ---- */
-body.browsing .bar.top,body.browsing #viewer,body.browsing .bar:not(.top),body.browsing #editor,body.browsing .meta,body.browsing #thumbs,
+body.browsing .bar.top,body.browsing #viewer,body.browsing .bar:not(.top),body.browsing #editor,body.browsing .meta,body.browsing .saveto,body.browsing #thumbs,
 body.browsing #undo,body.browsing #export,body.browsing #refresh{display:none!important}
 .browse-back{
-  height:28px;padding:0 9px 0 6px;border-radius:8px;border-color:transparent;
+  height:28px;padding:0 8px 0 5px;border-radius:7px;border-color:transparent;
   color:var(--muted);flex-shrink:0;gap:3px;font-size:12.5px;font-weight:500;
 }
 .browse-back:hover:enabled{background:var(--hover);color:var(--fg)}
@@ -403,78 +493,219 @@ body.browsing #undo,body.browsing #export,body.browsing #refresh{display:none!im
 @media (max-width:300px){.browse-back{padding:0 6px}.browse-label{display:none}}
 #browser{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--bg);animation:fadeIn .15s var(--ease)}
 #browser[hidden]{display:none}
-.fb-head{display:flex;align-items:center;gap:8px;padding:10px 12px 6px}
-.fb-head b{font-size:14px;font-weight:600;flex-shrink:0}
-.fb-head .fb-count{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1;font-variant-numeric:tabular-nums}
-.fb-search-wrap{position:relative;margin:0 12px 8px;display:flex;align-items:center}
-.fb-search-ico{position:absolute;left:10px;width:14px;height:14px;stroke:var(--muted);fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
-.fb-search{width:100%;height:32px;padding:0 28px 0 30px;border:1px solid var(--line);border-radius:8px;background:var(--soft);color:inherit;font:inherit;outline:none}
-.fb-search:focus{border-color:var(--accent);background:var(--bg)}
-.fb-clear{position:absolute;right:4px;width:24px;height:24px;border:0;border-radius:6px;padding:0;color:var(--muted);display:inline-grid;place-items:center}
+.fb-head{display:flex;align-items:center;gap:6px;padding:10px 12px 6px;flex-shrink:0}
+.fb-head b{font-size:14px;font-weight:600;letter-spacing:-.01em;flex-shrink:0}
+.fb-head .fb-count{color:var(--muted);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:1;font-variant-numeric:tabular-nums}
+.fb-info-btn{width:24px;height:24px;border-radius:999px;color:var(--muted);flex-shrink:0}
+.fb-info-btn.on{background:var(--active);color:var(--fg)}
+.fb-info-btn svg{width:14px;height:14px}
+.fb-back{
+  flex-shrink:0;height:26px;gap:3px;padding:0 8px 0 10px;font-size:12px;font-weight:500;
+  color:var(--fg);background:var(--soft);border-color:var(--line-subtle);border-radius:999px;
+}
+.fb-back svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;color:var(--muted);transition:transform .14s var(--ease)}
+.fb-back:hover:enabled{background:var(--hover);border-color:var(--line)}
+.fb-back:hover:enabled svg{transform:translateX(1.5px);color:var(--fg)}
+
+.fb-hint{
+  margin:0 12px 8px;padding:7px 10px;border-radius:9px;
+  border:1px solid var(--line-subtle);background:var(--soft);
+  color:var(--muted);font-size:11.5px;line-height:1.45;
+  display:flex;align-items:flex-start;gap:7px;
+}
+.fb-hint[hidden]{display:none}
+.fb-hint svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0;margin-top:1px;opacity:.75}
+.fb-hint-text{flex:1;min-width:0}
+
+.fb-nav{display:flex;flex-direction:column;gap:6px;padding:0 12px 8px;flex-shrink:0}
+.fb-path{
+  display:flex;align-items:center;gap:2px;min-width:0;
+  padding:2px 3px;border-radius:9px;
+  background:var(--soft);border:1px solid var(--line-subtle);
+}
+.fb-up{width:26px;height:26px;border-radius:6px;flex-shrink:0}
+.fb-up svg,.fb-ficon svg,.fb-chev svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.fb-path-sep{width:1px;height:13px;background:var(--line);flex-shrink:0;margin:0 2px}
+.fb-crumbs{display:flex;align-items:center;gap:1px;min-width:0;flex:1;overflow-x:auto;scrollbar-width:none;white-space:nowrap;padding:0 2px}
+.fb-crumbs::-webkit-scrollbar{display:none}
+.fb-crumb{height:24px;padding:0 6px;border:0;border-radius:6px;font-size:12px;font-weight:500;color:var(--muted);flex-shrink:0}
+.fb-crumb:hover:enabled{background:var(--hover);color:var(--fg)}
+.fb-crumb.here{color:var(--fg);font-weight:600}
+.fb-crumb:disabled{opacity:1}
+.fb-sep{color:var(--faint);display:inline-grid;place-items:center;flex-shrink:0;width:12px}
+.fb-sep svg{width:11px;height:11px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.fb-chips{display:flex;gap:5px;overflow-x:auto;scrollbar-width:none;padding:1px 0}
+.fb-chips::-webkit-scrollbar{display:none}
+.fb-chip{
+  height:25px;padding:0 9px 0 7px;gap:4px;
+  font-size:11.5px;font-weight:500;color:var(--muted);
+  background:var(--soft);border:1px solid transparent;border-radius:999px;flex-shrink:0;
+}
+.fb-chip svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:.78;flex-shrink:0}
+.fb-chip:hover:enabled{background:var(--hover);color:var(--fg)}
+.fb-chip.on{
+  background:color-mix(in srgb,var(--accent) 13%,var(--bg));
+  border-color:color-mix(in srgb,var(--accent) 28%,transparent);
+  color:var(--accent);
+}
+.fb-chip.on svg{opacity:1}
+
+.fb-search-wrap{position:relative;margin:0 12px 7px;display:flex;align-items:center;flex-shrink:0}
+.fb-search-ico{position:absolute;left:10px;width:13.5px;height:13.5px;stroke:var(--muted);fill:none;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.fb-search{
+  width:100%;height:30px;padding:0 28px 0 30px;
+  border:1px solid var(--line-subtle);border-radius:9px;
+  background:var(--soft);color:inherit;font:inherit;font-size:12.5px;outline:none;
+  transition:border-color .15s var(--ease),background-color .15s var(--ease),box-shadow .15s var(--ease);
+}
+.fb-search:hover{border-color:var(--line)}
+.fb-search:focus{border-color:var(--accent);background:var(--bg);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 15%,transparent)}
+.fb-kbd{
+  position:absolute;right:8px;pointer-events:none;
+  font:500 10.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;
+  padding:2px 5px;border-radius:4px;
+  color:var(--faint);border:1px solid var(--line-subtle);background:var(--bg);
+}
+.fb-search:focus~.fb-kbd{display:none}
+.fb-clear{position:absolute;right:4px;width:22px;height:22px;border:0;border-radius:6px;padding:0;color:var(--muted);display:inline-grid;place-items:center}
 .fb-clear:hover:enabled{background:var(--hover);color:var(--fg)}
-.fb-clear svg{width:13px;height:13px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
-.fb-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px 8px}
-.fb-filters{display:flex;align-items:center;gap:4px;min-width:0;overflow-x:auto;scrollbar-width:none}
+.fb-clear svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round}
+
+.fb-tools{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:0 12px 8px;border-bottom:1px solid var(--line-subtle);flex-shrink:0;
+}
+.fb-filters{display:flex;align-items:center;gap:3px;min-width:0;overflow-x:auto;scrollbar-width:none}
 .fb-filters::-webkit-scrollbar{display:none}
-.fb-filter{height:24px;padding:0 9px;font-size:12px;font-weight:500;color:var(--muted);border-color:transparent;border-radius:999px;background:transparent;flex-shrink:0}
+.fb-filter{
+  height:24px;padding:0 8px;gap:4px;font-size:11.5px;font-weight:500;
+  color:var(--muted);border-color:transparent;border-radius:999px;background:transparent;flex-shrink:0;
+}
 .fb-filter:hover:enabled{background:var(--hover);color:var(--fg)}
 .fb-filter.on{background:var(--active);color:var(--fg)}
-.fb-sort{height:24px;padding:0 6px;font-size:12px;color:var(--muted);border-radius:6px;flex-shrink:0}
-.fb-sort:hover:enabled{color:var(--fg)}
-.fb-list{flex:1;min-height:0;overflow:auto;padding:0 6px 10px}
-.fb-row{display:flex;align-items:center;gap:10px;width:100%;height:auto;min-height:46px;padding:6px 8px;border:0;border-radius:8px;text-align:left;font-weight:400;justify-content:flex-start;white-space:normal}
+.fb-filter.is-empty:not(.on){opacity:.55}
+.fb-fnum{font-size:10.5px;font-variant-numeric:tabular-nums;opacity:.68}
+.fb-sort{
+  height:24px;padding:0 20px 0 8px;font-size:11.5px;font-weight:500;
+  color:var(--muted);border-radius:7px;border-color:transparent;flex-shrink:0;
+  appearance:none;-webkit-appearance:none;
+  background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
+  background-position:calc(100% - 10px) 50%,calc(100% - 6px) 50%;
+  background-size:3.5px 3.5px;background-repeat:no-repeat;
+}
+.fb-sort:hover:enabled{background-color:var(--hover);color:var(--fg)}
+
+.fb-list{flex:1;min-height:0;overflow:auto;padding:6px 8px 12px}
+.fb-shared-card{
+  margin:2px 2px 10px;padding:4px;border-radius:11px;
+  background:var(--soft);border:1px solid var(--line-subtle);
+}
+.fb-shared-card .fb-group{padding:4px 8px 5px}
+.fb-shared-empty{
+  margin:2px 2px 8px;padding:6px 10px;border-radius:8px;
+  border:1px dashed var(--line);
+  color:var(--muted);font-size:11.5px;line-height:1.4;
+  display:flex;align-items:center;gap:7px;
+}
+.fb-shared-empty svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0;opacity:.65}
+.fb-group{
+  display:flex;align-items:center;gap:6px;
+  padding:8px 8px 4px;color:var(--muted);
+  font-size:11px;font-weight:600;letter-spacing:.02em;
+}
+.fb-group:first-child{padding-top:2px}
+.fb-group svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;opacity:.75;flex-shrink:0}
+
+.fb-row{
+  display:flex;align-items:center;gap:10px;width:100%;height:auto;min-height:44px;
+  padding:6px 8px;border:0;border-radius:9px;text-align:left;font-weight:400;
+  justify-content:flex-start;white-space:normal;position:relative;
+}
 .fb-row:hover:enabled{background:var(--hover)}
-.fb-row.current{background:var(--active)}
+.fb-row.current{background:color-mix(in srgb,var(--accent) 8%,var(--bg))}
+.fb-row.current:hover:enabled{background:color-mix(in srgb,var(--accent) 12%,var(--bg))}
+.fb-row.is-opening{background:var(--hover);opacity:1!important}
 .fb-row.expired{color:var(--muted)}
-.fb-row.expired .fb-badge{filter:grayscale(1)}
+.fb-row.expired .fb-badge{filter:grayscale(1);opacity:.65}
 .fb-row.expired .fb-sub{white-space:normal;overflow-wrap:anywhere}
 .fb-row.stale{color:var(--muted)}
 .fb-row.stale .fb-badge,.fb-row.stale .fb-share-badge{opacity:.7}
 .fb-row.stale .fb-sub{white-space:normal;overflow-wrap:anywhere}
-.fb-row:disabled{opacity:.55}
-.fb-badge{flex:0 0 26px;height:30px;border-radius:5px;display:grid;place-items:center;color:#fff;font-size:11px;font-weight:700;letter-spacing:.02em}
-.fb-badge.ppt{background:#c4532d}
-.fb-badge.word{background:#2b5cb8}
-.fb-badge.excel{background:#21754a}
-.fb-text{display:flex;flex-direction:column;min-width:0;flex:1}
-.fb-name{font-size:13px;color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fb-row:disabled{opacity:.52}
+
+.fb-badge{
+  flex:0 0 28px;height:28px;border-radius:7px;
+  display:grid;place-items:center;
+  font-size:11.5px;font-weight:700;letter-spacing:-.01em;
+  border:1px solid transparent;
+}
+.fb-badge.ppt{color:light-dark(#c44924,#f28b6b);background:color-mix(in srgb,#d24726 13%,var(--bg));border-color:color-mix(in srgb,#d24726 22%,transparent)}
+.fb-badge.word{color:light-dark(#2557b4,#76a6ff);background:color-mix(in srgb,#2b5cb8 13%,var(--bg));border-color:color-mix(in srgb,#2b5cb8 22%,transparent)}
+.fb-badge.excel{color:light-dark(#1d6f42,#54c788);background:color-mix(in srgb,#21754a 13%,var(--bg));border-color:color-mix(in srgb,#21754a 22%,transparent)}
+.fb-text{display:flex;flex-direction:column;gap:1px;min-width:0;flex:1}
+.fb-name{font-size:13px;font-weight:500;color:var(--fg);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fb-sub{font-size:11.5px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
-.fb-tag{flex-shrink:0;font-size:11.5px;color:var(--muted)}
-.fb-share-badge{padding:2px 6px;border-radius:999px;background:var(--soft)}
-.fb-hint{margin:0 12px 8px;padding:7px 10px;border-radius:8px;background:var(--soft);color:var(--muted);font-size:12px;line-height:1.45}
-.fb-shared>.fb-hint{margin:4px 4px 8px}
-.fb-nav{display:flex;flex-direction:column;gap:6px;padding:0 12px 8px}
-.fb-path{display:flex;align-items:center;gap:3px;min-width:0}
-.fb-up{width:28px;height:28px;flex-shrink:0}
-.fb-up svg,.fb-ficon svg,.fb-chev svg{width:15px;height:15px;stroke:currentColor;fill:none;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
-.fb-crumbs{display:flex;align-items:center;gap:1px;min-width:0;flex:1;overflow-x:auto;scrollbar-width:none;white-space:nowrap}
-.fb-crumbs::-webkit-scrollbar{display:none}
-.fb-crumb{height:26px;padding:0 6px;border:0;border-radius:6px;font-size:12.5px;font-weight:500;color:var(--muted);flex-shrink:0}
-.fb-crumb.here{color:var(--fg);font-weight:600}
-.fb-crumb:disabled{opacity:1}
-.fb-sep{color:var(--faint);font-size:12px;flex-shrink:0}
-.fb-chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:1px}
-.fb-chips::-webkit-scrollbar{display:none}
-.fb-chip{height:25px;padding:0 10px;font-size:12px;font-weight:500;color:var(--muted);flex-shrink:0;border-radius:999px}
-.fb-chip.on{background:var(--active);color:var(--fg);border-color:transparent}
-.fb-folder{min-height:38px}
+.fb-hl{background:color-mix(in srgb,var(--accent) 22%,transparent);color:inherit;border-radius:3px;padding:0 1px}
+.fb-tag{
+  flex-shrink:0;font-size:11px;font-weight:500;color:var(--muted);
+  display:inline-flex;align-items:center;gap:4px;
+}
+.fb-tag.is-open{
+  padding:2px 7px;border-radius:999px;
+  color:var(--accent);background:color-mix(in srgb,var(--accent) 12%,transparent);
+}
+.fb-share-badge{padding:2px 7px;border-radius:999px;background:var(--bg);border:1px solid var(--line-subtle)}
+.fb-share-badge.is-edit{color:var(--ins-fg);background:color-mix(in srgb,var(--ok-color) 12%,var(--bg));border-color:color-mix(in srgb,var(--ok-color) 26%,transparent)}
+.fb-spin{
+  width:11px;height:11px;border-radius:50%;
+  border:1.6px solid var(--line);border-top-color:var(--accent);
+  animation:fbSpin .7s linear infinite;flex-shrink:0;
+}
+@keyframes fbSpin{to{transform:rotate(360deg)}}
+
+.fb-folder{min-height:40px;padding:5px 8px}
+.fb-folder .fb-name{font-weight:500}
+.fb-ficon{
+  flex:0 0 28px;height:28px;border-radius:7px;
+  display:grid;place-items:center;
+  color:color-mix(in srgb,var(--fg) 62%,transparent);
+  background:var(--soft);border:1px solid var(--line-subtle);
+}
+.fb-ficon svg{width:15px;height:15px}
+.fb-chev{color:var(--faint);display:grid;place-items:center;transition:transform .14s var(--ease),color .14s var(--ease)}
+.fb-folder:hover:enabled .fb-chev{transform:translateX(2px);color:var(--muted)}
+
 .fb-item{position:relative}
-.fb-reveal{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:28px;height:28px;opacity:0;background:var(--bg)}
-.fb-reveal svg{width:16px;height:16px}
+.fb-reveal{
+  position:absolute;right:6px;top:50%;transform:translateY(-50%);
+  width:28px;height:28px;border-radius:7px;opacity:0;
+  background:var(--bg);box-shadow:var(--shadow-sm);
+}
+.fb-reveal svg{width:14px;height:14px}
 .fb-item:hover .fb-reveal,.fb-reveal:focus-visible{opacity:1}
-.fb-item:hover .fb-tag{visibility:hidden}
-@media (hover:none){.fb-reveal{opacity:1}.fb-item .fb-tag{margin-right:30px}}
-.fb-ficon{flex:0 0 26px;display:grid;place-items:center;color:var(--muted)}
-.fb-ficon svg{width:19px;height:19px}
-.fb-chev{color:var(--faint);display:grid;place-items:center}
-.fb-group{padding:10px 8px 4px;color:var(--muted);font-size:11.5px;font-weight:600;letter-spacing:.02em}
-.fb-group:first-child{padding-top:2px}
-.fb-back{flex-shrink:0;gap:3px;padding:0 10px 0 8px;color:var(--muted)}
-.fb-back svg{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.fb-back:hover:enabled{color:var(--fg)}
-.fb-msg{padding:28px 16px;text-align:center;color:var(--muted);font-size:13px}
+.fb-item:hover .fb-tag:not(.is-opening-tag){visibility:hidden}
+@media (hover:none){.fb-reveal{opacity:1}.fb-item .fb-tag{margin-right:32px}}
+
+.fb-skel-list{display:flex;flex-direction:column;gap:4px;padding:4px 2px}
+.fb-skel-row{display:flex;align-items:center;gap:10px;padding:7px 8px}
+.fb-skel-ico{width:28px;height:28px;border-radius:7px;flex-shrink:0}
+.fb-skel-lines{flex:1;display:flex;flex-direction:column;gap:6px}
+.fb-skel-bar{height:10px;border-radius:5px}
+.fb-skel-bar.short{height:8px;width:44%}
+.fb-skel-ico,.fb-skel-bar{
+  background:linear-gradient(100deg,color-mix(in srgb,var(--fg) 4%,var(--bg)) 30%,color-mix(in srgb,var(--fg) 9%,var(--bg)) 50%,color-mix(in srgb,var(--fg) 4%,var(--bg)) 70%) 100% 0/300% 100%;
+  animation:shimmer 1.3s ease-in-out infinite;
+}
+
+.fb-msg{
+  padding:32px 18px;text-align:center;color:var(--muted);font-size:12.5px;
+  display:flex;flex-direction:column;align-items:center;gap:8px;
+}
+.fb-msg svg{width:30px;height:30px;stroke:currentColor;fill:none;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round;opacity:.45}
 .fb-msg.error{color:var(--danger)}
-.fb-note{padding:8px 12px;color:var(--faint);font-size:11.5px;border-top:1px solid var(--line-subtle)}
+.fb-msg.error svg{opacity:.7}
+.fb-msg button{margin-top:2px;height:26px;padding:0 11px;font-size:12px}
+.fb-note{padding:7px 12px;color:var(--faint);font-size:11.5px;border-top:1px solid var(--line-subtle);flex-shrink:0}
 
 /* ---- transient status bar (collapsed when empty) ---- */
 .status{
@@ -529,16 +760,16 @@ body.browsing #undo,body.browsing #export,body.browsing #refresh{display:none!im
 [hidden]{display:none!important}
 
 /* ---- Cindy scrollbar spec ---- */
-#viewer::-webkit-scrollbar,#editor::-webkit-scrollbar,.elthread::-webkit-scrollbar{width:12px;height:12px}
-#viewer::-webkit-scrollbar-track,#editor::-webkit-scrollbar-track,.elthread::-webkit-scrollbar-track{background:transparent}
-#viewer::-webkit-scrollbar-thumb,#editor::-webkit-scrollbar-thumb,.elthread::-webkit-scrollbar-thumb{
+#viewer::-webkit-scrollbar,#editor::-webkit-scrollbar,.elthread::-webkit-scrollbar,.fb-list::-webkit-scrollbar{width:12px;height:12px}
+#viewer::-webkit-scrollbar-track,#editor::-webkit-scrollbar-track,.elthread::-webkit-scrollbar-track,.fb-list::-webkit-scrollbar-track{background:transparent}
+#viewer::-webkit-scrollbar-thumb,#editor::-webkit-scrollbar-thumb,.elthread::-webkit-scrollbar-thumb,.fb-list::-webkit-scrollbar-thumb{
   background:transparent;border:3px solid transparent;border-radius:6px;background-clip:content-box;
   transition:background-color .2s ease;
 }
-#viewer.is-scrolling::-webkit-scrollbar-thumb,#editor:hover::-webkit-scrollbar-thumb,.elthread:hover::-webkit-scrollbar-thumb{
+#viewer.is-scrolling::-webkit-scrollbar-thumb,#editor:hover::-webkit-scrollbar-thumb,.elthread:hover::-webkit-scrollbar-thumb,.fb-list:hover::-webkit-scrollbar-thumb{
   background-color:var(--msg-scrollbar,rgb(127 127 127 / .38));
 }
-#viewer::-webkit-scrollbar-thumb:hover,#editor::-webkit-scrollbar-thumb:hover,.elthread::-webkit-scrollbar-thumb:hover{
+#viewer::-webkit-scrollbar-thumb:hover,#editor::-webkit-scrollbar-thumb:hover,.elthread::-webkit-scrollbar-thumb:hover,.fb-list::-webkit-scrollbar-thumb:hover{
   background-color:var(--msg-scrollbar-hover,rgb(127 127 127 / .55));
 }
 
@@ -645,7 +876,7 @@ body.inline:not(.is-fullscreen){
 /* inline card grows with content and shows only the horizontal slide strip */
 html:has(body.inline),body.inline{height:auto}
 body.inline{display:block;overflow:visible}
-body.inline .bar.top,body.inline .meta,body.inline.deck .bar:not(.top),body.inline #zoomOut,body.inline #zoomIn,body.inline #zoomFit{display:none}
+body.inline .bar.top,body.inline .meta,body.inline .saveto,body.inline.deck .bar:not(.top),body.inline #slideInd,body.inline #engineBadge,body.inline .bar-tools,body.inline #deckAsk,body.inline #zoomOut,body.inline #zoomIn,body.inline #zoomFit{display:none}
 body.inline #viewer{max-height:none;min-height:112px;overflow:visible;border-top:0;border-bottom:0}
 body.inline #stage{padding:10px}
 body.inline #editor,body.inline.deck #editor,body.inline.deck #slides{display:none}
@@ -756,6 +987,28 @@ body.inline.deck #viewer{min-height:0}
 .snav.prev{left:8px}.snav.next{right:8px}
 .slide-strip.more-left .snav.prev,.slide-strip.more-right .snav.next{display:grid}
 @media (hover:hover){.slide-strip:not(:hover) .snav{opacity:0}}
+
+/* A failed save keeps the editor DOM intact, including a slide's text dialog. */
+body.inline:is(.card-preview,.document-card) .modal,body.inline.card-preview #slides,
+body.inline.card-preview #editor,body.inline.card-preview:has(.sbody) #viewer,
+body.switching > :not(#status){display:none}
+body.inline.can-expand.document-card{display:block;padding:0}
+body.inline.can-expand.document-card .eb-heading{padding:10px 12px;gap:10px}
+body.inline.can-expand.document-card .doc-strip{padding:8px 12px;border-top:1px solid var(--line-subtle)}
+body.inline.can-expand .eb-open .eb-open-label{display:inline}
+body.can-expand .preview .st{width:100%}
+body.inline #status:has(.continue-editing){padding:0}
+body.inline #status .continue-editing{
+  display:block;width:100%;height:auto;margin:0;padding:8px 12px;text-align:left;
+  white-space:normal;color:inherit;background:transparent;border:0;
+}
+body.inline #status .continue-editing:focus-visible{outline-offset:-2px}
+/* A measurement already queued by the SDK may run once after disconnect. */
+html:has(body.is-fullscreen.can-expand){height:100%!important}
+.shape-conflict{display:grid;gap:8px}
+.shape-conflict .latest-text{white-space:pre-wrap;overflow-wrap:anywhere;max-height:18vh;overflow:auto}
+.dialog.wide:has(.shape-conflict){max-height:95vh;overflow:auto}
+body.is-fullscreen.can-expand #slides .slide:last-child{min-height:60vh}
 
 
 
@@ -2177,19 +2430,32 @@ body.inline.deck #viewer{min-height:0}
     <svg class="btn-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
     <span class="browse-label"></span>
   </button>
-  <select id="docs" disabled></select>
-  <button class="icon" id="undo" type="button" hidden>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
-  </button>
-  <button class="icon" id="export" type="button" hidden>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
-  </button>
-  <button class="icon" id="refresh" type="button" disabled>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-4M4 4v4h4M4 13a8 8 0 0 0 14.9 4M20 20v-4h-4"/></svg>
-  </button>
+  <span class="top-sep" aria-hidden="true"></span>
+  <div class="doc-title-wrap">
+    <span class="doc-kind" id="docKind" hidden aria-hidden="true"></span>
+    <select id="docs" disabled></select>
+  </div>
+  <div class="top-actions">
+    <button class="icon" id="undo" type="button" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>
+    </button>
+    <button class="icon" id="export" type="button" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg>
+    </button>
+    <button class="icon" id="refresh" type="button" disabled>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.9-4M4 4v4h4M4 13a8 8 0 0 0 14.9 4M20 20v-4h-4"/></svg>
+    </button>
+  </div>
 </div>
 <div class="meta" id="meta"></div>
-<div class="saveto" id="saveTo" hidden><span class="saveto-name" id="saveToName"></span><button type="button" id="saveToReveal"></button></div>
+<div class="saveto" id="saveTo" hidden>
+  <svg class="saveto-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+  <span class="saveto-name" id="saveToName"></span>
+  <button class="saveto-btn" type="button" id="saveToReveal">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+    <span class="saveto-btn-label" id="saveToRevealLabel"></span>
+  </button>
+</div>
 <div id="browser" hidden></div>
 <div id="thumbs" hidden></div>
 <div id="viewer" tabindex="0">
@@ -2201,7 +2467,8 @@ body.inline.deck #viewer{min-height:0}
   </div>
   <div class="overlay" id="overlay"></div>
 </div>
-<div class="bar">
+<div class="bar bottom">
+  <span class="slide-ind" id="slideInd" hidden></span>
   <button class="icon" id="prev" type="button" disabled>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg>
   </button>
@@ -2210,13 +2477,19 @@ body.inline.deck #viewer{min-height:0}
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
   </button>
   <span class="spacer"></span>
-  <button class="icon" id="zoomOut" type="button" disabled>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
-  </button>
-  <button id="zoomFit" type="button" disabled></button>
-  <button class="icon" id="zoomIn" type="button" disabled>
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-  </button>
+  <span class="engine-badge" id="engineBadge" hidden></span>
+  <span class="bar-tools">
+    <span class="zoom-group">
+      <button class="icon" id="zoomOut" type="button" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+      </button>
+      <button id="zoomFit" type="button" disabled></button>
+      <button class="icon" id="zoomIn" type="button" disabled>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+    </span>
+    <button class="small primary" id="deckAsk" type="button" hidden></button>
+  </span>
 </div>
 <div id="editor" hidden></div>
 <div class="status" id="status" role="status" aria-live="polite"></div>
@@ -2242,6 +2515,11 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
       docs: 'Documents', pages: 'Go to page',
       saveTo: (name) => `Saved to: ${name}`, saveToNew: (path) => `${path} — created next to the original the first time you save`,
       reveal: /Mac/i.test(navigator.platform || navigator.userAgent) ? 'Show in Finder' : /Win/i.test(navigator.platform || navigator.userAgent) ? 'Show in Explorer' : 'Show in folder',
+      engineOffice: 'Local Office', engineOfficeTip: (name) => `Rendered by local Office (${name})`,
+      engineCli: 'OfficeCLI', engineCliTip: (name) => `Rendered by built-in ${name}`,
+      engineBuiltin: 'Built-in', engineBuiltinTip: 'Parsed directly by the built-in OOXML editor (without local Office or OfficeCLI)',
+      enginePdf: 'PDF', enginePdfTip: (name) => `PDF rendered by ${name}`,
+      engineOtherTip: (name) => `Rendered by ${name}`,
       updated: 'Updated', missing: 'File not found.',
       notRunning: 'Office plugin unavailable.', failed: 'Could not load this page.',
       alt: (name, unit, i) => `${name}, ${unit} ${i}`,
@@ -2257,6 +2535,11 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
       docs: '文档列表', pages: '跳转页面',
       saveTo: (name) => `保存到：${name}`, saveToNew: (path) => `${path}（第一次保存时在原文件旁创建）`,
       reveal: /Mac/i.test(navigator.platform || navigator.userAgent) ? '在访达中显示' : /Win/i.test(navigator.platform || navigator.userAgent) ? '在资源管理器中显示' : '打开所在目录',
+      engineOffice: '本地Office', engineOfficeTip: (name) => `由本地 Office 渲染（${name}）`,
+      engineCli: 'OfficeCLI', engineCliTip: (name) => `由内置 ${name} 渲染`,
+      engineBuiltin: '内置解析', engineBuiltinTip: '由插件内置 OOXML 直接解析并编辑（未调用本地 Office 或 OfficeCLI）',
+      enginePdf: 'PDF 渲染', enginePdfTip: (name) => `由 ${name} 渲染 PDF`,
+      engineOtherTip: (name) => `渲染引擎：${name}`,
       updated: '已更新', missing: '文件不存在。',
       notRunning: 'Office 插件无响应。', failed: '加载失败。',
       alt: (name, unit, i) => `${name} 第 ${i} ${unit}`,
@@ -2272,9 +2555,10 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
   const channel = panel ? new BroadcastChannel('office-kit-remote-ppt') : embed ? null : new BroadcastChannel('office-kit-preview');
   const $ = (id) => document.getElementById(id);
   const els = {
-    docs: $('docs'), refresh: $('refresh'), meta: $('meta'), viewer: $('viewer'), stage: $('stage'), img: $('page'),
+    docs: $('docs'), docKind: $('docKind'), refresh: $('refresh'), meta: $('meta'), viewer: $('viewer'), stage: $('stage'), img: $('page'),
     empty: $('empty'), emptyTitle: $('emptyTitle'), emptyHint: $('emptyHint'), overlay: $('overlay'),
-    prev: $('prev'), next: $('next'), pageSelect: $('pageSelect'), zoomOut: $('zoomOut'), zoomFit: $('zoomFit'), zoomIn: $('zoomIn'),
+    prev: $('prev'), next: $('next'), pageSelect: $('pageSelect'), engineBadge: $('engineBadge'),
+    zoomOut: $('zoomOut'), zoomFit: $('zoomFit'), zoomIn: $('zoomIn'),
     status: $('status'),
   };
 
@@ -2402,13 +2686,110 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     name.textContent = t.saveTo(saveInfo.saveTo.name);
     name.title = saveInfo.saveTo.exists ? saveInfo.saveTo.path : t.saveToNew(saveInfo.saveTo.path);
     const button = $('saveToReveal');
-    button.textContent = t.reveal;
+    if (embed?.standalone) button.hidden = !embed.local;
+    const label = $('saveToRevealLabel');
+    if (label) label.textContent = t.reveal;
+    else button.textContent = t.reveal;
     button.title = t.reveal;
+    button.setAttribute('aria-label', t.reveal);
   }
   if ($('saveToReveal')) $('saveToReveal').onclick = async () => {
     if (!saveInfo) return;
     try { await ask('reveal-save', { docId: saveInfo.docId }); } catch (error) { setStatus((error && error.message) || t.failed, true); }
   };
+
+  function docTypeBadge(d) {
+    if (!d) return null;
+    if (d.editor === 'word' || d.family === 'writer') return { cls: 'word', text: 'W' };
+    if (d.editor === 'excel' || d.family === 'calc') return { cls: 'excel', text: 'X' };
+    if (d.family === 'impress') return { cls: 'ppt', text: 'P' };
+    if (d.family === 'pdf') return { cls: 'pdf', text: 'PDF' };
+    const ext = String(d.name || d.path || '').toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] || '';
+    if (['pptx', 'pptm', 'ppt', 'potx', 'ppsx'].includes(ext)) return { cls: 'ppt', text: 'P' };
+    if (['docx', 'docm', 'doc', 'dotx', 'rtf'].includes(ext)) return { cls: 'word', text: 'W' };
+    if (['xlsx', 'xlsm', 'xls', 'xltx', 'xlsb'].includes(ext)) return { cls: 'excel', text: 'X' };
+    if (ext === 'pdf') return { cls: 'pdf', text: 'PDF' };
+    return null;
+  }
+
+  function renderDocKind(d) {
+    const el = els.docKind;
+    if (!el) return;
+    const badge = docTypeBadge(d);
+    if (!badge) { el.hidden = true; return; }
+    el.hidden = false;
+    el.className = `doc-kind ${badge.cls}`;
+    el.textContent = badge.text;
+  }
+
+  // ------------------------------------------------------------------ engine status badge
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  function engineIcon(kind) {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    const add = (tag, attrs) => {
+      const el = document.createElementNS(SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+      svg.append(el);
+    };
+    if (kind === 'office') {
+      add('rect', { x: '3', y: '4', width: '18', height: '12', rx: '2' });
+      add('path', { d: 'M8 20h8M12 16v4' });
+    } else if (kind === 'officecli') {
+      add('rect', { x: '3', y: '4', width: '18', height: '16', rx: '2' });
+      add('path', { d: 'M8 10l3 2.5L8 15M13 15h3' });
+    } else if (kind === 'builtin') {
+      add('path', { d: 'M12 3l9 4.5-9 4.5-9-4.5L12 3zM3 12l9 4.5 9-4.5M3 16.5l9 4.5 9-4.5' });
+    } else {
+      add('path', { d: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z' });
+      add('path', { d: 'M14 3v5h5' });
+    }
+    return svg;
+  }
+
+  function describeEngine(d) {
+    if (!d) return null;
+    const raw = typeof d.renderer === 'string' ? d.renderer.trim() : '';
+    if (raw) {
+      if (/^Microsoft\b/i.test(raw)) return { kind: 'office', label: t.engineOffice, tip: t.engineOfficeTip(raw) };
+      if (/^OfficeCLI\b/i.test(raw)) return { kind: 'officecli', label: t.engineCli, tip: t.engineCliTip(raw) };
+      if (/^Poppler\b/i.test(raw)) return { kind: 'pdf', label: 'Poppler', tip: t.enginePdfTip(raw) };
+      if (/^QuickLook\b/i.test(raw)) return { kind: 'pdf', label: 'QuickLook', tip: t.enginePdfTip(raw) };
+      if (/^PDF\b/i.test(raw)) return { kind: 'pdf', label: t.enginePdf, tip: t.enginePdfTip(raw) };
+      return { kind: 'other', label: raw, tip: t.engineOtherTip(raw) };
+    }
+    if (d.editor === 'word' || d.editor === 'excel') {
+      return { kind: 'builtin', label: t.engineBuiltin, tip: t.engineBuiltinTip };
+    }
+    if (d.family === 'pdf') {
+      return { kind: 'pdf', label: t.enginePdf, tip: t.enginePdf };
+    }
+    return null;
+  }
+
+  let lastEngineKey = '';
+  function renderEngineBadge(d) {
+    const el = els.engineBadge;
+    if (!el) return;
+    const info = describeEngine(d);
+    if (!info) {
+      el.hidden = true;
+      lastEngineKey = '';
+      return;
+    }
+    const key = `${info.kind}|${info.label}|${info.tip}`;
+    el.hidden = false;
+    if (key === lastEngineKey) return;
+    lastEngineKey = key;
+    el.className = `engine-badge is-${info.kind}`;
+    el.title = info.tip;
+    el.setAttribute('aria-label', info.tip);
+    const label = document.createElement('span');
+    label.className = 'eb-label';
+    label.textContent = info.label;
+    el.replaceChildren(engineIcon(info.kind), label);
+  }
 
   // ------------------------------------------------------------------ rendering
 
@@ -2490,6 +2871,8 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
       els.meta.textContent = '';
       els.pageSelect.replaceChildren();
     }
+    renderDocKind(doc);
+    renderEngineBadge(doc);
     document.body.classList.toggle('single-page', Boolean(doc && doc.pageCount <= 1));
     const ready = Boolean(doc) && !busy;
     els.docs.disabled = busy || docs.length <= 1;
@@ -2542,7 +2925,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     } catch (error) {
       if (mine !== seq) return false;
       if (error.code === 'PREVIEW_EXPIRED' || error.code === 'NOT_FOUND') await refreshList();
-      setStatus(error.message || t.failed, true);
+      if (mine === seq && !(embed?.standalone && opts.keepStatus && els.status.textContent)) setStatus(error.message || t.failed, true);
       return false;
     } finally {
       if (mine === seq) setBusy(false);
@@ -2550,7 +2933,9 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
   }
 
   async function refreshList() {
+    const valid = embed?.editing ? guardEdit() : null;
     const state = await ask('state', {});
+    if (valid && !valid()) return state;
     docs = state.docs || [];
     if (doc && !docs.some((d) => d.docId === doc.docId)) {
       doc = null;
@@ -2580,13 +2965,15 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     await loadPage(docId, page, { refresh: fromAi, announce: false });
   }
 
+  let installed = false;
   function installEditors() {
     const documents = window.OfficeDocumentEditor;
-    if (!documents) return;
+    if (!documents || installed) return;
+    installed = true;
     const slides = { ...hooks };
     let editor = slides;
     for (const name of ['active', 'close', 'chrome', 'step', 'select', 'reload', 'fileChanged',
-      'leave', 'locale', 'relayout']) {
+      'leave', 'locale', 'relayout', 'cardDraft', 'cardLocation', 'resumeCard']) {
       hooks[name] = (...args) => editor[name]?.(...args);
     }
     hooks.open = async (summary, options) => {
@@ -2611,7 +2998,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
   async function start() {
     if (embed) {
       await embed.ready;
-      if (embed.kind === 'summary-card') return;
+      if (embed.standalone || embed.kind === 'summary-card') return;
       session = embed.transport.session;
     }
     return startup ||= startView();
@@ -2664,11 +3051,16 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
   async function checkFile() {
     if (!doc || busy || checking || document.visibilityState !== 'visible') return;
     checking = true;
+    const checked = doc.docId;
+    const valid = guardEdit(true);
+    const stale = () => embed?.standalone && (!valid() || doc?.docId !== checked);
     try {
       const result = await ask('check', { docId: doc.docId });
+      if (stale()) return;
       if (!result.exists) setStatus(t.missing, true);
       else if (result.changed && !busy) {
         await new Promise((r) => setTimeout(r, 1200)); // let a burst of writes settle
+        if (stale()) return;
         if (hooks.active && hooks.active()) await hooks.fileChanged();
         else await loadPage(doc.docId, doc.page, { refresh: true, announce: true });
       }
@@ -2677,7 +3069,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
   }
   if (!embed) setInterval(checkFile, 4000);
   else window.addEventListener('focus', () => {
-    if (embed.kind === 'sidebar') checkFile();
+    if (embed.kind === 'sidebar' || embed.editing) checkFile();
   });
 
   // ------------------------------------------------------------------ controls
@@ -2740,11 +3132,23 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     scrollTimer = setTimeout(() => els.viewer.classList.remove('is-scrolling'), 2000);
   }, { passive: true });
 
+  // The same document can be reopened while an earlier async operation
+  // is pending. Only the originating card turn and input revision may render it.
+  function guardEdit(body = false) { return embed?.guard?.(body) || (() => true); }
+
   window.OfficePreview = {
+    guardEdit,
     hooks, session, els, ask, channelRequest, imageSrc, retryPreview, setSaveLine, loadPage, openDoc, setStatus, setBusy, renderChrome, refreshList,
     get t() { return t; }, get lang() { return lang; }, get doc() { return doc; }, get docs() { return docs; },
     get busy() { return busy; }, clearDoc() { doc = null; els.img.hidden = true; renderChrome(); },
-    embed, loadLocale, start,
+    embed, loadLocale, start, installEditors,
+    cancelPage() {
+      ++seq;
+      setBusy(false);
+      zoom = 0;
+      applyZoom();
+      els.viewer.scrollTo(0, 0);
+    },
     /** The deck editor loads slide images itself; it reports the file shown so polling and the header keep working. */
     setDoc(next) { doc = next; renderChrome(); },
   };
@@ -2949,6 +3353,7 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
       backToDoc: 'Back to file', historyBack: 'Back',
       loading: 'Loading…', none: 'No folders or Word, Excel or PowerPoint files here.',
       noMatch: 'Nothing here matches.', failed: 'Could not read this folder.', opening: 'Opening…',
+      retry: 'Retry', clearFilter: 'Clear filter', info: 'About this panel',
       open: 'Open', up: 'Up one folder', home: 'Home', task: 'Task', desktop: 'Desktop', documents: 'Documents', downloads: 'Downloads', reload: 'Refresh',
       panelNote: 'Not part of a task. Edit by hand, or ask the AI: a new task is started for that file and its proposal shows up here for you to review.',
       sharedTitle: 'Shared from other computers',
@@ -2982,6 +3387,7 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
       backToDoc: '返回文档', historyBack: '后退',
       loading: '加载中…', none: '这里没有文件夹，也没有 Word、Excel 或 PowerPoint 文件。',
       noMatch: '没有匹配的项目。', failed: '无法读取这个文件夹。', opening: '正在打开…',
+      retry: '重试', clearFilter: '清除筛选', info: '关于此面板',
       open: '已打开', up: '上一级', home: '用户目录', task: '任务目录', desktop: '桌面', documents: '文稿', downloads: '下载', reload: '刷新',
       panelNote: '这里不属于任何任务，可以手动编辑；也可以直接请 AI 修改，插件会为这个文件新建一个任务，AI 的修改建议回到这里由你确认。',
       sharedTitle: '其他电脑共享来的',
@@ -3041,6 +3447,7 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
   let filterKind = 'all';
   let sortBy = 'recent';
   let error = '';
+  let showPanelHint = false;
 
   try {
     const savedSort = localStorage.getItem(SORT_KEY);
@@ -3052,6 +3459,7 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
     for (const [key, value] of Object.entries(attrs || {})) {
       if (value === undefined || value === null || value === false) continue;
       if (key === 'text') el.textContent = value;
+      else if (key === 'hidden') el.hidden = true;
       else if (key.startsWith('on')) el.addEventListener(key.slice(2), value);
       else el.setAttribute(key, value === true ? '' : value);
     }
@@ -3074,6 +3482,33 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
   const REVEAL = [FOLDER, 'M10 13h7M14 10l3 3-3 3'];
   const SEARCH = ['M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z', 'M20 20l-4.2-4.2'];
   const CLOSE = ['M6 6l12 12', 'M18 6l-12 12'];
+  const CHEV_R = 'M9 6l6 6-6 6';
+  const INFO = ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z', 'M12 16v-4', 'M12 8h.01'];
+  const SHARE_DEV = ['M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9H4V6z', 'M2 18h20'];
+  const ALERT = ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z', 'M12 8v5', 'M12 16.5h.01'];
+  const SHORTCUT_ICONS = {
+    home: ['M3 10.5L12 3l9 7.5', 'M5 9.5V20h5v-6h4v6h5V9.5'],
+    task: ['M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z', 'M8 9h8M8 13h5'],
+    desktop: ['M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', 'M8 21h8M12 17v4'],
+    documents: ['M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z', 'M14 3v5h5'],
+    downloads: ['M12 3v12M7 10l5 5 5-5', 'M5 20h14'],
+  };
+
+  function highlightName(text, words) {
+    if (!words.length) return [text];
+    const escaped = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).filter(Boolean);
+    if (!escaped.length) return [text];
+    const re = new RegExp(`(${escaped.join('|')})`, 'gi');
+    const out = [];
+    let last = 0;
+    for (const match of text.matchAll(re)) {
+      if (match.index > last) out.push(text.slice(last, match.index));
+      out.push(h('mark', { class: 'fb-hl', text: match[0] }));
+      last = match.index + match[0].length;
+    }
+    if (last < text.length) out.push(text.slice(last));
+    return out.length ? out : [text];
+  }
 
   const panelKind = () => P.embed?.kind === 'remote-ppt';
   const enabled = () => P.embed?.kind === 'sidebar' || panelKind();
@@ -3135,21 +3570,35 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
     const t = T();
     const prevSearch = panel.querySelector('.fb-search');
     const focused = document.activeElement === prevSearch;
+    const infoBtn = panelKind() ? h('button', {
+      class: `icon fb-info-btn${showPanelHint ? ' on' : ''}`, type: 'button',
+      title: t.info, 'aria-label': t.info, 'aria-expanded': showPanelHint ? 'true' : 'false',
+      onclick: () => {
+        showPanelHint = !showPanelHint;
+        infoBtn.classList.toggle('on', showPanelHint);
+        infoBtn.setAttribute('aria-expanded', showPanelHint ? 'true' : 'false');
+        const box = panel.querySelector('.fb-panel-hint');
+        if (box) box.hidden = !showPanelHint;
+      },
+    }, svg(INFO)) : null;
     const head = h('div', { class: 'fb-head' },
       h('b', { text: t.title }),
+      infoBtn,
       h('span', { class: 'fb-count' }),
       P.doc ? h('button', {
         class: 'small fb-back', type: 'button',
         title: `${t.backToDoc}: ${P.doc.name || ''}`.trim(),
         onclick: () => close(),
-      }, t.backToDoc, svg('M9 6l6 6-6 6')) : null);
+      }, t.backToDoc, svg(CHEV_R)) : null);
     const nav = h('div', { class: 'fb-nav' });
+    const kbdHint = h('span', { class: 'fb-kbd', text: '/', hidden: Boolean(query), 'aria-hidden': 'true' });
     const input = h('input', {
       class: 'fb-search', type: 'text', placeholder: t.search, 'aria-label': t.search, value: query,
       oninput: (e) => {
         query = e.target.value;
         const clr = panel.querySelector('.fb-clear');
         if (clr) clr.hidden = !query;
+        kbdHint.hidden = Boolean(query);
         renderList();
       },
     });
@@ -3159,11 +3608,12 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
         query = '';
         input.value = '';
         clearBtn.hidden = true;
+        kbdHint.hidden = false;
         renderList();
         input.focus();
       },
     }, svg(CLOSE));
-    const searchWrap = h('div', { class: 'fb-search-wrap' }, svg(SEARCH, 'fb-search-ico'), input, clearBtn);
+    const searchWrap = h('div', { class: 'fb-search-wrap' }, svg(SEARCH, 'fb-search-ico'), input, kbdHint, clearBtn);
 
     const filters = h('div', { class: 'fb-filters', role: 'tablist' },
       ...['all', 'word', 'excel', 'ppt'].map((kind) => h('button', {
@@ -3187,9 +3637,11 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
 
     const list = h('div', { class: 'fb-list', role: 'list' });
     const note = h('div', { class: 'fb-note', hidden: true });
-    const hint = panelKind() ? h('div', { class: 'fb-hint', text: t.panelNote }) : null;
+    const hint = panelKind() ? h('div', { class: 'fb-hint fb-panel-hint', hidden: !showPanelHint },
+      svg(INFO), h('span', { class: 'fb-hint-text', text: t.panelNote })) : null;
     panel.replaceChildren(...[head, hint, nav, searchWrap, tools, list, note].filter(Boolean));
     renderNav();
+    renderTools();
     renderList();
     if (focused) { input.focus(); input.setSelectionRange(query.length, query.length); }
   }
@@ -3198,11 +3650,24 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
     const t = T();
     const tabs = panel.querySelectorAll('.fb-filter');
     const kinds = ['all', 'word', 'excel', 'ppt'];
+    const files = folder && !loading ? folder.files : null;
+    const counts = files ? {
+      all: files.length,
+      word: files.filter((f) => f.kind === 'word').length,
+      excel: files.filter((f) => f.kind === 'excel').length,
+      ppt: files.filter((f) => f.kind === 'ppt').length,
+    } : null;
     tabs.forEach((btn, idx) => {
       const kind = kinds[idx];
+      const n = counts ? counts[kind] : null;
       btn.classList.toggle('on', filterKind === kind);
+      btn.classList.toggle('is-empty', kind !== 'all' && n === 0);
       btn.setAttribute('aria-selected', filterKind === kind ? 'true' : 'false');
-      btn.textContent = t.filters[kind];
+      if (n !== null && n > 0 && kind !== 'all') {
+        btn.replaceChildren(t.filters[kind], h('span', { class: 'fb-fnum', text: String(n) }));
+      } else {
+        btn.textContent = t.filters[kind];
+      }
     });
   }
 
@@ -3222,7 +3687,7 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
     }, svg('M12 19V5M5 12l7-7 7 7'));
     const crumbs = h('div', { class: 'fb-crumbs' });
     folder.crumbs.forEach((c, i) => {
-      if (i) crumbs.append(h('span', { class: 'fb-sep', text: '/' }));
+      if (i) crumbs.append(h('span', { class: 'fb-sep', 'aria-hidden': 'true' }, svg(CHEV_R)));
       const last = i === folder.crumbs.length - 1;
       crumbs.append(h('button', {
         class: `fb-crumb${last ? ' here' : ''}`, type: 'button', title: c.path,
@@ -3241,7 +3706,7 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
       ...shortcuts.map((s) => h('button', {
         class: `fb-chip${folder.dir === s.path ? ' on' : ''}`, type: 'button', title: s.path,
         disabled: loading, onclick: () => go(s.path),
-      }, shortcutLabel(s.key))));
+      }, svg(SHORTCUT_ICONS[s.key] || FOLDER), shortcutLabel(s.key))));
 
     const reload = h('button', {
       class: 'icon fb-up', type: 'button', title: t.reload, 'aria-label': t.reload,
@@ -3251,7 +3716,12 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
       class: 'icon fb-up', type: 'button', title: t.openFolder, 'aria-label': t.openFolder,
       onclick: () => reveal(folder.dir),
     }, svg(REVEAL));
-    nav.replaceChildren(h('div', { class: 'fb-path' }, back, up, crumbs, finder, reload), chips);
+    nav.replaceChildren(
+      h('div', { class: 'fb-path' },
+        back, up, h('span', { class: 'fb-path-sep', 'aria-hidden': 'true' }),
+        crumbs,
+        h('span', { class: 'fb-path-sep', 'aria-hidden': 'true' }), finder, reload),
+      chips);
     // Keep the end of a long path in view.
     requestAnimationFrame(() => { crumbs.scrollLeft = crumbs.scrollWidth; });
   }
@@ -3288,7 +3758,7 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
     const focused = section.contains(document.activeElement) ? document.activeElement.dataset.shareId : null;
 
     if (!available.length) {
-      section.replaceChildren(h('div', { class: 'fb-hint', text: t.sharedEmpty }));
+      section.replaceChildren(h('div', { class: 'fb-shared-empty' }, svg(SHARE_DEV), h('span', { text: t.sharedEmpty })));
       return;
     }
     if (!matches.length) {
@@ -3298,21 +3768,52 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
     const rows = matches.map(({ doc, expired, minutes, mode }) => {
       const kind = doc.editor || 'ppt';
       const isCurrent = !expired && P.doc?.docId === doc.docId;
+      const isOpening = opening === doc.docId;
       const source = t.from(cleanSyncDeviceName(doc.device, t.otherComputer), relativeSyncPath(doc.folder));
       const sub = [source, expired ? t.shareExpired : t.minutesLeft(minutes), doc.stale ? t.shareStale : ''].filter(Boolean).join(' · ');
       return h('button', {
-        class: `fb-row${isCurrent ? ' current' : ''}${expired ? ' expired' : ''}${doc.stale ? ' stale' : ''}`,
+        class: `fb-row${isCurrent ? ' current' : ''}${isOpening ? ' is-opening' : ''}${expired ? ' expired' : ''}${doc.stale ? ' stale' : ''}`,
         type: 'button', role: 'listitem', title: sub, 'data-share-id': doc.docId,
         'aria-disabled': expired ? 'true' : null, disabled: Boolean(opening), onclick: () => chooseShared(doc),
       },
       h('span', { class: `fb-badge ${kind}`, text: t.badge[kind] }),
-      h('span', { class: 'fb-text' }, h('span', { class: 'fb-name', text: doc.name }), h('span', { class: 'fb-sub', text: sub })),
-      expired ? null : h('span', { class: 'fb-tag fb-share-badge', text: mode === 'editable' ? t.editable : t.readOnly }));
+      h('span', { class: 'fb-text' },
+        h('span', { class: 'fb-name' }, ...highlightName(doc.name, words)),
+        h('span', { class: 'fb-sub', text: sub })),
+      isOpening
+        ? h('span', { class: 'fb-tag is-opening-tag' }, h('span', { class: 'fb-spin', 'aria-hidden': 'true' }), t.opening)
+        : expired ? null : h('span', { class: `fb-tag fb-share-badge${mode === 'editable' ? ' is-edit' : ''}`, text: mode === 'editable' ? t.editable : t.readOnly }));
     });
     const lastCrumb = folder?.crumbs.at(-1);
-    section.replaceChildren(h('div', { class: 'fb-group', text: t.sharedTitle }), ...rows,
-      ...(lastCrumb ? [h('div', { class: 'fb-group', text: crumbLabel(lastCrumb, folder.crumbs.length - 1) })] : []));
+    const card = h('div', { class: 'fb-shared-card' },
+      h('div', { class: 'fb-group' }, svg(SHARE_DEV), t.sharedTitle),
+      ...rows);
+    section.replaceChildren(card,
+      ...(lastCrumb ? [h('div', { class: 'fb-group' }, svg(FOLDER), crumbLabel(lastCrumb, folder.crumbs.length - 1))] : []));
     if (focused) rows.find((row) => row.dataset.shareId === focused)?.focus({ preventScroll: true });
+  }
+
+  function renderSkeleton() {
+    const widths = ['62%', '74%', '54%', '68%', '48%'];
+    return h('div', { class: 'fb-skel-list', 'aria-label': T().loading },
+      ...widths.map((w) => h('div', { class: 'fb-skel-row' },
+        h('span', { class: 'fb-skel-ico' }),
+        h('span', { class: 'fb-skel-lines' },
+          h('span', { class: 'fb-skel-bar', style: `width:${w}` }),
+          h('span', { class: 'fb-skel-bar short' })))));
+  }
+
+  function resetFilters() {
+    query = '';
+    filterKind = 'all';
+    const search = panel.querySelector('.fb-search');
+    if (search) search.value = '';
+    const clr = panel.querySelector('.fb-clear');
+    if (clr) clr.hidden = true;
+    const kbd = panel.querySelector('.fb-kbd');
+    if (kbd) kbd.hidden = false;
+    renderTools();
+    renderList();
   }
 
   function renderList() {
@@ -3321,6 +3822,7 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
     const note = panel.querySelector('.fb-note');
     const countEl = panel.querySelector('.fb-count');
     if (!list) return;
+    renderTools();
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const match = (text) => words.every((w) => text.toLowerCase().includes(w));
     const matchKind = (kind) => filterKind === 'all' || kind === filterKind;
@@ -3329,36 +3831,48 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
 
     if (error) {
       if (countEl) countEl.textContent = '';
-      rows.push(h('div', { class: 'fb-msg error', text: error }));
+      rows.push(h('div', { class: 'fb-msg error' },
+        svg(ALERT),
+        h('span', { text: error }),
+        h('button', { type: 'button', class: 'small', text: t.retry, onclick: () => go(folder ? folder.dir : '', { fromHistory: true }) })));
     } else if (!folder || loading) {
       if (countEl) countEl.textContent = '';
-      rows.push(h('div', { class: 'fb-msg', text: t.loading }));
+      rows.push(renderSkeleton());
     } else {
       const folders = sortFolders(folder.folders.filter((f) => match(f.name)));
       const files = sortFiles(folder.files.filter((f) => matchKind(f.kind) && match(f.name)));
       if (countEl) countEl.textContent = t.counts(folders.length, files.length);
       if (!folders.length && !files.length) {
-        rows.push(h('div', { class: 'fb-msg', text: (words.length || filterKind !== 'all') ? t.noMatch : t.none }));
+        const filtered = Boolean(words.length || filterKind !== 'all');
+        rows.push(h('div', { class: 'fb-msg' },
+          svg(filtered ? SEARCH : FOLDER),
+          h('span', { text: filtered ? t.noMatch : t.none }),
+          filtered ? h('button', { type: 'button', class: 'small', text: t.clearFilter, onclick: resetFilters }) : null));
       }
       rows.push(...folders.map((f) => h('button', {
         class: 'fb-row fb-folder', type: 'button', role: 'listitem', title: f.path,
         disabled: Boolean(opening), onclick: () => go(f.path),
       },
       h('span', { class: 'fb-ficon' }, svg(FOLDER)),
-      h('span', { class: 'fb-text' }, h('span', { class: 'fb-name', text: f.name })),
-      h('span', { class: 'fb-chev' }, svg('M9 6l6 6-6 6')))));
+      h('span', { class: 'fb-text' }, h('span', { class: 'fb-name' }, ...highlightName(f.name, words))),
+      h('span', { class: 'fb-chev' }, svg(CHEV_R)))));
       rows.push(...files.map((f) => {
         const isCurrent = Boolean(current && !current.remote && current.path === f.display);
+        const isOpening = opening === f.path;
         const sub = [when(f.modifiedAt), size(f.size)].filter(Boolean).join(' · ');
         return h('div', { class: 'fb-item', role: 'listitem' },
           h('button', {
-            class: `fb-row${isCurrent ? ' current' : ''}`, type: 'button', title: f.display,
+            class: `fb-row${isCurrent ? ' current' : ''}${isOpening ? ' is-opening' : ''}`, type: 'button', title: f.display,
             disabled: Boolean(opening), onclick: () => choose(f),
           },
           h('span', { class: `fb-badge ${f.kind}`, text: t.badge[f.kind] }),
-          h('span', { class: 'fb-text' }, h('span', { class: 'fb-name', text: f.name }), h('span', { class: 'fb-sub', text: sub })),
-          opening === f.path ? h('span', { class: 'fb-tag', text: t.opening }) : isCurrent ? h('span', { class: 'fb-tag', text: t.open }) : null),
-          h('button', {
+          h('span', { class: 'fb-text' },
+            h('span', { class: 'fb-name' }, ...highlightName(f.name, words)),
+            h('span', { class: 'fb-sub', text: sub })),
+          isOpening
+            ? h('span', { class: 'fb-tag is-opening-tag' }, h('span', { class: 'fb-spin', 'aria-hidden': 'true' }), t.opening)
+            : isCurrent ? h('span', { class: 'fb-tag is-open', text: t.open }) : null),
+          isOpening ? null : h('button', {
             class: 'icon fb-reveal', type: 'button', title: t.reveal, 'aria-label': `${t.reveal}: ${f.name}`,
             onclick: () => reveal(f.path),
           }, svg(REVEAL)));
@@ -3384,6 +3898,8 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
     if (search) search.value = '';
     const clr = panel.querySelector('.fb-clear');
     if (clr) clr.hidden = true;
+    const kbd = panel.querySelector('.fb-kbd');
+    if (kbd) kbd.hidden = false;
     renderNav();
     renderList();
     try {
@@ -3502,7 +4018,8 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
   button.addEventListener('click', () => (isOpen() ? close() : open()), listenerOptions);
   document.addEventListener('visibilitychange', scheduleShared, listenerOptions);
   document.addEventListener('keydown', (e) => {
-    if (!isOpen()) return;
+    if (!isOpen() || e.isComposing) return;
+    const inInput = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
     if (e.key === 'Escape') {
       if (query) {
         e.preventDefault();
@@ -3511,14 +4028,49 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
         if (search) search.value = '';
         const clr = panel.querySelector('.fb-clear');
         if (clr) clr.hidden = true;
+        const kbd = panel.querySelector('.fb-kbd');
+        if (kbd) kbd.hidden = false;
+        renderList();
+        return;
+      }
+      if (filterKind !== 'all') {
+        e.preventDefault();
+        filterKind = 'all';
+        renderTools();
         renderList();
         return;
       }
       if (P.doc) { e.preventDefault(); close(); }
       return;
     }
-    const inInput = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
-    if (!inInput && e.altKey && e.key === 'ArrowLeft' && histIndex > 0) {
+    if (!inInput && !e.metaKey && !e.ctrlKey && !e.altKey && e.key === '/') {
+      const search = panel.querySelector('.fb-search');
+      if (search) { e.preventDefault(); search.focus(); search.select(); }
+      return;
+    }
+    if (!e.altKey && !e.metaKey && !e.ctrlKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      const items = [...panel.querySelectorAll('.fb-list .fb-row:not([disabled])')];
+      if (!items.length) return;
+      if (e.target && e.target.classList && e.target.classList.contains('fb-search')) {
+        if (e.key === 'ArrowDown') { e.preventDefault(); items[0].focus(); }
+        return;
+      }
+      const idx = items.indexOf(document.activeElement);
+      if (idx >= 0) {
+        e.preventDefault();
+        const next = idx + (e.key === 'ArrowDown' ? 1 : -1);
+        if (next < 0) panel.querySelector('.fb-search')?.focus();
+        else if (next < items.length) items[next].focus();
+      } else if (!inInput && e.key === 'ArrowDown') {
+        e.preventDefault();
+        items[0].focus();
+      }
+      return;
+    }
+    if (!inInput && !e.metaKey && !e.ctrlKey && !e.altKey && e.key === 'Backspace' && folder && folder.parent && !loading) {
+      e.preventDefault();
+      go(folder.parent);
+    } else if (!inInput && e.altKey && e.key === 'ArrowLeft' && histIndex > 0) {
       e.preventDefault();
       goBack();
     } else if (!inInput && e.altKey && e.key === 'ArrowUp' && folder && folder.parent) {
@@ -3599,6 +4151,10 @@ const TEXT = {
     locked: { footer: 'Footer locked', special: 'Not editable' },
     fixedParas: 'Keep paragraph count (animated).',
     editTitle: (n, name) => `Slide ${n} · ${name}`,
+    cardConflict: 'This text box changed elsewhere or your last save already took effect.',
+    reloadFailed: 'Saved, but reload failed.',
+    latest: 'Latest text in the file', yourDraft: 'Your draft', overwrite: 'Overwrite with my draft',
+    unsaved: 'Unsaved changes', saveBeforeSwitch: 'Save your changes before switching slides?', discardDraft: 'Discard',
     save: 'Save', saving: 'Saving…', saved: (p) => `Saved to ${p}`, alreadySaved: 'All changes saved',
     fmtFont: 'Font family', fmtSize: 'Font size', fmtBold: 'Bold', fmtItalic: 'Italic', fmtUnderline: 'Underline',
     fmtGrow: 'Increase font size', fmtShrink: 'Decrease font size', fmtDefaultFont: 'Default',
@@ -3667,6 +4223,10 @@ const TEXT = {
     locked: { footer: '页脚不可编辑', special: '暂不支持编辑' },
     fixedParas: '含段落动画，请保持段落数不变。',
     editTitle: (n, name) => `第 ${n} 页 · ${name}`,
+    cardConflict: '此文本框可能在别处被修改，也可能是刚才的保存已经生效。',
+    reloadFailed: '已保存，重新载入失败。',
+    latest: '文件中的最新文字', yourDraft: '我的草稿', overwrite: '用我的草稿覆盖',
+    unsaved: '有未保存的修改', saveBeforeSwitch: '切换幻灯片前要保存修改吗？', discardDraft: '放弃',
     save: '保存', saving: '保存中…', saved: (p) => `已保存到 ${p}`, alreadySaved: '已是最新，无需保存',
     fmtFont: '字体', fmtSize: '字号', fmtBold: '加粗', fmtItalic: '斜体', fmtUnderline: '下划线',
     fmtGrow: '增大字号', fmtShrink: '减小字号', fmtDefaultFont: '默认字体',
@@ -3748,7 +4308,7 @@ const deckAiOff = () => Boolean(deck && deck.remote && deck.panelAi !== true);
 let currentId = null;     // slide in the middle of the view
 const models = new Map(); // slideId -> deck-slide result (text boxes), for the current version
 const images = new Map(); // slideId -> { version, src } | { version, failed }
-const loading = new Set();
+const loading = new Map();
 let selectedShape = null;
 let selection = null;     // { shapeId, text } text the user selected while editing a box
 let composer = null;      // { slideId, slideNumber, baseVersion, text, selection, replaces }
@@ -3760,6 +4320,8 @@ let observer = null;
 let scrollRaf = 0;
 
 const editor = document.getElementById('editor');
+const slideIndEl = document.getElementById('slideInd');
+const deckAskBtn = document.getElementById('deckAsk');
 const thumbsEl = document.getElementById('thumbs');
 const undoBtn = document.getElementById('undo');
 const exportBtn = document.getElementById('export');
@@ -3806,14 +4368,22 @@ function showDialog(nodes) {
   dialog.replaceChildren(...nodes.filter((node) => node != null));
   modal.hidden = false;
 }
-function closeDialog() { modal.hidden = true; dialog.classList.remove('wide'); dialog.replaceChildren(); }
+function closeDialog() {
+  if (shapeDraft && dialog.contains(shapeDraft.body)) {
+    activeDeckFmt = null;
+    shapeDraft = null;
+  }
+  modal.hidden = true;
+  dialog.classList.remove('wide');
+  dialog.replaceChildren();
+}
 function dialogAsk(title, body, buttons) {
   return new Promise((resolve) => {
     showDialog([
       h('p', { class: 't', text: title }),
       h('p', { text: body }),
       h('div', { class: 'actions' }, buttons.map((b) => h('button', {
-        type: 'button', class: b.primary ? 'primary' : '', text: b.label,
+        type: 'button', class: b.primary ? 'primary' : '', text: b.label, 'data-cancel': b.cancel ? '' : undefined,
         onclick: () => { closeDialog(); resolve(b.value); },
       }))),
     ]);
@@ -3919,7 +4489,10 @@ const slideMeta = (id) => (deck ? deck.slides.find((s) => s.slideId === id) : nu
 const current = () => slideMeta(currentId);
 
 async function loadState() {
-  deck = await P.ask('deck-state', { docId: deckId() });
+  const valid = P.guardEdit();
+  const next = await P.ask('deck-state', { docId: deckId() });
+  if (!valid() || (!active && P.embed?.standalone)) return null;
+  deck = next;
   // Text models and images of slides whose version changed are stale.
   for (const [id, model] of models) { const meta = slideMeta(id); if (!meta || meta.version !== model.version) models.delete(id); }
   window.dispatchEvent(new Event('office-deck-changed'));
@@ -3935,7 +4508,7 @@ async function openDeck(summary, opts) {
   editor.hidden = false;
   thumbsEl.hidden = true;
   undoBtn.hidden = false;
-  exportBtn.hidden = Boolean(deck?.remote);
+  exportBtn.hidden = Boolean(deck?.remote) || Boolean(P.embed?.hideExport);
   if (switching) {
     deck = { docId: summary.docId, slides: [], requests: [] };
     currentId = null; models.clear(); images.clear(); loading.clear();
@@ -3949,14 +4522,14 @@ async function openDeck(summary, opts) {
     }
   }
   try {
-    await loadState();
+    if (!await loadState()) return;
   } catch (error) {
     status(error.message || P.t.failed, true);
     return;
   }
-  exportBtn.hidden = Boolean(deck.remote);
+  exportBtn.hidden = Boolean(deck.remote) || Boolean(P.embed?.hideExport);
   renderList();
-  const target = (opts && opts.slideId) || (!switching && currentId) || deck.lastSlideId || (deck.slides[0] && deck.slides[0].slideId);
+  const target = (P.embed?.standalone && !slideMeta(opts?.slideId) ? null : opts?.slideId) || (!switching && currentId) || deck.lastSlideId || (deck.slides[0] && deck.slides[0].slideId);
   // Sent here from the card's strip while this deck is open: glide to the slide.
   setCurrent(target, { scroll: true, smooth: !switching && Boolean(opts && opts.slideId) });
   revealInStrip(target);
@@ -3966,10 +4539,14 @@ async function openDeck(summary, opts) {
 function closeDeck() {
   if (!active) return;
   active = false;
+  if (P.embed?.standalone) { els.viewer.inert = editor.inert = false; closeDialog(); afterImages.clear(); }
   deck = null; currentId = null; composer = null; fallback = null;
   models.clear(); images.clear(); loading.clear();
   P.setSaveLine(null);
   document.body.classList.remove('deck');
+  if (slideIndEl) { slideIndEl.hidden = true; slideIndEl.textContent = ''; }
+  if (deckAskBtn) deckAskBtn.hidden = true;
+  editor.replaceChildren();
   editor.hidden = true;
   undoBtn.hidden = true;
   exportBtn.hidden = true;
@@ -3985,7 +4562,9 @@ async function modelOf(slideId, remember) {
   const meta = slideMeta(slideId);
   const cached = models.get(slideId);
   if (cached && meta && cached.version === meta.version && !remember) return cached;
+  const valid = P.guardEdit();
   const model = await P.ask('deck-slide', { docId: deckId(), slideId, remember: Boolean(remember) });
+  if (!valid()) return null;
   models.set(slideId, model);
   if (meta) Object.assign(meta, { version: model.version, title: model.title });
   return model;
@@ -3997,28 +4576,35 @@ async function loadImage(slideId) {
   if (!meta || !meta.page || loading.has(slideId)) return;
   const have = images.get(slideId);
   if (have && have.version === meta.version) return;
-  loading.add(slideId);
+  const valid = P.guardEdit();
+  loading.set(slideId, valid);
   const docId = deckId();
   try {
     const { data, src } = await P.retryPreview(async () => {
       const data = await P.ask('page', { docId, page: meta.page });
       return { data, src: active && deckId() === docId ? await P.imageSrc(data.image) : null };
     });
-    if (!active || deckId() !== docId) return;
+    if (!active || !valid() || deckId() !== docId) return;
     images.set(slideId, { version: meta.version, src });
     P.setDoc({ docId: data.docId, name: data.name, path: data.path, kind: data.kind, family: data.family, pageCount: data.pageCount, page: data.page, labels: null, modifiedAt: data.modifiedAt, renderer: data.renderer || null });
   } catch (error) {
-    if (!active || deckId() !== docId) return;
+    if (!active || !valid() || deckId() !== docId) return;
     images.set(slideId, { version: meta.version, failed: true, message: (error && error.message) || '' });
   } finally {
-    if (deckId() === docId) loading.delete(slideId);
+    if (loading.get(slideId) === valid) {
+      loading.delete(slideId);
+      if (!valid() && P.embed?.editing && active) loadImage(slideId);
+    }
   }
   renderSlide(slideId);
 }
 
 async function reload() {
   if (!active) return;
+  if (P.embed?.standalone && els.viewer.inert) return reloadSavedSlide();
+  const valid = P.guardEdit(true);
   await loadState().catch(() => {});
+  if (!valid()) return;
   // A failed preview is not a cache hit after reconnecting. Re-observe just
   // these slides so a refresh retries visible pages without fetching the whole deck.
   for (const [id, image] of images) {
@@ -4085,7 +4671,7 @@ if (strip) {
 }
 
 function renderStrip() {
-  if (!strip || !active || !deck || !document.body.classList.contains('inline')) return;
+  if (!strip || P.embed?.standalone || !active || !deck || !document.body.classList.contains('inline')) return;
   syncLang();
   navPrev.setAttribute('aria-label', T.stripBack);
   navNext.setAttribute('aria-label', T.stripMore);
@@ -4535,6 +5121,7 @@ function renderPop() {
 }
 
 async function sendElement(area, button) {
+  const valid = P.guardEdit();
   const text = area.value.trim();
   if (!text || !pop) return;
   const { slideId, shapeId } = pop;
@@ -4542,6 +5129,7 @@ async function sendElement(area, button) {
   status(T.sending, false, null, 0);
   try {
     const model = await modelOf(slideId, false);
+    if (!valid() || !model) return;
     const meta = slideMeta(slideId);
     const thread = elementThread(slideId, shapeId);
     const last = thread.length ? thread[thread.length - 1].r : null;
@@ -4549,6 +5137,7 @@ async function sendElement(area, button) {
       docId: deckId(), slideId, baseVersion: model.version, instruction: text,
       selection: { shapeId }, ...(last ? { replaces: last.requestId } : {}),
     });
+    if (!valid()) return;
     status('');
     if (!r.sent && r.fallback) {
       fallback = { requestId: r.request.requestId, text: r.fallback.text, reason: r.fallback.reason };
@@ -4559,10 +5148,12 @@ async function sendElement(area, button) {
     autoGrow(area, 120);
     area.placeholder = T.followPlaceholder;
     await loadState();
+    if (!valid()) return;
     renderAll();
     schedulePoll();
     if (meta) status('');
   } catch (error) {
+    if (!valid()) return;
     button.disabled = false;
     if (error.code === 'VERSION_CONFLICT') { status(error.message, true); await reload(); }
     else status(error.message || P.t.failed, true);
@@ -4580,6 +5171,7 @@ document.addEventListener('pointerdown', (e) => {
 /** Make a slide current: outline it, show its text boxes and its AI requests. */
 async function setCurrent(slideId, opts) {
   if (!slideId || !active) return;
+  const valid = P.guardEdit();
   const changed = slideId !== currentId;
   const previous = currentId;
   if (changed && pop?.mode === 'pick') closePop();
@@ -4608,7 +5200,7 @@ async function setCurrent(slideId, opts) {
     status(error.message || P.t.failed, true);
     return;
   }
-  if (currentId === slideId) { renderSlide(slideId); renderPanel(); }
+  if (valid() && currentId === slideId) { renderSlide(slideId); renderPanel(); }
 }
 
 let pendingReveal = null;
@@ -4682,6 +5274,7 @@ const DECK_FONTS = [
 const DECK_SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 40, 44, 48, 54, 60, 66, 72, 80, 88, 96];
 const DECK_ZH_SIZE_LABELS = { 42: '初号', 36: '小初', 26: '一号', 24: '小一', 22: '二号', 18: '小二', 16: '三号', 15: '小三', 14: '四号', 12: '小四', 10.5: '五号', 9: '小五' };
 let activeDeckFmt = null;
+let shapeDraft = null;
 
 function deckFontFamily(name) {
   if (!name) return '';
@@ -4715,6 +5308,7 @@ async function editShape(shapeId) {
   const model = meta && models.get(meta.slideId);
   const shape = model && model.shapes.find((s) => s.id === shapeId);
   if (!shape) return;
+  P.embed?.changed?.();
   selectedShape = shapeId;
   selection = null;
   renderSlide(meta.slideId);
@@ -4820,6 +5414,7 @@ async function editShape(shapeId) {
       if (f) stylePatch.f = f;
       else delete stylePatch.f;
     }
+    P.embed?.changed?.();
     syncFmtUi();
     syncDirty();
   };
@@ -4847,12 +5442,31 @@ async function editShape(shapeId) {
   );
   syncFmtUi();
 
-  body.addEventListener('input', syncDirty);
+  body.addEventListener('input', () => { P.embed?.changed?.(); syncDirty(); });
   body.addEventListener('keydown', (e) => {
     if (e.isComposing) return;
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); saveBtn.click(); }
   });
-  saveBtn.addEventListener('click', async () => {
+  let retry = false;
+  let approvedVersion;
+  const compare = (latest, version) => {
+    dialog.querySelector('.shape-conflict')?.remove();
+    const conflict = h('div', { class: 'shape-conflict' },
+      h('p', { text: T.cardConflict }),
+      h('p', { class: 't', text: T.latest }),
+      h('p', { class: 'latest-text', text: original(latest).join('\n') }),
+      h('div', { class: 'actions' },
+        h('button', { type: 'button', text: T.discardDraft, onclick: () => { closeDialog(); reload(); } }),
+        h('button', { type: 'button', text: T.overwrite, onclick: () => {
+          approvedVersion = version;
+          conflict.remove();
+          submit();
+        } })),
+      h('p', { class: 't', text: T.yourDraft }));
+    body.before(conflict);
+  };
+
+  const save = async (automatic) => {
     const paragraphs = readBody(body);
     const styleOut = cleanStyleOut();
     if (same(paragraphs, original(shape)) && !styleOut) { activeDeckFmt = null; closeDialog(); return; }
@@ -4861,17 +5475,45 @@ async function editShape(shapeId) {
     activeDeckFmt = null;
     body.inert = fmtBar.inert = true;
     try {
-      await saveShape(meta.slideId, model.version, shapeId, paragraphs, styleOut);
+      let version = approvedVersion || model.version;
+      if (retry && !approvedVersion) {
+        const valid = P.guardEdit();
+        const latest = await P.ask('deck-slide', { docId: deckId(), slideId: meta.slideId, remember: false });
+        if (!valid()) return false;
+        const other = latest.shapes.find(s => s.id === shapeId);
+        if (!other?.editable) throw new Error(T.cardConflict);
+        if (!shape.fingerprint || other.fingerprint !== shape.fingerprint) {
+          if (!automatic) compare(other, latest.version);
+          status(T.cardConflict, true);
+          return false;
+        }
+        version = latest.version;
+      }
+      approvedVersion = null;
+      const ok = await saveShape(meta.slideId, version, shapeId, paragraphs, styleOut);
+      retry = P.embed?.standalone && !ok;
+      return ok;
+    } catch (error) {
+      status(error.message || P.t.failed, true);
+      return false;
     } finally {
       if (body.isConnected) {
         body.inert = fmtBar.inert = false;
         activeDeckFmt = { body, applyFmt };
         cancelBtn.disabled = false;
         syncDirty();
-        body.focus();
+        if (!automatic && P.embed?.editing !== false && document.hasFocus()) body.focus();
       }
     }
-  });
+  };
+  const submit = ({ automatic = false } = {}) => P.embed?.standalone
+    ? P.embed.trackSave(JSON.stringify([meta.slideId, shapeId, readBody(body), cleanStyleOut()]), () => save(automatic), automatic)
+    : save();
+  saveBtn.addEventListener('click', submit);
+  if (P.embed?.standalone) shapeDraft = {
+    body, slideId: meta.slideId, save: submit,
+    dirty: () => !same(readBody(body), original(shape)) || Boolean(cleanStyleOut()),
+  };
   activeDeckFmt = { body, applyFmt };
   showDialog([
     h('p', { class: 't', text: T.editTitle(meta.number, name) }),
@@ -4890,6 +5532,20 @@ async function editShape(shapeId) {
   sel.addRange(range);
 }
 
+async function reloadSavedSlide() {
+  const valid = P.guardEdit();
+  try {
+    if (!await loadState() || !valid()) return;
+    await modelOf(currentId, false);
+    if (!valid()) return;
+    els.viewer.inert = editor.inert = false;
+    renderAll();
+    status(T.saved(deck.editing || ''));
+  } catch {
+    if (valid()) status(T.reloadFailed, true, { label: P.t.refresh, run: reloadSavedSlide });
+  }
+}
+
 async function saveShape(slideId, baseVersion, shapeId, paragraphs, style) {
   status(T.saving, false, null, 0);
   try {
@@ -4897,24 +5553,35 @@ async function saveShape(slideId, baseVersion, shapeId, paragraphs, style) {
     if (style && Object.keys(style).length) change.style = style;
     const r = await P.ask('deck-save', { docId: deckId(), slideId, baseVersion, changes: [change] });
     closeDialog();
+    if (P.embed?.standalone) {
+      P.embed.saved(r.editing || deck.saveTo?.name);
+      models.delete(slideId);
+      if (P.embed.editing) {
+        els.viewer.inert = editor.inert = true;
+        await reloadSavedSlide();
+      }
+      return true;
+    }
     await loadState();
     renderList();
     await setCurrent(slideId, {});
     status(T.saved(r.editing || ''));
+    return true;
   } catch (error) {
     // A remote write can fail before delivery. Keep the user's text and formatting
     // available for copying or manual retry. Never automatically replay a write.
-    if (error.code === 'VERSION_CONFLICT') {
+    if (error.code === 'VERSION_CONFLICT' && !P.embed?.standalone) {
       closeDialog();
       await reload();
       await dialogAsk(T.conflictTitle, T.conflictBody, [{ label: T.ok, value: 'ok', primary: true }]);
     } else status(error.message || P.t.failed, true);
+    return false;
   }
 }
 
 // Global PowerPoint shortcuts: Ctrl/Cmd+S, formatting inside the shape editor, undo, Enter to edit, and slide arrows.
 document.addEventListener('keydown', (e) => {
-  if (!active || document.body.classList.contains('browsing') || e.isComposing) return;
+  if (!active || P.embed?.editing === false || els.viewer.inert || document.body.classList.contains('browsing') || e.isComposing) return;
   const mod = (e.metaKey || e.ctrlKey) && !e.altKey;
   if (mod && (e.key === 's' || e.key === 'S')) {
     e.preventDefault();
@@ -4986,13 +5653,18 @@ document.addEventListener('selectionchange', () => {
 
 async function undo() {
   if (!deck || deck.readOnly || !deck.undo) return;
+  const valid = P.guardEdit(true);
   try {
     const r = await P.ask('deck-undo', { docId: deckId(), undoId: deck.undo.id });
+    if (!valid()) return;
     await loadState();
+    if (!valid()) return;
     renderList();
     await setCurrent(r.slideId, { scroll: r.slideId !== currentId });
-    status(T.undone(r.slideNumber));
-  } catch (error) { status(error.message || P.t.failed, true); }
+    if (valid()) status(T.undone(r.slideNumber));
+  } catch (error) {
+    if (valid()) status(error.message || P.t.failed, true);
+  }
 }
 
 async function exportDeck() {
@@ -5046,6 +5718,7 @@ function currentSelection() {
 }
 
 async function sendAsk(button) {
+  const valid = P.guardEdit();
   const text = (composer.text || '').trim();
   if (!text) return;
   button.disabled = true;
@@ -5055,6 +5728,7 @@ async function sendAsk(button) {
       docId: deckId(), slideId: composer.slideId, baseVersion: composer.baseVersion, instruction: text,
       selection: composer.selection || undefined, replaces: composer.replaces,
     });
+    if (!valid()) return;
     composer = null;
     status('');
     if (!r.sent && r.fallback) {
@@ -5063,9 +5737,11 @@ async function sendAsk(button) {
     }
     focusRequest = r.request.requestId;
     await loadState();
+    if (!valid()) return;
     renderAll();
     schedulePoll();
   } catch (error) {
+    if (!valid()) return;
     button.disabled = false;
     if (error.code === 'VERSION_CONFLICT') { status(error.message, true); composer = null; await reload(); }
     else status(error.message || P.t.failed, true);
@@ -5084,22 +5760,29 @@ async function cancelRequest(r) {
 }
 
 async function resolve(r, action, button) {
+  const valid = P.guardEdit();
+  const unchanged = P.guardEdit(true);
   if (button) button.disabled = true;
   if (action === 'apply') status(T.applying, false, null, 0);
   try {
     await P.ask('deck-resolve', { docId: deckId(), requestId: r.requestId, action });
     afterImages.delete(r.requestId);
+    if (!valid()) return;
     await loadState();
+    if (!valid()) return;
     renderAll();
     if (action === 'apply') {
+      if (!unchanged()) return;
       await setCurrent(r.slideId, { scroll: r.slideId !== currentId });
-      status(T.applied(r.slideNumber), false, deck.undo ? { label: T.undo, run: undo } : null);
+      if (valid()) status(T.applied(r.slideNumber), false, deck.undo ? { label: T.undo, run: undo } : null);
     } else {
       status(T.discarded);
     }
   } catch (error) {
+    if (!valid()) return;
     if (button) button.disabled = false;
     await loadState().catch(() => {});
+    if (!valid()) return;
     renderAll();
     status(error.message || P.t.failed, true);
   }
@@ -5117,22 +5800,28 @@ async function regenerate(r) {
 
 async function loadAfter(r) {
   if (afterImages.get(r.requestId)) return;
-  afterImages.set(r.requestId, { state: 'loading' });
+  const valid = P.guardEdit();
+  const pending = { state: 'loading' };
+  afterImages.set(r.requestId, pending);
   try {
     const docId = deckId();
     const src = await P.retryPreview(async () => {
       const out = await P.ask('deck-proposal-preview', { docId, requestId: r.requestId });
       return P.imageSrc(out.image);
     });
+    if (!valid()) return;
     afterImages.set(r.requestId, { state: 'done', src });
   } catch (error) {
+    if (!valid()) return;
     afterImages.set(r.requestId, { state: 'failed', message: error.message });
+  } finally {
+    if (afterImages.get(r.requestId) === pending) afterImages.delete(r.requestId);
   }
   if (active) renderPanel();
 }
 
-// The task sidebar and the global panel follow waiting requests; chat cards do not.
-const pollsRequests = () => P.embed?.kind === 'sidebar' || (P.embed?.kind === 'remote-ppt' && deck?.panelAi === true);
+// Only the open editor follows waiting requests.
+const pollsRequests = () => P.embed?.editing || P.embed?.kind === 'sidebar' || (P.embed?.kind === 'remote-ppt' && deck?.panelAi === true);
 
 function refreshVisible() {
   if (active && deck && pollsRequests() && document.visibilityState === 'visible') pollNow();
@@ -5149,7 +5838,7 @@ function schedulePoll() {
 
 async function pollNow() {
   clearTimeout(pollTimer);
-  if (!active || !deck) return;
+  if (!active || !deck || !pollsRequests()) return;
   if (document.visibilityState !== 'visible') { schedulePoll(); return; }
   const seen = () => JSON.stringify([deck.readOnly, deck.requests.map((r) => [r.requestId, r.status, phaseOf(r), r.progress && r.progress.since])]);
   const before = seen();
@@ -5185,7 +5874,7 @@ function chrome() {
     const tip = [deck.path, deck.editing ? `→ ${deck.editing}` : ''].filter(Boolean).join(' ');
     if (tip) els.docs.title = tip;
   }
-  undoBtn.disabled = !deck || deck.readOnly || !deck.undo;
+  undoBtn.disabled = !deck || deck.readOnly || !deck.undo || els.viewer.inert;
   exportBtn.disabled = !deck;
   els.refresh.disabled = !deck;
   for (const [el, label] of [[undoBtn, T.undo], [exportBtn, T.export]]) { el.title = label; el.setAttribute('aria-label', label); }
@@ -5202,22 +5891,40 @@ function selectionLabel(sel) {
   return shape ? T.boxSel(shapeLabel(shape)) : '';
 }
 
-/** The panel below the slides: current slide bar, AI requests and proposals. */
+/** Bottom bar controls for deck mode: slide indicator on the left, Ask AI next to zoom on the right. */
+function renderDeckBar(meta) {
+  if (!slideIndEl || !deckAskBtn) return;
+  if (!active || !deck || !meta) {
+    slideIndEl.hidden = true;
+    slideIndEl.textContent = '';
+    deckAskBtn.hidden = true;
+    return;
+  }
+  slideIndEl.textContent = T.slideOf(meta.number, deck.slides.length);
+  slideIndEl.hidden = false;
+  const showAsk = !composer && !deck.readOnly && !deckAiOff();
+  deckAskBtn.hidden = !showAsk;
+  if (showAsk) {
+    deckAskBtn.disabled = els.viewer.inert || !models.get(meta.slideId);
+    deckAskBtn.onclick = startAsk;
+    if (deckAskBtn.dataset.label !== T.askAi) {
+      deckAskBtn.dataset.label = T.askAi;
+      deckAskBtn.replaceChildren(iconEl('btnSpark'), T.askAi);
+    }
+  }
+}
+
+/** The panel below the slides: AI composer, requests and proposals (hidden via :empty when idle). */
 function renderPanel() {
   if (!active) return;
   syncLang();
   const keepScroll = editor.scrollTop;
   const meta = current();
+  renderDeckBar(meta);
   if (!deck || !meta) { editor.replaceChildren(); return; }
   const nodes = [];
   const mine = deck.requests.filter((r) => r.slideId === meta.slideId);
   const others = deck.requests.filter((r) => r.slideId !== meta.slideId);
-  const askBtn = !composer && !deck.readOnly && !deckAiOff()
-    ? h('button', { type: 'button', class: 'small primary', disabled: !models.get(meta.slideId), onclick: startAsk }, iconEl('btnSpark'), T.askAi)
-    : null;
-  nodes.push(h('div', { class: 'phead' },
-    h('span', { class: 'slide-ind', text: T.slideOf(meta.number, deck.slides.length) }),
-    askBtn));
   if (others.length) {
     nodes.push(h('div', { class: 'banner' }, ...others.slice(0, 3).map((r) => h('span', { class: 'msg' },
       h('span', { text: r.proposal ? T.otherProposal(r.slideNumber) : T.otherWaiting(r.slideNumber) }),
@@ -5331,6 +6038,30 @@ exportBtn.addEventListener('click', exportDeck);
 // ------------------------------------------------------------------ hooks for task.js
 Object.assign(hooks, {
   active: () => active,
+  cardDraft: () => shapeDraft?.dirty() ? shapeDraft : null,
+  cardLocation: () => shapeDraft?.slideId || currentId,
+  async resumeCard(slideId) {
+    schedulePoll();
+    if (!shapeDraft) return els.viewer.inert && reloadSavedSlide();
+    const draft = shapeDraft;
+    if (!slideId || slideId === draft.slideId || !slideMeta(slideId)) {
+      draft.body.focus();
+      return;
+    }
+    // Keep the actual contenteditable and formatting handlers while asking.
+    const nodes = [...dialog.childNodes];
+    const choice = await dialogAsk(T.unsaved, T.saveBeforeSwitch, [
+      { label: T.save, value: 'save', primary: true },
+      { label: T.discardDraft, value: 'discard' },
+      { label: T.cancel, value: 'stay', cancel: true },
+    ]);
+    showDialog(nodes);
+    dialog.classList.add('wide');
+    if (!P.embed.editing || choice === 'stay') return;
+    if (choice === 'save' && !await draft.save()) return;
+    if (choice === 'discard') closeDialog();
+    if (P.embed.editing) await goTo(slideId);
+  },
   open: (summary, opts) => openDeck(summary, opts),
   close: closeDeck,
   chrome,
@@ -5406,7 +6137,7 @@ const TEXT = {
     readOnly: 'Read-only',
     unsaved: (n) => `${n} unsaved`,
     save: 'Save',
-    saving: 'Saving…',
+    saving: 'Saving…', reloadFailed: 'Saved, but reload failed.',
     saved: (p) => (p ? `Saved to ${p}` : 'Saved'),
     alreadySaved: 'All changes saved',
     revert: 'Revert',
@@ -5496,7 +6227,6 @@ const TEXT = {
     clearedVal: '(cleared)',
     changesCount: (n) => `${n} change${n === 1 ? '' : 's'}`,
     changedOutside: 'Updated',
-    formatDropped: (n) => `Updated. ${n} paragraph${n === 1 ? ' was' : 's were'} changed in the file, so the formatting edits there were not kept.`,
     externalDirty: 'File updated externally; unsaved edits kept.',
     reloadLatest: 'Reload',
     keepEditing: 'Keep',
@@ -5505,6 +6235,9 @@ const TEXT = {
     saveAndContinue: 'Save',
     discardChanges: 'Discard',
     stay: 'Cancel',
+    cardConflict: 'The file changed elsewhere or your last save already took effect. Review your draft before saving again.',
+    formatOnly: 'Formatting only',
+    copyDrafts: 'Some edits cannot be put back in place. All drafts are still here. Copy them before reloading, or cancel to keep editing.',
     conflictSaveTitle: 'File changed',
     conflictSaveBody: 'The file changed elsewhere. Your edits were not overwritten.',
     rebaseLatest: 'Keep edits on latest',
@@ -5534,7 +6267,7 @@ const TEXT = {
     readOnly: '只读模式',
     unsaved: (n) => `${n} 处未保存`,
     save: '保存',
-    saving: '保存中…',
+    saving: '保存中…', reloadFailed: '已保存，重新载入失败。',
     saved: (p) => (p ? `已保存到 ${p}` : '已保存'),
     alreadySaved: '已是最新，无需保存',
     revert: '还原',
@@ -5624,7 +6357,6 @@ const TEXT = {
     clearedVal: '（已清空）',
     changesCount: (n) => `${n} 处`,
     changedOutside: '已更新',
-    formatDropped: (n) => `已更新。有 ${n} 个段落的文字已在文件中被改动，这些段落上的格式修改未保留。`,
     externalDirty: '文件已在外部更新，未保存修改已保留。',
     reloadLatest: '重新载入',
     keepEditing: '保留',
@@ -5633,6 +6365,9 @@ const TEXT = {
     saveAndContinue: '保存',
     discardChanges: '放弃',
     stay: '取消',
+    cardConflict: '文件可能在别处被修改，也可能是刚才的保存已经生效。请确认如何处理草稿。',
+    formatOnly: '仅修改格式',
+    copyDrafts: '部分修改无法放回原处，已保留全部草稿。请先复制下方内容再重新载入，或取消并继续编辑。',
     conflictSaveTitle: '文件已更新',
     conflictSaveBody: '文件已在外部更新，未覆盖你的修改。',
     rebaseLatest: '在新版上保留草稿',
@@ -5740,6 +6475,8 @@ let externalChanged = false;
 let loadError = null;
 let loadingUnit = false;
 let saving = false;
+let checkVersion = false;
+let needsReload = false;
 let undoing = false;
 let exporting = false;
 let asking = false;
@@ -5839,7 +6576,7 @@ function dialogAsk(title, body, buttons) {
     dialog.classList.remove('wide');
     dialog.replaceChildren(
       h('p', { class: 't', text: title }),
-      h('p', { text: body }),
+      typeof body === 'string' ? h('p', { text: body }) : body,
       h('div', { class: 'actions' }, buttons.map((b) => h('button', {
         type: 'button',
         class: b.primary ? 'primary' : '',
@@ -5869,7 +6606,7 @@ async function copyText(text) {
 const docIdOf = () => (docState && docState.docId) || (P.doc && P.doc.docId);
 const isWord = () => (docState && docState.kind === 'word') || (currentUnit && currentUnit.kind === 'word');
 const isExcel = () => (docState && docState.kind === 'excel') || (currentUnit && currentUnit.kind === 'excel');
-const isWritable = () => Boolean(docState && !docState.readOnly);
+const isWritable = () => Boolean(docState && !docState.readOnly && !needsReload);
 // A file without a local task (global Office panel or shared from another computer).
 const isRemote = () => Boolean((docState && docState.remote) || (P.embed && P.embed.kind === 'remote-ppt'));
 // The global Office panel can still ask the AI: the plugin hands the file to a new task.
@@ -5923,16 +6660,13 @@ function valueOf(id) {
   return it ? it.value : '';
 }
 
-function dirtyItemCount() {
-  const ids = new Set(drafts.keys());
-  for (const id of formatDrafts.keys()) ids.add(id);
-  for (const id of cellStyleDrafts.keys()) ids.add(id);
-  return ids.size;
-}
+const dirtyItems = () => new Set([...drafts.keys(), ...formatDrafts.keys(), ...cellStyleDrafts.keys()]);
+const dirtyItemCount = () => dirtyItems().size;
 function isItemDirty(id) {
   return drafts.has(id) || formatDrafts.has(id) || cellStyleDrafts.has(id);
 }
 function clearAllDrafts() {
+  checkVersion = false;
   drafts.clear();
   formatDrafts.clear();
   cellStyleDrafts.clear();
@@ -5941,6 +6675,7 @@ function clearAllDrafts() {
 function setDraft(id, nextValue) {
   const it = itemById(id);
   if (!it || !it.editable) return;
+  P.embed?.changed?.();
   const normalized = String(nextValue ?? '');
   if (normalized === it.value) drafts.delete(id);
   else drafts.set(id, normalized);
@@ -6098,8 +6833,9 @@ window.addEventListener('beforeunload', (e) => {
 // ------------------------------------------------------------------ Backend API calls
 async function loadState(docId) {
   const id = docId || docIdOf();
+  const valid = P.guardEdit();
   const next = await P.ask('doc-state', { docId: id });
-  if (!active || docIdOf() !== id) return null;
+  if (!active || docIdOf() !== id || !valid()) return null;
   docState = next;
   P.setDoc({
     docId: next.docId,
@@ -6114,6 +6850,7 @@ async function loadState(docId) {
 
 async function loadUnit(unitId, range, opts) {
   const options = opts || {};
+  const valid = P.guardEdit(true);
   const mine = ++unitSeq;
   const id = docIdOf();
   const targetUnit = unitId || currentUnitId || (docState && docState.lastUnitId) || (docState && docState.units[0] && docState.units[0].id);
@@ -6124,19 +6861,20 @@ async function loadUnit(unitId, range, opts) {
   loadError = null;
   editingCellId = null;
   renderToolbar();
-  renderWorkspaceLoading();
+  if (!P.embed?.standalone || !currentUnit) renderWorkspaceLoading();
   P.renderChrome();
 
   try {
-    const model = await P.ask('doc-unit', {
+    const model = options.model || await P.ask('doc-unit', {
       docId: id,
       unitId: targetUnit,
       ...(targetRange ? { range: targetRange } : {}),
       remember: Boolean(options.remember),
     });
-    if (!active || mine !== unitSeq || docIdOf() !== id) return false;
+    if (!active || !valid() || mine !== unitSeq || docIdOf() !== id) return false;
     const switchedUnit = Boolean(currentUnitId && currentUnitId !== model.id);
     currentUnit = model;
+    if (needsReload) { needsReload = false; root.inert = saving; }
     currentUnitId = model.id;
     if (model.kind === 'excel') {
       currentRange = model.range || targetRange || DEFAULT_RANGE;
@@ -6159,19 +6897,25 @@ async function loadUnit(unitId, range, opts) {
     }
     return true;
   } catch (error) {
-    if (!active || mine !== unitSeq) return false;
+    if (!active || !valid() || mine !== unitSeq) return false;
     loadError = (error && error.message) || P.t.failed;
     status(loadError, true);
     return false;
   } finally {
     if (mine === unitSeq) {
       loadingUnit = false;
-      if (active) renderAll({ rebuildWorkspace: true });
+      if (active && valid()) renderAll({ rebuildWorkspace: true });
     }
   }
 }
 
-async function saveEdits(options) {
+function saveEdits(options) {
+  if (!P.embed?.standalone) return writeEdits(options);
+  const key = JSON.stringify([currentUnitId, currentRange, [...drafts], [...formatDrafts], [...cellStyleDrafts]]);
+  return P.embed.trackSave(key, () => writeEdits(options), options?.automatic);
+}
+
+async function writeEdits(options) {
   const opts = options || {};
   if (!active || !docState || !currentUnit || saving) return false;
   if (!isWritable()) {
@@ -6180,10 +6924,7 @@ async function saveEdits(options) {
   }
   commitActiveCellEdit(false);
   const edits = [];
-  const dirtyIds = new Set(drafts.keys());
-  for (const id of formatDrafts.keys()) dirtyIds.add(id);
-  for (const id of cellStyleDrafts.keys()) dirtyIds.add(id);
-  for (const id of dirtyIds) {
+  for (const id of dirtyItems()) {
     const orig = itemById(id);
     if (!orig || !orig.editable) continue;
     const hasFormat = isWord() && formatDrafts.has(id);
@@ -6194,12 +6935,12 @@ async function saveEdits(options) {
     if (!hasFormat && !hasCellStyle && orig.value === val) continue;
     if (val.length > MAX_VALUE_LEN) {
       status(`${id}: ${T.tooLong}`, true);
-      focusItem(id);
+      if (!opts.automatic && P.embed?.editing !== false) focusItem(id);
       return false;
     }
     if (isExcel() && /^=\s*$/.test(val)) {
       status(`${id}: ${T.emptyFormula}`, true);
-      focusItem(id);
+      if (!opts.automatic && P.embed?.editing !== false) focusItem(id);
       return false;
     }
     const cleanVal = isWord() ? val.replace(/[\r\n\t]+/g, ' ') : val;
@@ -6221,6 +6962,12 @@ async function saveEdits(options) {
     return true;
   }
 
+  const card = P.embed?.standalone;
+  const target = { docId: docIdOf(), unitId: currentUnit.id, ...(isExcel() ? { range: currentUnit.range } : {}) };
+  const original = currentUnit;
+  let written = false;
+  let reloadTurn;
+
   // The response replaces the workspace. Do not let input made in flight be
   // silently discarded when the saved revision arrives.
   saving = true;
@@ -6229,91 +6976,120 @@ async function saveEdits(options) {
   syncWordFormatBar();
   status(T.saving, false, null, 0);
   try {
-    const r = await P.ask('doc-save', {
-      docId: docIdOf(),
-      unitId: currentUnit.id,
-      ...(isExcel() ? { range: currentUnit.range } : {}),
-      baseVersion: currentUnit.version,
-      edits,
-    });
+    if (card && checkVersion) {
+      // The original section or worksheet may no longer exist.
+      const latest = await P.ask('doc-state', { docId: target.docId });
+      if (currentUnit !== original) return false;
+      if (latest.version !== original.version) {
+        if (!opts.automatic && P.embed.editing) await handleSaveConflict();
+        else status(T.cardConflict, true);
+        return false;
+      }
+    }
+    const result = await P.ask('doc-save', { ...target, baseVersion: original.version, edits });
+    written = true;
+    if (card) {
+      P.embed.saved(result.editing || docState.saveTo?.name);
+      needsReload = true;
+    }
     clearAllDrafts();
     externalChanged = false;
+    if (card && !P.embed.editing) return true;
+    reloadTurn = P.guardEdit();
+    const scroll = [workspaceEl.scrollLeft, workspaceEl.scrollTop];
     await loadState();
-    await loadUnit(currentUnit.id, isExcel() ? currentUnit.range : undefined, { remember: false });
-    status(T.saved(r.editing || (docState && docState.editing) || ''), false, docState && docState.undo ? { label: T.undo, run: undo } : null);
+    if (!reloadTurn()) return true;
+    const loaded = await loadUnit(target.unitId, target.range, { remember: false });
+    if (!reloadTurn()) return true;
+    if (card && !loaded) throw new Error(T.reloadFailed);
+    if (card) workspaceEl.scrollTo(...scroll);
+    status(T.saved(result.editing || docState?.editing || ''), false, docState?.undo ? { label: T.undo, run: undo } : null);
     return true;
   } catch (error) {
-    if (error && error.code === 'VERSION_CONFLICT') {
+    if (card && written) {
+      if (reloadTurn?.()) {
+        status(T.reloadFailed, true, { label: P.t.refresh, run: reload });
+      }
+      return true;
+    }
+    if (card && ['SAVE_UNKNOWN', 'VERSION_CONFLICT'].includes(error.code)) checkVersion = true;
+    if (card && !P.embed.editing) return false;
+    if (error.code === 'VERSION_CONFLICT' && !opts.automatic) {
       status('');
       await handleSaveConflict();
       return false;
     }
-    status((error && error.message) || P.t.failed, true);
-    await loadState().catch(() => {});
-    renderAll();
+    status(error.message || P.t.failed, true);
+    if (!card) { await loadState().catch(() => {}); renderAll(); }
     return false;
   } finally {
     saving = false;
-    root.inert = false;
+    root.inert = needsReload;
     if (active) {
       P.renderChrome();
       renderToolbar();
+      syncWordFormatBar();
+      // Reopened while the previous turn was reloading. Fetch a fresh
+      // model for this turn before allowing the next input.
+      if (needsReload && P.embed?.editing && reloadTurn && !reloadTurn()) reload();
     }
   }
 }
 
+// Restoring drafts is all-or-nothing. Keep both the displayed model and the
+// draft maps until the user has a complete, editable destination.
+async function restoreDrafts(valid) {
+  const ids = [...dirtyItems()];
+  const model = await P.ask('doc-unit', { docId: docIdOf(), unitId: currentUnitId,
+    ...(isExcel() ? { range: currentRange } : {}), remember: false }).catch(() => null);
+  if (!valid()) return;
+  const sameLocation = model && (isWord()
+    ? Number.isInteger(model.paragraphCount) && model.paragraphCount === currentUnit.paragraphCount
+    : Array.isArray(currentUnit.sheets) && Array.isArray(model.sheets) &&
+      model.id === currentUnit.id && model.label === currentUnit.label);
+  if (sameLocation && ids.every(id => {
+    const latest = model.items.find(item => item.id === id);
+    return latest?.editable && latest.value === itemById(id)?.value;
+  })) {
+    // The sheet list and cells must come from the same workbook revision.
+    if (isExcel()) docState.units = model.sheets;
+    if (!await loadUnit(model.id, model.range, { model, keepDrafts: true }) || !valid()) return;
+    checkVersion = false;
+    P.embed?.draftsRestored?.();
+    status(T.unsaved(ids.length));
+    return;
+  }
+  const list = ids.map(id => id + '  ' + (drafts.has(id) ? valueOf(id) : T.formatOnly)).join('\n');
+  const choice = await dialogAsk(T.conflictSaveTitle, h('div', {}, h('p', { text: T.copyDrafts }),
+    h('textarea', { readonly: true, rows: 6, text: list, 'aria-label': T.unsaved(ids.length) })), [
+    { label: T.discardAndReload, value: 'reload' }, { label: T.cancel, value: 'cancel', cancel: true },
+  ]);
+  if (valid() && choice === 'reload') await reloadConflict(valid);
+}
+
+async function reloadConflict(valid) {
+  await loadState().catch(() => {});
+  if (!valid()) return;
+  const unit = !P.embed?.standalone || docState.units.some(u => u.id === currentUnitId) ? currentUnitId : docState.units[0]?.id;
+  if (unit && await loadUnit(unit, isExcel() ? currentRange : undefined, { remember: false })) status(T.changedOutside);
+}
+
 async function handleSaveConflict() {
-  const choice = await dialogAsk(T.conflictSaveTitle, T.conflictSaveBody, [
+  const valid = P.guardEdit(true);
+  status('');
+  const choice = await dialogAsk(T.conflictSaveTitle, P.embed?.standalone ? T.cardConflict : T.conflictSaveBody, [
     { label: T.rebaseLatest, value: 'rebase', primary: true },
     { label: T.discardAndReload, value: 'reload' },
     { label: T.cancel, value: 'cancel', cancel: true },
   ]);
+  if (!valid()) return;
   if (choice === 'cancel') {
     externalChanged = true;
     renderBanners();
     return;
   }
-  if (choice === 'reload') {
-    clearAllDrafts();
-    await loadState().catch(() => {});
-    await loadUnit(currentUnitId, isExcel() ? currentRange : undefined, { remember: false });
-    status(T.changedOutside);
-    return;
-  }
-  // Rebase: keep user's modified drafts on top of the freshly loaded latest version.
-  const savedDrafts = new Map(drafts);
-  const savedFormats = new Map(formatDrafts);
-  const savedCellStyles = new Map(cellStyleDrafts);
-  // The text each formatted paragraph had when the user started: a format-only draft still carries it.
-  const baseTexts = new Map([...savedFormats.keys()].map((id) => [id, (itemById(id) || {}).value]));
-  await loadState().catch(() => {});
-  const ok = await loadUnit(currentUnitId, isExcel() ? currentRange : undefined, { remember: false, keepDrafts: true });
-  if (!ok || !currentUnit) return;
-  clearAllDrafts();
-  for (const [id, val] of savedDrafts.entries()) {
-    const latestItem = itemById(id);
-    if (latestItem && latestItem.editable && latestItem.value !== val) {
-      drafts.set(id, val);
-    }
-  }
-  let droppedFormats = 0;
-  for (const [id, runs] of savedFormats.entries()) {
-    const latestItem = itemById(id);
-    if (!latestItem || !latestItem.editable) continue;
-    // Saving a format-only draft would put the paragraph's old text back over the text now in the file.
-    if (runs.map((r) => r.text).join('') === baseTexts.get(id) && latestItem.value !== baseTexts.get(id)) {
-      droppedFormats += 1;
-      continue;
-    }
-    formatDrafts.set(id, runs);
-  }
-  for (const [id, st] of savedCellStyles.entries()) {
-    const latestItem = itemById(id);
-    if (latestItem && latestItem.editable) cellStyleDrafts.set(id, st);
-  }
-  renderAll({ rebuildWorkspace: true });
-  const count = dirtyItemCount();
-  status(droppedFormats ? T.formatDropped(droppedFormats) : count ? T.unsaved(count) : T.changedOutside, droppedFormats > 0);
+  if (choice === 'reload') return reloadConflict(valid);
+  return restoreDrafts(valid);
 }
 
 async function revertAllDrafts() {
@@ -6327,21 +7103,26 @@ async function revertAllDrafts() {
 async function undo() {
   if (!active || !docState || !isWritable() || !docState.undo || undoing) return;
   if (!await confirmDiscardDrafts({ allowSave: false })) return;
+  const valid = P.guardEdit(true);
   undoing = true;
   root.inert = true;
   P.renderChrome();
   try {
     const r = await P.ask('doc-undo', { docId: docIdOf(), ...(docState.undo.id ? { undoId: docState.undo.id } : {}) });
+    if (!valid()) return;
     await loadState();
+    if (!valid()) return;
     const targetUnit = (r && r.unitId) || currentUnitId;
     const targetRange = isExcel() ? ((r && r.range) || currentRange) : undefined;
     await loadUnit(targetUnit, targetRange, { remember: true });
+    if (!valid()) return;
     const u = unitById(targetUnit);
     status(T.undone(u ? u.label : ''));
   } catch (error) {
+    if (!valid()) return;
     status((error && error.message) || P.t.failed, true);
     await loadState().catch(() => {});
-    renderAll();
+    if (valid()) renderAll();
   } finally {
     undoing = false;
     root.inert = false;
@@ -6436,6 +7217,7 @@ async function sendAsk(custom) {
   const targetId = custom ? (custom.targetId || null) : (composer && composer.targetId) || null;
   const validTarget = targetId && itemById(targetId) && itemById(targetId).editable ? targetId : null;
 
+  const valid = P.guardEdit();
   asking = true;
   renderAiDock();
   status(T.sending, false, null, 0);
@@ -6449,6 +7231,7 @@ async function sendAsk(custom) {
       instruction,
       ...(validTarget ? { targetId: validTarget } : {}),
     });
+    if (!valid()) return;
     if (!custom) composer = null;
     status('');
     if (!r.sent && r.fallback) {
@@ -6457,13 +7240,16 @@ async function sendAsk(custom) {
     }
     focusRequestId = r.request.requestId;
     await loadState();
+    if (!valid()) return;
     renderAll();
     schedulePoll();
   } catch (error) {
+    if (!valid()) return;
     if (error && error.code === 'VERSION_CONFLICT') {
       status(error.message, true);
       if (!dirtyItemCount()) {
         await loadState().catch(() => {});
+        if (!valid() || dirtyItemCount()) return;
         await loadUnit(currentUnitId, isExcel() ? currentRange : undefined, { remember: false });
       } else {
         externalChanged = true;
@@ -6506,24 +7292,37 @@ async function resolveRequest(r, action) {
       if (!ok) return;
     }
   }
+  const valid = P.guardEdit();
+  const unchanged = P.guardEdit(true);
   resolvingIds.add(r.requestId);
   renderAiDock();
   if (action === 'apply') status(T.applying, false, null, 0);
   try {
     await P.ask('doc-resolve', { docId: docIdOf(), requestId: r.requestId, action });
+    if (!valid()) return;
     fallbacks.delete(r.requestId);
     await loadState();
+    if (!valid()) return;
     if (action === 'apply') {
+      if (!unchanged()) {
+        externalChanged = true;
+        renderAll();
+        status(T.externalDirty);
+        return;
+      }
       clearAllDrafts();
       const targetRange = isExcel() ? (rangeContains(currentRange, r.range) ? currentRange : (r.range || currentRange)) : undefined;
       await loadUnit(r.unitId, targetRange, { remember: true });
+      if (!valid()) return;
       status(T.applied(scopeText(r.unitId, r.range)), false, docState && docState.undo ? { label: T.undo, run: undo } : null);
     } else {
       renderAll();
       status(T.discarded);
     }
   } catch (error) {
+    if (!valid()) return;
     await loadState().catch(() => {});
+    if (!valid()) return;
     renderAll();
     status((error && error.message) || P.t.failed, true);
   } finally {
@@ -6580,14 +7379,14 @@ function stateSignature(s) {
 
 function schedulePoll() {
   clearTimeout(pollTimer);
-  if (!active || !docState || document.visibilityState !== 'visible' ||
+  if (!active || P.embed?.editing === false || !docState || document.visibilityState !== 'visible' ||
       !(docState.requests || []).some((r) => r.status === 'waiting' && !isStuckPhase(phaseOf(r)))) return;
   pollTimer = setTimeout(pollNow, 4000);
 }
 
 async function pollNow() {
   clearTimeout(pollTimer);
-  if (!active || !docState) return;
+  if (!active || P.embed?.editing === false || !docState) return;
   if (document.visibilityState !== 'visible') {
     schedulePoll();
     return;
@@ -6613,7 +7412,7 @@ async function pollNow() {
 }
 
 function refreshVisible() {
-  if (active && document.visibilityState === 'visible') pollNow();
+  if (active && P.embed?.editing !== false && document.visibilityState === 'visible') pollNow();
 }
 document.addEventListener('visibilitychange', refreshVisible);
 window.addEventListener('focus', refreshVisible);
@@ -7017,6 +7816,7 @@ function applyExcelFormat(kind, val) {
     return false;
   }
 
+  P.embed?.changed?.();
   cellStyleDrafts.set(item.id, next);
   const td = root.querySelector(`.de-cell[data-item-id="${CSS.escape(item.id)}"]`);
   if (td) {
@@ -8188,6 +8988,7 @@ function applyWordFormat(kind, val) {
     return false;
   }
 
+  P.embed?.changed?.();
   formatDrafts.set(item.id, nextRuns);
   const fullText = nextRuns.map((r) => r.text).join('');
   if (fullText !== item.value) drafts.set(item.id, fullText);
@@ -9075,7 +9876,7 @@ if (topBar) {
 
 // Global Ctrl/Cmd+S and Word formatting shortcuts (⌘/Ctrl + B / I / U / Shift+> / Shift+< / ] / [).
 document.addEventListener('keydown', (e) => {
-  if (!active || document.body.classList.contains('browsing') || e.isComposing) return;
+  if (!active || P.embed?.editing === false || document.body.classList.contains('browsing') || e.isComposing) return;
   const mod = (e.metaKey || e.ctrlKey) && !e.altKey;
   if (!mod) return;
   const lower = String(e.key || '').toLowerCase();
@@ -9092,7 +9893,7 @@ document.addEventListener('keydown', (e) => {
     else status(T.alreadySaved, false, null, 2000);
     return;
   }
-  if (!isWritable() || !modal.hidden) return;
+  if (!isWritable() || !modal.hidden || (P.embed?.standalone && saving)) return;
   if (e.target && e.target.tagName === 'TEXTAREA') return;
   if (e.target && e.target.tagName === 'INPUT' && e.target === cellAddrEl) return;
   let fmt = null;
@@ -9164,7 +9965,7 @@ async function open(record, options) {
   if (editorPane) editorPane.hidden = true;
   undoBtn.hidden = false;
   // Downloading needs the whole file, which the sync channel does not carry.
-  exportBtn.hidden = Boolean(record.remote) || isRemote();
+  exportBtn.hidden = Boolean(record.remote) || isRemote() || Boolean(P.embed?.hideExport);
   root.hidden = false;
 
   if (switching) {
@@ -9189,7 +9990,7 @@ async function open(record, options) {
   renderWorkspaceLoading();
 
   try {
-    await loadState(record.docId);
+    if (!await loadState(record.docId)) return;
   } catch (error) {
     if (!active || mine !== openSeq) return;
     loadError = (error && error.message) || P.t.failed;
@@ -9199,8 +10000,9 @@ async function open(record, options) {
   }
   if (!active || mine !== openSeq) return;
 
-  const targetUnit = opts.slideId
+  const targetUnit = (P.embed?.standalone && !unitById(opts.slideId) ? null : opts.slideId)
     || (!switching && currentUnitId && unitById(currentUnitId) ? currentUnitId : null)
+    || (P.embed?.standalone && unitById(docState.lastSectionId) && docState.lastSectionId)
     || (docState.lastUnitId && unitById(docState.lastUnitId) ? docState.lastUnitId : null)
     || (docState.units[0] && docState.units[0].id);
 
@@ -9213,16 +10015,47 @@ async function open(record, options) {
     renderAll({ rebuildWorkspace: true });
   }
 
+  if (P.embed?.standalone && active && mine === openSeq) revealSection(targetUnit);
   schedulePoll();
+}
+
+// A Word page can contain several card sections. Loading the page alone would
+// leave every section after the first off screen.
+function revealSection(unitId) {
+  const section = isWord() && currentUnit?.units?.find((u) => u.id === unitId);
+  if (!section) return;
+  const id = 'p' + section.start;
+  selectItem(id);
+  workspaceEl.querySelector(`[data-item-id="${id}"]`)?.scrollIntoView({ block: 'start', inline: 'nearest' });
+}
+
+function cardLocation() {
+  return isWord() && selectedId ? sectionOf(selectedId) : currentUnitId;
+}
+
+async function resumeCard(unitId) {
+  renderAll({ rebuildWorkspace: true });
+  schedulePoll();
+  const valid = P.guardEdit(true);
+  if (!unitId || unitId === cardLocation() || !unitById(unitId)) return;
+  if (coversUnit(unitId)) {
+    if (!await confirmDiscardDrafts() || !valid()) return;
+    renderWorkspace();
+  } else await select(unitId);
+  if (valid()) revealSection(unitId);
 }
 
 function close() {
   if (!active) return;
   active = false;
+  ++openSeq;
+  ++unitSeq;
   clearTimeout(pollTimer);
   if (modalOpenByUs) closeModal();
   P.setSaveLine(null);
 
+  needsReload = false;
+  root.inert = false;
   docState = null;
   currentUnit = null;
   currentUnitId = null;
@@ -9308,25 +10141,27 @@ async function select(unitId) {
 async function reload() {
   if (!active || !docState) return;
   if (!await confirmDiscardDrafts()) return;
-  await loadState().catch((e) => status((e && e.message) || P.t.failed, true));
-  if (!active) return;
+  const valid = P.guardEdit(true);
+  await loadState().catch((e) => { if (valid()) status((e && e.message) || P.t.failed, true); });
+  if (!active || !valid()) return;
   const validUnit = (currentUnitId && unitById(currentUnitId)) ? currentUnitId : (docState.units[0] && docState.units[0].id);
-  await loadUnit(validUnit, isExcel() ? currentRange : undefined, { remember: false });
-  status(P.t.updated || T.changedOutside);
+  if (!await loadUnit(validUnit, isExcel() ? currentRange : undefined, { remember: false })) return;
+  if (valid()) status(P.t.updated || T.changedOutside);
 }
 
 async function fileChanged() {
   if (!active || !docState) return;
   const prevVersion = currentUnit && currentUnit.version;
+  const valid = P.guardEdit(true);
   await loadState().catch(() => {});
-  if (!active || !currentUnitId) return;
+  if (!active || !currentUnitId || (P.embed?.standalone && (!valid() || saving))) return;
   const id = docIdOf();
   const targetUnit = unitById(currentUnitId) ? currentUnitId : (docState.units[0] && docState.units[0].id);
   if (!targetUnit) return;
 
   if (dirtyItemCount() === 0) {
     await loadUnit(targetUnit, isExcel() ? currentRange : undefined, { remember: false });
-    if (currentUnit && currentUnit.version !== prevVersion) {
+    if (valid() && currentUnit && currentUnit.version !== prevVersion) {
       status(P.t.updated || T.changedOutside);
     }
     return;
@@ -9340,12 +10175,12 @@ async function fileChanged() {
       ...(isExcel() ? { range: currentRange } : {}),
       remember: false,
     });
-    if (active && probe && probe.version !== prevVersion) {
+    if (active && valid() && probe && probe.version !== prevVersion) {
       externalChanged = true;
       renderBanners();
     }
   } catch {
-    if (active) {
+    if (active && valid()) {
       externalChanged = true;
       renderBanners();
     }
@@ -9393,6 +10228,12 @@ function relayout() {
 
 window.OfficeDocumentEditor = {
   active: () => active,
+  cardDraft() {
+    commitActiveCellEdit(false);
+    return dirtyItemCount() ? { save: saveEdits } : null;
+  },
+  cardLocation,
+  resumeCard,
   open,
   close,
   chrome,
@@ -9414,14 +10255,15 @@ syncLang();
 // card's tool result, and gives task.js a transport that turns every request into a
 // presentation_ui call.
 //
-// Clicking the file heading opens it in the task's right sidebar. The slide thumbnails and
-// document sections open it at a specific location. Editing happens in the sidebar.
+// Standalone result cards edit in place. A slide-card still opens the task sidebar.
 import { App } from '@modelcontextprotocol/ext-apps';
 
 const E = window.OfficeEmbed;
 const P = window.OfficePreview;
 const TEXT = {
   en: {
+    saving: 'Saving…', unknown: 'Save result unknown. Check the file before saving again.',
+    downloadCancelled: 'Download cancelled.', downloadFailed: 'Download failed.',
     open: 'Open', opening: 'Opening…',
     slides: (n) => `${n} slide${n === 1 ? '' : 's'}`,
     sheets: (n) => `${n} sheet${n === 1 ? '' : 's'}`,
@@ -9429,6 +10271,7 @@ const TEXT = {
     edited: 'edited',
     waiting: 'Loading…', missing: 'File unavailable.',
     openFailed: 'Could not open.',
+    saved: (name) => `Saved to ${name}`, unsaved: 'Unsaved changes. Click to continue editing.',
     openTimeout: 'Opening timed out. Try again.',
     previewUnavailable: 'Preview unavailable.',
     syncExpired: 'Connection expired. Share the file again from the source task.',
@@ -9437,6 +10280,8 @@ const TEXT = {
     sidebarOpened: 'Requested the Office sidebar on the computer running this task.',
   },
   zh: {
+    saving: '正在保存…', unknown: '保存结果未知，再次保存时将核对文件。',
+    downloadCancelled: '已取消下载。', downloadFailed: '下载失败。',
     open: '打开', opening: '打开中…',
     slides: (n) => `${n} 页`,
     sheets: (n) => `${n} 个工作表`,
@@ -9444,6 +10289,7 @@ const TEXT = {
     edited: '已编辑',
     waiting: '载入中…', missing: '未找到文件。',
     openFailed: '无法打开。',
+    saved: (name) => `已保存到 ${name}`, unsaved: '有未保存的修改，点击继续编辑',
     openTimeout: '打开超时，请重试。',
     previewUnavailable: '预览不可用。',
     syncExpired: '连接已过期，请在源任务重新共享。',
@@ -9452,7 +10298,7 @@ const TEXT = {
     sidebarOpened: '已向运行任务的电脑请求打开 Office 侧栏。',
   },
 };
-const app = new App({ name: 'Office', version: '1.0.0' }, {}, { autoResize: document.body.classList.contains('inline') });
+const app = new App({ name: 'Office', version: '1.0.0' }, {}, { autoResize: false });
 const lifetime = new AbortController();
 E.signal = lifetime.signal;
 let deck = null;
@@ -9462,8 +10308,15 @@ let sidebar = false;
 let remotePpt = false;
 let cardCanOpen = false;
 let opening = false;
-let resolveDeck;
-const deckReady = new Promise((resolve) => { resolveDeck = resolve; });
+let connected = false;
+let resultTimer;
+let stopSizing;
+const SAVE_TIMEOUT = 12000;
+
+function sizeInline(on) {
+  stopSizing?.();
+  stopSizing = on ? app.setupSizeChangedNotifications?.() : null;
+}
 
 const lang = () => {
   const locale = String(ctx.locale || navigator.language || 'en');
@@ -9481,7 +10334,7 @@ async function tool(name, args, onProgress, timeout) {
     const sc = r.structuredContent || {};
     const text = (r.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n');
     const message = sc.code === 'SYNC_SHARE_UNAVAILABLE' ? T().syncExpired : sc.message || text || 'Error';
-    throw Object.assign(new Error(message), { code: sc.code });
+    throw Object.assign(new Error(message), { code: sc.code, refused: true });
   }
   return r.structuredContent;
 }
@@ -9517,12 +10370,18 @@ E.transport = {
   embedded: true,
   ask(op, fields, onProgress) {
     if (op === 'forget') return Promise.resolve({ docs: [], current: null });
+    if (E.standalone && (op === 'doc-save' || op === 'deck-save')) {
+      return timedCall(op, fields, true);
+    }
     if (E.kind === 'card-preview') {
       if (!['state', 'page', 'check', 'image-chunk'].includes(op)) return Promise.reject(new Error(T().previewUnavailable));
       return call(op, { ...fields, remember: false }, onProgress, 30000).catch((error) => {
         if (lifetime.signal.aborted) throw error;
         throw Object.assign(new Error(T().previewUnavailable), { code: error.code });
       });
+    }
+    if (E.kind === 'card-editor' && ['state', 'doc-state', 'doc-unit', 'deck-state', 'deck-slide'].includes(op)) {
+      return timedCall(op, fields, false);
     }
     return call(op, fields, onProgress);
   },
@@ -9541,6 +10400,7 @@ function syncOpeningState() {
 /** Open the Office editor on the viewing computer when the host can do so. */
 async function openAt(locationId) {
   if (opening || !cardCanOpen) return;
+  if (E.standalone) return requestEditor(locationId);
   opening = true;
   syncOpeningState();
   P.setStatus('');
@@ -9609,14 +10469,14 @@ function renderFileHeading(file, icon, description, detail) {
 }
 
 function renderBar() {
-  if (sidebar) return;
+  if (sidebar || fullscreen) return;
   const t = T();
   if (documentCard) {
     renderDocumentCard(t);
     return;
   }
   if (!deck) { barMessage(t.waiting); return; }
-  const editing = P && P.embedDeck && P.embedDeck();
+  const editing = !E.standalone && P.embedDeck?.();
   const facts = [t.slides((editing && editing.slides.length) || deck.slideCount)];
   const copy = (editing && editing.editing) || deck.editing;
   if (copy) facts.push(t.edited);
@@ -9655,18 +10515,254 @@ function renderDocumentCard(t) {
   document.body.classList.add('document-card');
 }
 
-function applyContext() {
+// Standalone cards have one display-mode owner. The SDK response and the host
+// notification can arrive in either order. A notification consumes the request,
+// so a late response can never undo an intervening exit.
+let cardReady = false;
+let fullscreen = false;
+let pendingMode = null;
+let lastLocation;
+let transition = Promise.resolve();
+let generation = 0;
+let saving = null;
+let failedDraft = null;
+let savedName = '';
+
+function updateCapability() {
+  cardCanOpen = (ctx.availableDisplayModes || []).includes('fullscreen');
+  document.body.classList.toggle('can-expand', cardCanOpen);
+}
+
+async function requestEditor(location) {
+  if (fullscreen) return;
+  const request = pendingMode = { location };
+  opening = true;
+  syncOpeningState();
+  let timer;
+  try {
+    const result = await Promise.race([
+      app.requestDisplayMode({ mode: 'fullscreen' }),
+      new Promise((resolve) => { timer = setTimeout(resolve, 8000); }),
+    ]);
+    if (pendingMode === request && result?.mode === 'fullscreen') setCardMode(true);
+  } catch { /* report refusal below, unless the host already changed mode */ }
+  finally {
+    clearTimeout(timer);
+    if (pendingMode === request) {
+      pendingMode = null;
+      opening = false;
+      syncOpeningState();
+      P.setStatus(T().openFailed, true);
+    }
+  }
+}
+
+// SDK timeouts alone are insufficient for a disconnected transport. Never
+// replay an ambiguous write. The editor checks the saved version on manual retry.
+async function timedCall(op, fields, write) {
+  let timer;
+  try {
+    return await Promise.race([
+      call(op, fields, undefined, SAVE_TIMEOUT),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Timeout')), SAVE_TIMEOUT); }),
+    ]);
+  } catch (error) {
+    const lost = /timeout|timed out|disconnected|offline|connection (closed|lost)|network|ECONN|断线|超时/i;
+    if (!write || error.refused || !lost.test([error.code, error.message].join(' '))) throw error;
+    throw Object.assign(new Error(T().unknown), { code: 'SAVE_UNKNOWN' });
+  } finally { clearTimeout(timer); }
+}
+
+// Receipts and previews belong to an editor turn. Only destructive UI
+// changes also need to know if the user typed in the meantime.
+let inputVersion = 0;
+E.changed = () => { if (E.standalone) inputVersion++; };
+E.guard = (body) => {
+  const turn = generation;
+  const input = inputVersion;
+  return () => !E.standalone || (E.editing && turn === generation && (!body || input === inputVersion));
+};
+
+E.draftsRestored = () => { failedDraft = null; };
+E.trackSave = (key, save, automatic) => {
+  if (saving) return saving.key === key ? saving.promise : Promise.resolve(false);
+  if (automatic && key === failedDraft) return Promise.resolve(false);
+  savedName = '';
+  failedDraft = key;
+  const promise = save().then((ok) => {
+    if (ok) failedDraft = null;
+    return ok;
+  }).finally(() => {
+    saving = null;
+    if (E.editing && P.els.status.textContent === T().saving) P.setStatus('');
+  });
+  saving = { key, promise };
+  return promise;
+};
+E.saved = (path) => { savedName = path?.split(/[\\/]/).pop() || ''; };
+
+function saveDraft() {
+  if (saving) return saving.promise;
+  return P.hooks.cardDraft?.()?.save({ automatic: true });
+}
+
+function saveOnBlur() {
+  if (!E.editing || !P.hooks.active()) return;
+  cancelPrompt();
+  saveDraft()?.catch(() => {});
+}
+
+function cancelPrompt() {
+  document.querySelector('#dialog:not(:has(.sbody)) [data-cancel]')?.click();
+}
+
+function continueEditing() {
+  if (fullscreen) return;
+  P.setStatus(T().unsaved, true);
+  if (!cardCanOpen) return;
+  const button = h('button', { type: 'button', class: 'continue-editing', text: T().unsaved, onclick: () => openAt() });
+  P.els.status.replaceChildren(button);
+}
+
+function setCardMode(full) {
+  if (full === fullscreen) return;
+  const location = pendingMode?.location;
+  pendingMode = null;
+  opening = false;
+  syncOpeningState();
+  fullscreen = full;
+  sizeInline(!full);
+  const turn = ++generation;
+  // Immediately hide the old surface, even while a previous save is finishing.
+  const body = document.body;
+  body.classList.toggle('inline', !full);
+  body.classList.toggle('is-fullscreen', full);
+  body.classList.toggle('document-card', !full && !!documentCard);
+  body.classList.toggle('card-preview', !full && !!deck);
+  body.classList.toggle('has-strip', !full && !!previewStrip);
+  body.classList.toggle('deck', full && !!P.embedDeck());
+  body.classList.toggle('switching', full);
+  bar.hidden = full;
+  strip.hidden = full || !strip.childElementCount;
+  if (!full) {
+    E.editing = false;
+    cancelPrompt();
+    renderBar();
+    window.scrollTo(0, 0);
+  } else P.setStatus(T().waiting);
+  transition = transition.then(() => {
+    if (lifetime.signal.aborted) return;
+    if (full) {
+      if (turn !== generation) return;
+      enterEditor(location).catch((error) => {
+        if (turn === generation) P.setStatus(error.message || T().openFailed, true);
+      });
+    } else if (E.kind === 'card-editor') {
+      exitEditor(turn);
+    }
+  }).catch((error) => {
+    body.classList.remove('switching');
+    P.setStatus(error.message || T().openFailed, true);
+  });
+}
+
+async function enterEditor(location) {
+  E.kind = 'card-editor';
+  E.editing = true;
+  P.cancelPage();
+  P.installEditors();
+  P.setStatus('');
+  const valid = E.guard();
+  const retained = P.hooks.active() && (saving || P.hooks.cardDraft());
+  if (!retained) P.hooks.close();
+  document.body.classList.toggle('deck', !!P.embedDeck());
+  document.body.classList.remove('switching');
+  if (retained) {
+    P.hooks.relayout();
+    if (saving) P.setStatus(T().saving);
+    P.hooks.resumeCard(saving ? undefined : location).catch((error) => {
+      if (valid()) P.setStatus(error.message, true);
+    });
+    return;
+  }
+  P.clearDoc();
+  P.setBusy(true, T().waiting);
+  try {
+    await P.refreshList();
+    if (!valid()) return;
+    const file = P.docs.find((d) => d.docId === (documentCard || deck).docId);
+    if (!file?.editable) throw new Error(T().missing);
+    if (E.editing) await P.hooks.open(file, {
+      slideId: location || lastLocation || (documentCard && ('requestedUnitId' in documentCard ? documentCard.requestedUnitId : documentCard.unitId)) || deck?.slideId,
+    });
+  } finally { if (valid()) P.setBusy(false); }
+}
+
+function exitEditor(turn) {
+  P.setBusy(false);
+  lastLocation = P.hooks.cardLocation?.() || lastLocation;
+  const pending = saveDraft();
+  E.kind = deck ? 'card-preview' : 'summary-card';
+  if (!pending) return finishExit(turn);
+  P.setStatus(T().saving);
+  // Write completion must not hold the mode queue. A later entry owns the
+  // retained editor, so only this exact inline turn is allowed to close it.
+  pending.then(() => finishExit(turn), () => finishExit(turn));
+}
+
+function finishExit(turn) {
+  if (turn !== generation || lifetime.signal.aborted) return;
+  if (P.hooks.cardDraft?.()) continueEditing();
+  else {
+    P.hooks.close();
+    P.clearDoc();
+    failedDraft = null;
+    P.setStatus(savedName ? T().saved(savedName) : '');
+    savedName = '';
+    P.els.viewer.scrollTo(0, 0);
+  }
+  window.scrollTo(0, 0);
+  refreshCard(turn).catch(() => {});
+}
+
+async function refreshCard(turn) {
+  if (documentCard) {
+    const state = await call('doc-state', {}, undefined, 10000);
+    if (turn !== generation) return;
+    documentCard.units = state.sections || state.units;
+    documentCard.editing = state.editing;
+    renderBar();
+  } else {
+    const page = await previewStrip?.reload();
+    if (turn !== generation) return;
+    previewStrip?.returned();
+    if (!P.hooks.active()) await P.loadPage(deck.docId, page || P.doc?.page || 1, { refresh: true, keepStatus: true });
+  }
+}
+
+function applyContext(modeChanged = false) {
   const previousLanguage = lang();
-  ctx = app.getHostContext() || {};
-  document.body.classList.toggle('is-fullscreen', ctx.displayMode === 'fullscreen');
-  if (E.kind === 'card-preview') setPreviewSize();
+  const previousMode = ctx.displayMode;
+  ctx = { ...app.getHostContext() };
+  if (E.standalone) {
+    E.local = !!ctx.cindy?.window;
+    updateCapability();
+    if (cardReady && (previousMode !== ctx.displayMode || modeChanged)) setCardMode(ctx.displayMode === 'fullscreen');
+  } else {
+    document.body.classList.toggle('is-fullscreen', ctx.displayMode === 'fullscreen');
+    if (E.kind === 'card-preview') setPreviewSize();
+  }
   if (ctx.theme) document.documentElement.style.colorScheme = ctx.theme;
   const vars = (ctx.styles && ctx.styles.variables) || {};
   for (const [key, value] of Object.entries(vars)) if (key.startsWith('--') && typeof value === 'string') document.documentElement.style.setProperty(key, value);
   renderBar();
   if (P && P.renderChrome) P.renderChrome();
-  if (P && P.hooks && P.hooks.relayout) P.hooks.relayout();
-  if (previousLanguage !== lang() && P.hooks.locale) P.loadLocale().then(() => { P.renderChrome(); window.OfficeFileBrowser?.setup(); P.hooks.locale(); });
+  if (E.editing !== false) P.hooks.relayout?.();
+  if (previousLanguage !== lang() && P.hooks.locale) P.loadLocale().then(() => {
+    P.renderChrome();
+    window.OfficeFileBrowser?.setup();
+    if (E.editing !== false) P.hooks.locale();
+  });
 }
 
 function setPreviewSize() {
@@ -9676,15 +10772,15 @@ function setPreviewSize() {
 }
 
 function acceptDeck(result) {
+  if (cardReady || sidebar) return;
   const file = result?._meta?.officeDocument;
   if (file && ['word', 'excel'].includes(file.kind) && /^[0-9a-f]{32}$/.test(String(file.docId))) {
-    documentCard = file;
-    resolveDeck(file);
-    renderBar();
+    documentCard = { ...file };
+    initializeCard();
     return;
   }
   const d = result && result._meta && result._meta.officeDeck;
-  if (d && /^[0-9a-f]{32}$/.test(String(d.docId))) { deck = d; resolveDeck(d); renderBar(); }
+  if (d && /^[0-9a-f]{32}$/.test(String(d.docId))) { deck = { ...d }; initializeCard(); }
 }
 
 app.ontoolresult = acceptDeck;
@@ -9693,8 +10789,8 @@ let nativeEditor = false;
 let acceptedInput;
 let navigation = Promise.resolve();
 
-app.onhostcontextchanged = () => {
-  applyContext();
+app.onhostcontextchanged = (changes) => {
+  applyContext(!changes || changes.displayMode !== undefined);
   const target = ctx.cindy?.input;
   if (!nativeEditor || !target?.docId || target.seq === acceptedInput) return;
   acceptedInput = target.seq;
@@ -9705,7 +10801,16 @@ app.onhostcontextchanged = () => {
     if (target.requestId) await P.hooks.proposal(target);
   }).catch((error) => P.setStatus(error.message, true));
 };
-app.onteardown = async () => { lifetime.abort(); return {}; };
+app.onteardown = async () => {
+  clearTimeout(resultTimer);
+  sizeInline(false);
+  if (E.standalone) {
+    saveOnBlur();
+    if (saving) await Promise.race([saving.promise.catch(() => {}), new Promise(resolve => setTimeout(resolve, 800))]);
+  }
+  lifetime.abort();
+  return {};
+};
 
 /**
  * The open editor follows the file and slide the AI worked on last (an opened file, a proposed
@@ -9749,12 +10854,19 @@ function startCardPolling() {
     if (!canPoll()) return;
     running = true;
     try {
+      if (fullscreen || saving || E.kind === 'card-editor') return;
+      const turn = generation;
       const preview = E.kind === 'card-preview';
       const file = documentCard || deck;
       const page = P.doc;
-      if (!file || opening || P.busy || (preview && !page?.revision)) return;
-      const result = await call('check', { docId: file.docId, revision: preview ? page.revision : revision }, undefined, 8000);
-      if (!canPoll() || !result.exists || !result.changed) return;
+      if (!file || opening || P.busy || (preview && !E.standalone && !page?.revision)) return;
+      const result = await call('check', { docId: file.docId, revision: preview ? page?.revision || revision : revision }, undefined, 8000);
+      if (!canPoll() || turn !== generation || !result.exists || !result.changed) return;
+      if (E.standalone) {
+        await refreshCard(turn);
+        revision = result.revision;
+        return;
+      }
       if (preview) {
         if (P.doc === page && !P.busy) await P.loadPage(page.docId, page.page, { refresh: true, keepStatus: true });
         if (previewStrip) await previewStrip.reload();
@@ -9781,9 +10893,28 @@ try {
   await app.connect();
   applyContext();
   const viewId = ctx.cindy?.source?.viewId;
+  E.standalone = !viewId;
   cardCanOpen = viewId === 'slide-card';
   remotePpt = viewId === 'remote-ppt-editor';
   sidebar = viewId === 'slide-editor' || remotePpt;
+  // The task sidebar fills its host. Signal first layout without measuring
+  // max-content on later resizes, which resets the editor's scroll position.
+  if (viewId === 'slide-editor') {
+    app.sendSizeChanged({ width: innerWidth, height: innerHeight }).catch(() => {});
+  } else sizeInline(true);
+  if (E.standalone || viewId === 'slide-editor') {
+    if (app.getHostCapabilities?.()?.downloadFile && typeof app.downloadFile === 'function') {
+      E.download = async (name, blob, mimeType) => {
+        const resource = { uri: 'file:///' + name, blob, mimeType };
+        const receipt = await app.downloadFile({ contents: [{ type: 'resource', resource }] })
+          .catch(() => { throw new Error(T().downloadFailed); });
+        if (receipt?.isError === true) throw new Error(T().downloadCancelled);
+        if (!receipt || typeof receipt !== 'object') throw new Error(T().downloadFailed);
+        return true;
+      };
+    }
+    E.hideExport = !E.download;
+  }
   if (sidebar) {
     document.body.classList.remove('inline');
     bar.hidden = true;
@@ -9796,54 +10927,81 @@ try {
     E.transport.initial = target;
     E.resolve();
   } else {
+    if (E.standalone) {
+      E.editing = false;
+      E.local = !!ctx.cindy?.window;
+      window.addEventListener('blur', () => {
+        // Native select popups can transiently blur an iframe.
+        if (document.activeElement?.matches('select:open') || document.hasFocus()) return;
+        saveOnBlur();
+      }, { signal: lifetime.signal });
+      document.addEventListener('visibilitychange', () => { if (document.hidden) saveOnBlur(); }, { signal: lifetime.signal });
+      await P.loadLocale();
+      updateCapability();
+    }
     const result = ctx.cindy?.context?.tool?.result;
     acceptDeck(result);
     const path = result?.structuredContent?.input || ctx.cindy?.context?.tool?.input?.input;
-    if (cardCanOpen && !deck && !documentCard && typeof path === 'string') {
+    if (viewId === 'slide-card' && !deck && !documentCard && typeof path === 'string') {
       const state = await call('state', {});
       const doc = state.docs.find((item) => item.path === path);
       if (doc?.editor) {
         const data = await call('doc-state', { docId: doc.docId });
         documentCard = { ...doc, kind: doc.editor, units: data.units, unitId: data.lastUnitId, editing: data.editing };
-        resolveDeck(documentCard);
-        renderBar();
       } else if (doc) {
         const data = await call('deck-state', { docId: doc.docId });
         deck = { ...doc, slideCount: data.slides.length, editing: data.editing };
-        resolveDeck(deck);
       }
     }
-    const found = await Promise.race([deckReady, new Promise((resolve) => setTimeout(() => resolve(null), 15000))]);
-    if (!found) barMessage(T().missing);
-    else {
-      if (!cardCanOpen && deck) {
-        E.kind = 'card-preview';
-        document.body.classList.add('card-preview');
-        setPreviewSize();
-        enablePreviewSwipe();
-        previewStrip = await startPreviewStrip().catch(() => null);
-      } else if (documentCard) {
-        E.kind = 'summary-card';
-        document.body.classList.add('document-card');
-      }
-      renderBar();
-      E.resolve();
-      startCardPolling();
-    }
+    connected = true;
+    initializeCard();
+    if (!cardReady) resultTimer = setTimeout(() => barMessage(T().missing), 15000);
   }
 } catch {
   barMessage(T().missing);
 }
 window.addEventListener('office-deck-changed', renderBar);
 
+// Both initial context and ontoolresult reach this point. A late result
+// remains valid even after the loading hint has timed out.
+function initializeCard() {
+  if (!connected || cardReady || (!documentCard && !deck)) return;
+  cardReady = true;
+  clearTimeout(resultTimer);
+  if (deck && ctx.cindy?.source?.viewId !== 'slide-card') {
+    E.kind = 'card-preview';
+    document.body.classList.add('card-preview');
+    if (!E.standalone) setPreviewSize();
+    enablePreviewSwipe();
+    startPreviewStrip().then((value) => { previewStrip = value; }).catch(() => {});
+  } else if (documentCard) {
+    E.kind = 'summary-card';
+    document.body.classList.add('document-card');
+  }
+  renderBar();
+  E.resolve();
+  startCardPolling();
+  if (!E.standalone) return;
+  if (ctx.displayMode === 'fullscreen') setCardMode(true);
+  else if (deck) {
+    const turn = generation;
+    P.refreshList().then((state) => {
+      if (turn === generation) {
+        const page = state.docs?.find((d) => d.docId === deck.docId)?.lastPage;
+        P.loadPage(deck.docId, page, { keepStatus: true });
+      }
+    }).catch((error) => { if (turn === generation) P.setStatus(error.message, true); });
+  }
+}
+
 function enablePreviewSwipe() {
   let start = null;
   P.els.viewer.addEventListener('touchstart', (e) => {
-    if (e.touches.length !== 1) return;
+    if (E.kind !== 'card-preview' || e.touches.length !== 1) return;
     start = { x: e.touches[0].clientX, y: e.touches[0].clientY };
   }, { passive: true });
   P.els.viewer.addEventListener('touchend', (e) => {
-    if (!start || !e.changedTouches.length) return;
+    if (E.kind !== 'card-preview' || !start || !e.changedTouches.length) return;
     const dx = e.changedTouches[0].clientX - start.x;
     const dy = e.changedTouches[0].clientY - start.y;
     start = null;
@@ -9854,9 +11012,8 @@ function enablePreviewSwipe() {
 }
 
 // ------------------------------------------------------------------ the preview card's slide strip
-// A card that cannot open the sidebar still shows the deck as a sideways row of slides, as the
-// openable card does. Clicking a slide expands the card and shows that slide large; the page
-// controls there move through the deck.
+// Desktop cards target slides by ID, including hidden slides without a rendered
+// page. Inline-only clients retain the preview sidebar fallback.
 async function startPreviewStrip() {
   const data = await call('deck-state', { docId: deck.docId }, undefined, 15000);
   let slides = data.slides || [];
@@ -9864,7 +11021,7 @@ async function startPreviewStrip() {
   const smalls = new Map(); // slideId -> { version, src } | { version, failed }
   const wanted = new Set();
   let loading = false;
-  let generation = 0;
+  let thumbnailGeneration = 0;
   let raf = 0;
   let sidebarPage = 0; // the slide last opened in the sidebar, marked in the row
   const row = h('div', { class: 'srow' });
@@ -9878,13 +11035,14 @@ async function startPreviewStrip() {
   const navNext = navButton(1);
   const stripEl = h('div', { class: 'slide-strip preview' }, row, navPrev, navNext);
   bar.after(stripEl);
-  document.body.classList.add('has-strip');
+  document.body.classList.toggle('has-strip', !fullscreen);
   const shape = () => window.OfficeEditorKit.shapeStrip(stripEl, row);
   row.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; shape(); }); }, { passive: true });
   new ResizeObserver(shape).observe(row);
   let observer = null;
 
   async function show(slide) {
+    if (E.standalone && cardCanOpen) return openAt(slide.slideId);
     if (!slide.page || opening) return;
     // First the task's Office sidebar at this slide; if it cannot open, the expanded card.
     opening = true;
@@ -9900,9 +11058,7 @@ async function startPreviewStrip() {
     } catch { /* falls back to the expanded card below */ } finally {
       opening = false;
     }
-    if ((ctx.availableDisplayModes || []).includes('fullscreen')) {
-      try { await app.requestDisplayMode({ mode: 'fullscreen' }); } catch { /* stays inline */ }
-    }
+    if (fullscreen) return;
     sidebarPage = 0;
     if (!P.busy) await P.loadPage(deck.docId, slide.page, {});
     render();
@@ -9938,7 +11094,7 @@ async function startPreviewStrip() {
       const img = st.querySelector('img');
       const note = st.querySelector('.stnote');
       slot.onclick = () => show(meta);
-      slot.classList.toggle('current', Boolean(currentPage && meta.page === currentPage));
+      slot.classList.toggle('current', lastLocation && !sidebarPage ? meta.slideId === lastLocation : Boolean(currentPage && meta.page === currentPage));
       slot.title = meta.title ? `${meta.number}. ${meta.title}` : String(meta.number);
       slot.setAttribute('aria-label', t.stripShow(meta.number));
       st.classList.toggle('off', !meta.page);
@@ -9977,14 +11133,14 @@ async function startPreviewStrip() {
     const run = [need[0]];
     for (const s of need.slice(1)) { if (s.page !== run[run.length - 1].page + 1 || run.length >= 8) break; run.push(s); }
     const byPage = new Map(run.map((s) => [s.page, { slideId: s.slideId, version: s.version }]));
-    const requestedGeneration = generation;
+    const requestedGeneration = thumbnailGeneration;
     const docId = deck.docId;
     let got = 0;
     loading = true;
     try {
       const out = await call('deck-thumbs', { docId, from: run[0].page, count: run.length }, undefined, 60000);
       for (const image of out.images || []) {
-        if (requestedGeneration !== generation || lifetime.signal.aborted) break;
+        if (requestedGeneration !== thumbnailGeneration || lifetime.signal.aborted) break;
         const at = byPage.get(image.page);
         if (!at) continue;
         let next = image;
@@ -9993,14 +11149,14 @@ async function startPreviewStrip() {
           next = null;
           return current ? cardImageSrc(current) : null;
         }).catch(() => null);
-        if (requestedGeneration !== generation || lifetime.signal.aborted) break;
+        if (requestedGeneration !== thumbnailGeneration || lifetime.signal.aborted) break;
         if (src) { smalls.set(at.slideId, { version: at.version, src }); got++; }
       }
     } catch { /* marked below */ } finally {
       loading = false;
     }
     if (lifetime.signal.aborted) return;
-    if (!got && requestedGeneration === generation) {
+    if (!got && requestedGeneration === thumbnailGeneration) {
       for (const s of run) smalls.set(s.slideId, { version: s.version, failed: true });
     }
     render();
@@ -10010,18 +11166,24 @@ async function startPreviewStrip() {
   return {
     /** Back in the chat after the expanded view: mark and centre the slide shown last. */
     returned() {
+      sidebarPage = 0;
       render();
       const slot = row.querySelector('.sslot.current');
       if (slot && row.clientWidth) row.scrollLeft = slot.offsetLeft + slot.offsetWidth / 2 - row.clientWidth / 2;
       shape();
     },
     /** The file changed: re-read the slide list; slides whose version changed get new pictures. */
-    async reload() {
+    async reload(turn = generation) {
       const next = await call('deck-state', { docId: deck.docId }, undefined, 15000);
-      generation++;
+      if (turn !== generation) return;
+      thumbnailGeneration++;
       slides = next.slides || slides;
+      deck.slideCount = slides.length;
+      deck.editing = next.editing;
+      renderBar();
       data.size = next.size || data.size;
       render();
+      return slides.find((slide) => slide.slideId === lastLocation)?.page;
     },
   };
 }

@@ -11,7 +11,7 @@ const deckAiOff = () => Boolean(deck && deck.remote && deck.panelAi !== true);
 let currentId = null;     // slide in the middle of the view
 const models = new Map(); // slideId -> deck-slide result (text boxes), for the current version
 const images = new Map(); // slideId -> { version, src } | { version, failed }
-const loading = new Set();
+const loading = new Map();
 let selectedShape = null;
 let selection = null;     // { shapeId, text } text the user selected while editing a box
 let composer = null;      // { slideId, slideNumber, baseVersion, text, selection, replaces }
@@ -23,6 +23,8 @@ let observer = null;
 let scrollRaf = 0;
 
 const editor = document.getElementById('editor');
+const slideIndEl = document.getElementById('slideInd');
+const deckAskBtn = document.getElementById('deckAsk');
 const thumbsEl = document.getElementById('thumbs');
 const undoBtn = document.getElementById('undo');
 const exportBtn = document.getElementById('export');
@@ -69,14 +71,22 @@ function showDialog(nodes) {
   dialog.replaceChildren(...nodes.filter((node) => node != null));
   modal.hidden = false;
 }
-function closeDialog() { modal.hidden = true; dialog.classList.remove('wide'); dialog.replaceChildren(); }
+function closeDialog() {
+  if (shapeDraft && dialog.contains(shapeDraft.body)) {
+    activeDeckFmt = null;
+    shapeDraft = null;
+  }
+  modal.hidden = true;
+  dialog.classList.remove('wide');
+  dialog.replaceChildren();
+}
 function dialogAsk(title, body, buttons) {
   return new Promise((resolve) => {
     showDialog([
       h('p', { class: 't', text: title }),
       h('p', { text: body }),
       h('div', { class: 'actions' }, buttons.map((b) => h('button', {
-        type: 'button', class: b.primary ? 'primary' : '', text: b.label,
+        type: 'button', class: b.primary ? 'primary' : '', text: b.label, 'data-cancel': b.cancel ? '' : undefined,
         onclick: () => { closeDialog(); resolve(b.value); },
       }))),
     ]);

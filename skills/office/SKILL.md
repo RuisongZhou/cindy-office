@@ -26,17 +26,17 @@ Read and edit `.docx/.xlsx/.pptx` (bundled OfficeCLI, ready out of the box):
 
 Edit Word and Excel together with the user (`.docx`, `.xlsx`):
 
-- `document_open` prepares an Office file card. If the card offers editing, the user can open the file or jump to a paragraph group or worksheet in the sidebar.
-- `document_read_section` reads an editable section and its version. For a request from the sidebar, pass its `request_id` to read the exact saved snapshot and instruction.
-- `document_propose_edit` returns edits for the user to review. For a sidebar request, use the same `request_id`. For an edit requested in chat, first read the section, then pass `input`, `unit_id`, the Excel `range` if any, and the exact `base_version`. Include only changed items as `{id, value}`; Word takes complete plain paragraph text and Excel takes a cell value or an ordinary formula beginning with `=`. Let the user apply the proposal in the sidebar. Applied changes go to the edited copy alongside the original.
+- `document_open` prepares an Office file card. Click the card to open the full-screen editor or the Office sidebar where offered. Click a paragraph group or worksheet to jump to it.
+- `document_read_section` reads an editable section and its version. For a request from the editor, pass its `request_id` to read the exact saved snapshot and instruction.
+- `document_propose_edit` returns edits for the user to review. For an editor request, use the same `request_id`. For an edit requested in chat, first read the section, then pass `input`, `unit_id`, the Excel `range` if any, and the exact `base_version`. Include only changed items as `{id, value}`; Word takes complete plain paragraph text and Excel takes a cell value or an ordinary formula beginning with `=`. Let the user apply the proposal in the editor. Applied changes go to the edited copy alongside the original.
 
 Edit slides together with the user (`.pptx`):
 
-- `presentation_open` — prepare a deck card with slide thumbnails. If the card offers editing, the user can open the deck or jump to a slide in the **Office** sidebar.
+- `presentation_open` — prepare a deck card with slide thumbnails. Click the card to open the full-screen editor or the **Office** sidebar where offered. Click a thumbnail to jump to that slide.
 - `presentation_read_slide` — the text boxes of one slide (shape_id, role, paragraphs, version).
 - `presentation_propose_slide_edit` — propose new text for one slide. Nothing is written until the user applies it in the editor.
 
-When a message says it is a change request from the Office editor in the sidebar, read the slide with `presentation_read_slide` and its `request_id` if the message does not list the text boxes, then answer only with `presentation_propose_slide_edit` and its `request_id`: change only that slide, give each changed text box's complete paragraph list, keep untouched paragraphs word for word, and do not edit the file yourself. While the user is editing a deck in the editor, use `presentation_propose_slide_edit` (with `input` and `slide`) for text changes they ask for in chat, too. Applied changes go to `<name>.edited.pptx`; read and render that copy, not the original, when you need the current state.
+When a message says it is a change request from the Office editor, read the slide with `presentation_read_slide` and its `request_id` if the message does not list the text boxes, then answer only with `presentation_propose_slide_edit` and its `request_id`: change only that slide, give each changed text box's complete paragraph list, keep untouched paragraphs word for word, and do not edit the file yourself. While the user is editing a deck in the editor, use `presentation_propose_slide_edit` (with `input` and `slide`) for text changes they ask for in chat, too. Applied changes go to `<name>.edited.pptx`; read and render that copy, not the original, when you need the current state.
 
 `document_status` shows which engines are available on this computer.
 
@@ -44,7 +44,7 @@ When a message says it is a change request from the Office editor in the sidebar
 
 When a `.pptx`, `.docx` or `.xlsx` is ready for the user, call `presentation_open` for PowerPoint or `document_open` for Word and Excel, regardless of how you created it. Do this once for the finished file and skip scratch files. Use `document_preview` when the user explicitly asks for a sidebar preview. Use `document_render` to inspect pages yourself. Do not substitute a list of rendered page images for the open tool call or the file path.
 
-Include the exact, known valid task-relative input path once in your reply, even if the card or preview tool call fails. If an edited copy exists, you may include its path too. The user can edit where the card or sidebar offers an edit action. If the client offers a file action, the user can try opening or downloading the file there. When the user says they are viewing from another computer, give the path first and explain that the card or sidebar may be unavailable.
+Include the exact, known valid task-relative input path once in your reply, even if the card or preview tool call fails. If an edited copy exists, you may include its path too. The user can edit where the card or sidebar offers an edit action. If the client offers a file action, the user can try opening or downloading the file there. When the user says they are viewing from another computer, give the path first. Desktop users can edit a task file in full screen from another computer through the card.
 
 ## Editing on another computer
 

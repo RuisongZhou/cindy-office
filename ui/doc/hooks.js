@@ -24,7 +24,7 @@ if (topBar) {
 
 // Global Ctrl/Cmd+S and Word formatting shortcuts (⌘/Ctrl + B / I / U / Shift+> / Shift+< / ] / [).
 document.addEventListener('keydown', (e) => {
-  if (!active || document.body.classList.contains('browsing') || e.isComposing) return;
+  if (!active || P.embed?.editing === false || document.body.classList.contains('browsing') || e.isComposing) return;
   const mod = (e.metaKey || e.ctrlKey) && !e.altKey;
   if (!mod) return;
   const lower = String(e.key || '').toLowerCase();
@@ -41,7 +41,7 @@ document.addEventListener('keydown', (e) => {
     else status(T.alreadySaved, false, null, 2000);
     return;
   }
-  if (!isWritable() || !modal.hidden) return;
+  if (!isWritable() || !modal.hidden || (P.embed?.standalone && saving)) return;
   if (e.target && e.target.tagName === 'TEXTAREA') return;
   if (e.target && e.target.tagName === 'INPUT' && e.target === cellAddrEl) return;
   let fmt = null;
@@ -113,7 +113,7 @@ async function open(record, options) {
   if (editorPane) editorPane.hidden = true;
   undoBtn.hidden = false;
   // Downloading needs the whole file, which the sync channel does not carry.
-  exportBtn.hidden = Boolean(record.remote) || isRemote();
+  exportBtn.hidden = Boolean(record.remote) || isRemote() || Boolean(P.embed?.hideExport);
   root.hidden = false;
 
   if (switching) {
@@ -138,7 +138,7 @@ async function open(record, options) {
   renderWorkspaceLoading();
 
   try {
-    await loadState(record.docId);
+    if (!await loadState(record.docId)) return;
   } catch (error) {
     if (!active || mine !== openSeq) return;
     loadError = (error && error.message) || P.t.failed;
@@ -148,8 +148,9 @@ async function open(record, options) {
   }
   if (!active || mine !== openSeq) return;
 
-  const targetUnit = opts.slideId
+  const targetUnit = (P.embed?.standalone && !unitById(opts.slideId) ? null : opts.slideId)
     || (!switching && currentUnitId && unitById(currentUnitId) ? currentUnitId : null)
+    || (P.embed?.standalone && unitById(docState.lastSectionId) && docState.lastSectionId)
     || (docState.lastUnitId && unitById(docState.lastUnitId) ? docState.lastUnitId : null)
     || (docState.units[0] && docState.units[0].id);
 
@@ -162,16 +163,47 @@ async function open(record, options) {
     renderAll({ rebuildWorkspace: true });
   }
 
+  if (P.embed?.standalone && active && mine === openSeq) revealSection(targetUnit);
   schedulePoll();
+}
+
+// A Word page can contain several card sections. Loading the page alone would
+// leave every section after the first off screen.
+function revealSection(unitId) {
+  const section = isWord() && currentUnit?.units?.find((u) => u.id === unitId);
+  if (!section) return;
+  const id = 'p' + section.start;
+  selectItem(id);
+  workspaceEl.querySelector(`[data-item-id="${id}"]`)?.scrollIntoView({ block: 'start', inline: 'nearest' });
+}
+
+function cardLocation() {
+  return isWord() && selectedId ? sectionOf(selectedId) : currentUnitId;
+}
+
+async function resumeCard(unitId) {
+  renderAll({ rebuildWorkspace: true });
+  schedulePoll();
+  const valid = P.guardEdit(true);
+  if (!unitId || unitId === cardLocation() || !unitById(unitId)) return;
+  if (coversUnit(unitId)) {
+    if (!await confirmDiscardDrafts() || !valid()) return;
+    renderWorkspace();
+  } else await select(unitId);
+  if (valid()) revealSection(unitId);
 }
 
 function close() {
   if (!active) return;
   active = false;
+  ++openSeq;
+  ++unitSeq;
   clearTimeout(pollTimer);
   if (modalOpenByUs) closeModal();
   P.setSaveLine(null);
 
+  needsReload = false;
+  root.inert = false;
   docState = null;
   currentUnit = null;
   currentUnitId = null;
@@ -257,25 +289,27 @@ async function select(unitId) {
 async function reload() {
   if (!active || !docState) return;
   if (!await confirmDiscardDrafts()) return;
-  await loadState().catch((e) => status((e && e.message) || P.t.failed, true));
-  if (!active) return;
+  const valid = P.guardEdit(true);
+  await loadState().catch((e) => { if (valid()) status((e && e.message) || P.t.failed, true); });
+  if (!active || !valid()) return;
   const validUnit = (currentUnitId && unitById(currentUnitId)) ? currentUnitId : (docState.units[0] && docState.units[0].id);
-  await loadUnit(validUnit, isExcel() ? currentRange : undefined, { remember: false });
-  status(P.t.updated || T.changedOutside);
+  if (!await loadUnit(validUnit, isExcel() ? currentRange : undefined, { remember: false })) return;
+  if (valid()) status(P.t.updated || T.changedOutside);
 }
 
 async function fileChanged() {
   if (!active || !docState) return;
   const prevVersion = currentUnit && currentUnit.version;
+  const valid = P.guardEdit(true);
   await loadState().catch(() => {});
-  if (!active || !currentUnitId) return;
+  if (!active || !currentUnitId || (P.embed?.standalone && (!valid() || saving))) return;
   const id = docIdOf();
   const targetUnit = unitById(currentUnitId) ? currentUnitId : (docState.units[0] && docState.units[0].id);
   if (!targetUnit) return;
 
   if (dirtyItemCount() === 0) {
     await loadUnit(targetUnit, isExcel() ? currentRange : undefined, { remember: false });
-    if (currentUnit && currentUnit.version !== prevVersion) {
+    if (valid() && currentUnit && currentUnit.version !== prevVersion) {
       status(P.t.updated || T.changedOutside);
     }
     return;
@@ -289,12 +323,12 @@ async function fileChanged() {
       ...(isExcel() ? { range: currentRange } : {}),
       remember: false,
     });
-    if (active && probe && probe.version !== prevVersion) {
+    if (active && valid() && probe && probe.version !== prevVersion) {
       externalChanged = true;
       renderBanners();
     }
   } catch {
-    if (active) {
+    if (active && valid()) {
       externalChanged = true;
       renderBanners();
     }
@@ -342,6 +376,12 @@ function relayout() {
 
 window.OfficeDocumentEditor = {
   active: () => active,
+  cardDraft() {
+    commitActiveCellEdit(false);
+    return dirtyItemCount() ? { save: saveEdits } : null;
+  },
+  cardLocation,
+  resumeCard,
   open,
   close,
   chrome,

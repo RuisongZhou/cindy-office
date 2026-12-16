@@ -30,9 +30,9 @@ const TEXT = {
     cardOpen: 'Open and edit',
     cardEditing: (p) => `Changes are saved to ${p}; the original stays as it is.`,
     cardCopyNote: 'Changes are saved to a copy; the original stays as it is.',
-    openNote: 'If the card shows an edit action in the user’s current client, they can open the deck in the Office sidebar or go to a slide from its thumbnail. '
+    openNote: 'Click the card to open the full-screen editor or use the Office sidebar where offered. Click a thumbnail to go to that slide. '
       + 'Include the known valid path you passed as input once in your reply. If the client offers a file action, the user can try opening or downloading the file there. If an edited copy (<name>.edited.<ext>) exists, you may also include its path. Do not describe the slides from this result.',
-    proposeNote: 'The proposal is ready. If the Office sidebar is available, the user can compare the changes and decide whether to apply them. No file changes have been written. Wait for the user to apply the proposal.',
+    proposeNote: 'The proposal is ready. The user can click the card to review changes in the full-screen editor or use the Office sidebar where offered. No file changes have been written. Wait for the user to apply the proposal.',
     proposeConflictNote: 'The slide changed after this request was made, so the editor marks the proposal as a conflict; the user can ask for a new proposal from the latest version.',
     noSession: 'Task context unavailable. Reopen Office from the task menu.',
     askVisible: (name, n, instruction) => `Edit slide ${n} of ${name}: ${instruction}`,
@@ -56,7 +56,7 @@ const TEXT = {
     briefHow: 'Then answer with presentation_propose_slide_edit (same request_id; changes: each text box to change, with its shape_id and complete new paragraphs). Do not edit the file yourself; the user previews the proposal in the editor and decides.',
     kinds: { chart: 'chart', table: 'table', smartart: 'SmartArt', picture: 'picture', media: 'video/audio', ink: 'ink', object: 'embedded object' },
     sendUnavailable: 'Cindy could not add the request to this conversation.',
-    documentOpenNote: 'If the card shows an edit action in the user’s current client, they can open the file in the Office sidebar. '
+    documentOpenNote: 'Click the card to open the full-screen editor or use the Office sidebar where offered. Click a paragraph group or worksheet to go directly to it. '
       + 'Include the known valid path you passed as input once in your reply. If the client offers a file action, the user can try opening or downloading the file there. If an edited copy (<name>.edited.<ext>) exists, you may also include its path. Use document_read_section and document_propose_edit to collaborate.',
     askDocVisible: (where, instruction) => `Office change request (${where}): ${instruction}`,
     askDocBrief: (requestId) => `Use the Office plugin (office-kit) document_read_section with request_id "${requestId}", then document_propose_edit with the same request_id and edits as {id, value}. The user reviews and applies the proposal in the sidebar.`,
@@ -128,9 +128,9 @@ const TEXT = {
     cardOpen: '打开并编辑',
     cardEditing: (p) => `修改会保存到 ${p}，原文件保持不变。`,
     cardCopyNote: '修改会另存为副本，原文件保持不变。',
-    openNote: '如果用户当前客户端的卡片显示编辑入口，就可以在 Office 侧栏打开演示文稿，或通过缩略图定位到对应幻灯片。'
+    openNote: '点击卡片可全屏打开编辑器，有侧栏入口时可在 Office 侧栏打开。点击缩略图可定位到对应幻灯片。'
       + '请在回复中写一次你调用此工具时传入的、已知有效的 input 路径。客户端提供文件入口时，用户可尝试用它打开或下载。如果已有编辑副本（<文件名>.edited.<扩展名>），也可以附上其路径。不要根据这个结果描述幻灯片内容。',
-    proposeNote: '修改建议已生成。如果 Office 侧栏可用，用户可在其中比较修改前后的内容并决定是否应用。文件还没有写入修改，请等待用户应用建议。',
+    proposeNote: '修改建议已生成。用户可点击卡片全屏查看修改前后的内容，有侧栏入口时也可在 Office 侧栏审核。文件还没有写入修改，请等待用户应用建议。',
     proposeConflictNote: '这条请求发出后，这一页又被改过，编辑器会把建议标为版本冲突；用户可以让你基于最新版本重新生成。',
     noSession: '未关联当前任务，请重新打开 Office。',
     askVisible: (name, n, instruction) => `修改「${name}」第 ${n} 页：${instruction}`,
@@ -154,7 +154,7 @@ const TEXT = {
     briefHow: '然后用 presentation_propose_slide_edit 提交建议（同一个 request_id；changes 写每个要改的文本框的 shape_id 和完整的新段落）。不要自己改文件，用户会在编辑器里预览后决定是否应用。',
     kinds: { chart: '图表', table: '表格', smartart: 'SmartArt', picture: '图片', media: '音视频', ink: '墨迹', object: '嵌入对象' },
     sendUnavailable: 'Cindy 没能把请求加入这条对话。',
-    documentOpenNote: '如果用户当前客户端的卡片显示编辑入口，就可以在 Office 侧栏打开文件。'
+    documentOpenNote: '点击卡片可全屏打开编辑器，有侧栏入口时可在 Office 侧栏打开。点击段落组或工作表可直接定位。'
       + '请在回复中写一次你调用此工具时传入的、已知有效的 input 路径。客户端提供文件入口时，用户可尝试用它打开或下载。如果已有编辑副本（<文件名>.edited.<扩展名>），也可以附上其路径。请用 document_read_section 和 document_propose_edit 协助修改。',
     askDocVisible: (where, instruction) => `Office 修改请求（${where}）：${instruction}`,
     askDocBrief: (requestId) => `请用 Office 插件（office-kit）的 document_read_section 读取 request_id "${requestId}"，再用 document_propose_edit 提出同一 request_id 的修改。edits 列出 {id, value}。用户在侧栏审核应用。`,

@@ -3,14 +3,15 @@
 // card's tool result, and gives task.js a transport that turns every request into a
 // presentation_ui call.
 //
-// Clicking the file heading opens it in the task's right sidebar. The slide thumbnails and
-// document sections open it at a specific location. Editing happens in the sidebar.
+// Standalone result cards edit in place. A slide-card still opens the task sidebar.
 import { App } from '@modelcontextprotocol/ext-apps';
 
 const E = window.OfficeEmbed;
 const P = window.OfficePreview;
 const TEXT = {
   en: {
+    saving: 'Saving…', unknown: 'Save result unknown. Check the file before saving again.',
+    downloadCancelled: 'Download cancelled.', downloadFailed: 'Download failed.',
     open: 'Open', opening: 'Opening…',
     slides: (n) => `${n} slide${n === 1 ? '' : 's'}`,
     sheets: (n) => `${n} sheet${n === 1 ? '' : 's'}`,
@@ -18,6 +19,7 @@ const TEXT = {
     edited: 'edited',
     waiting: 'Loading…', missing: 'File unavailable.',
     openFailed: 'Could not open.',
+    saved: (name) => `Saved to ${name}`, unsaved: 'Unsaved changes. Click to continue editing.',
     openTimeout: 'Opening timed out. Try again.',
     previewUnavailable: 'Preview unavailable.',
     syncExpired: 'Connection expired. Share the file again from the source task.',
@@ -26,6 +28,8 @@ const TEXT = {
     sidebarOpened: 'Requested the Office sidebar on the computer running this task.',
   },
   zh: {
+    saving: '正在保存…', unknown: '保存结果未知，再次保存时将核对文件。',
+    downloadCancelled: '已取消下载。', downloadFailed: '下载失败。',
     open: '打开', opening: '打开中…',
     slides: (n) => `${n} 页`,
     sheets: (n) => `${n} 个工作表`,
@@ -33,6 +37,7 @@ const TEXT = {
     edited: '已编辑',
     waiting: '载入中…', missing: '未找到文件。',
     openFailed: '无法打开。',
+    saved: (name) => `已保存到 ${name}`, unsaved: '有未保存的修改，点击继续编辑',
     openTimeout: '打开超时，请重试。',
     previewUnavailable: '预览不可用。',
     syncExpired: '连接已过期，请在源任务重新共享。',
@@ -41,7 +46,7 @@ const TEXT = {
     sidebarOpened: '已向运行任务的电脑请求打开 Office 侧栏。',
   },
 };
-const app = new App({ name: 'Office', version: '1.0.0' }, {}, { autoResize: document.body.classList.contains('inline') });
+const app = new App({ name: 'Office', version: '1.0.0' }, {}, { autoResize: false });
 const lifetime = new AbortController();
 E.signal = lifetime.signal;
 let deck = null;
@@ -51,8 +56,15 @@ let sidebar = false;
 let remotePpt = false;
 let cardCanOpen = false;
 let opening = false;
-let resolveDeck;
-const deckReady = new Promise((resolve) => { resolveDeck = resolve; });
+let connected = false;
+let resultTimer;
+let stopSizing;
+const SAVE_TIMEOUT = 12000;
+
+function sizeInline(on) {
+  stopSizing?.();
+  stopSizing = on ? app.setupSizeChangedNotifications?.() : null;
+}
 
 const lang = () => {
   const locale = String(ctx.locale || navigator.language || 'en');
@@ -70,7 +82,7 @@ async function tool(name, args, onProgress, timeout) {
     const sc = r.structuredContent || {};
     const text = (r.content || []).filter((c) => c.type === 'text').map((c) => c.text).join('\n');
     const message = sc.code === 'SYNC_SHARE_UNAVAILABLE' ? T().syncExpired : sc.message || text || 'Error';
-    throw Object.assign(new Error(message), { code: sc.code });
+    throw Object.assign(new Error(message), { code: sc.code, refused: true });
   }
   return r.structuredContent;
 }
@@ -106,12 +118,18 @@ E.transport = {
   embedded: true,
   ask(op, fields, onProgress) {
     if (op === 'forget') return Promise.resolve({ docs: [], current: null });
+    if (E.standalone && (op === 'doc-save' || op === 'deck-save')) {
+      return timedCall(op, fields, true);
+    }
     if (E.kind === 'card-preview') {
       if (!['state', 'page', 'check', 'image-chunk'].includes(op)) return Promise.reject(new Error(T().previewUnavailable));
       return call(op, { ...fields, remember: false }, onProgress, 30000).catch((error) => {
         if (lifetime.signal.aborted) throw error;
         throw Object.assign(new Error(T().previewUnavailable), { code: error.code });
       });
+    }
+    if (E.kind === 'card-editor' && ['state', 'doc-state', 'doc-unit', 'deck-state', 'deck-slide'].includes(op)) {
+      return timedCall(op, fields, false);
     }
     return call(op, fields, onProgress);
   },
@@ -130,6 +148,7 @@ function syncOpeningState() {
 /** Open the Office editor on the viewing computer when the host can do so. */
 async function openAt(locationId) {
   if (opening || !cardCanOpen) return;
+  if (E.standalone) return requestEditor(locationId);
   opening = true;
   syncOpeningState();
   P.setStatus('');
@@ -198,14 +217,14 @@ function renderFileHeading(file, icon, description, detail) {
 }
 
 function renderBar() {
-  if (sidebar) return;
+  if (sidebar || fullscreen) return;
   const t = T();
   if (documentCard) {
     renderDocumentCard(t);
     return;
   }
   if (!deck) { barMessage(t.waiting); return; }
-  const editing = P && P.embedDeck && P.embedDeck();
+  const editing = !E.standalone && P.embedDeck?.();
   const facts = [t.slides((editing && editing.slides.length) || deck.slideCount)];
   const copy = (editing && editing.editing) || deck.editing;
   if (copy) facts.push(t.edited);
@@ -244,18 +263,254 @@ function renderDocumentCard(t) {
   document.body.classList.add('document-card');
 }
 
-function applyContext() {
+// Standalone cards have one display-mode owner. The SDK response and the host
+// notification can arrive in either order. A notification consumes the request,
+// so a late response can never undo an intervening exit.
+let cardReady = false;
+let fullscreen = false;
+let pendingMode = null;
+let lastLocation;
+let transition = Promise.resolve();
+let generation = 0;
+let saving = null;
+let failedDraft = null;
+let savedName = '';
+
+function updateCapability() {
+  cardCanOpen = (ctx.availableDisplayModes || []).includes('fullscreen');
+  document.body.classList.toggle('can-expand', cardCanOpen);
+}
+
+async function requestEditor(location) {
+  if (fullscreen) return;
+  const request = pendingMode = { location };
+  opening = true;
+  syncOpeningState();
+  let timer;
+  try {
+    const result = await Promise.race([
+      app.requestDisplayMode({ mode: 'fullscreen' }),
+      new Promise((resolve) => { timer = setTimeout(resolve, 8000); }),
+    ]);
+    if (pendingMode === request && result?.mode === 'fullscreen') setCardMode(true);
+  } catch { /* report refusal below, unless the host already changed mode */ }
+  finally {
+    clearTimeout(timer);
+    if (pendingMode === request) {
+      pendingMode = null;
+      opening = false;
+      syncOpeningState();
+      P.setStatus(T().openFailed, true);
+    }
+  }
+}
+
+// SDK timeouts alone are insufficient for a disconnected transport. Never
+// replay an ambiguous write. The editor checks the saved version on manual retry.
+async function timedCall(op, fields, write) {
+  let timer;
+  try {
+    return await Promise.race([
+      call(op, fields, undefined, SAVE_TIMEOUT),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(new Error('Timeout')), SAVE_TIMEOUT); }),
+    ]);
+  } catch (error) {
+    const lost = /timeout|timed out|disconnected|offline|connection (closed|lost)|network|ECONN|断线|超时/i;
+    if (!write || error.refused || !lost.test([error.code, error.message].join(' '))) throw error;
+    throw Object.assign(new Error(T().unknown), { code: 'SAVE_UNKNOWN' });
+  } finally { clearTimeout(timer); }
+}
+
+// Receipts and previews belong to an editor turn. Only destructive UI
+// changes also need to know if the user typed in the meantime.
+let inputVersion = 0;
+E.changed = () => { if (E.standalone) inputVersion++; };
+E.guard = (body) => {
+  const turn = generation;
+  const input = inputVersion;
+  return () => !E.standalone || (E.editing && turn === generation && (!body || input === inputVersion));
+};
+
+E.draftsRestored = () => { failedDraft = null; };
+E.trackSave = (key, save, automatic) => {
+  if (saving) return saving.key === key ? saving.promise : Promise.resolve(false);
+  if (automatic && key === failedDraft) return Promise.resolve(false);
+  savedName = '';
+  failedDraft = key;
+  const promise = save().then((ok) => {
+    if (ok) failedDraft = null;
+    return ok;
+  }).finally(() => {
+    saving = null;
+    if (E.editing && P.els.status.textContent === T().saving) P.setStatus('');
+  });
+  saving = { key, promise };
+  return promise;
+};
+E.saved = (path) => { savedName = path?.split(/[\\/]/).pop() || ''; };
+
+function saveDraft() {
+  if (saving) return saving.promise;
+  return P.hooks.cardDraft?.()?.save({ automatic: true });
+}
+
+function saveOnBlur() {
+  if (!E.editing || !P.hooks.active()) return;
+  cancelPrompt();
+  saveDraft()?.catch(() => {});
+}
+
+function cancelPrompt() {
+  document.querySelector('#dialog:not(:has(.sbody)) [data-cancel]')?.click();
+}
+
+function continueEditing() {
+  if (fullscreen) return;
+  P.setStatus(T().unsaved, true);
+  if (!cardCanOpen) return;
+  const button = h('button', { type: 'button', class: 'continue-editing', text: T().unsaved, onclick: () => openAt() });
+  P.els.status.replaceChildren(button);
+}
+
+function setCardMode(full) {
+  if (full === fullscreen) return;
+  const location = pendingMode?.location;
+  pendingMode = null;
+  opening = false;
+  syncOpeningState();
+  fullscreen = full;
+  sizeInline(!full);
+  const turn = ++generation;
+  // Immediately hide the old surface, even while a previous save is finishing.
+  const body = document.body;
+  body.classList.toggle('inline', !full);
+  body.classList.toggle('is-fullscreen', full);
+  body.classList.toggle('document-card', !full && !!documentCard);
+  body.classList.toggle('card-preview', !full && !!deck);
+  body.classList.toggle('has-strip', !full && !!previewStrip);
+  body.classList.toggle('deck', full && !!P.embedDeck());
+  body.classList.toggle('switching', full);
+  bar.hidden = full;
+  strip.hidden = full || !strip.childElementCount;
+  if (!full) {
+    E.editing = false;
+    cancelPrompt();
+    renderBar();
+    window.scrollTo(0, 0);
+  } else P.setStatus(T().waiting);
+  transition = transition.then(() => {
+    if (lifetime.signal.aborted) return;
+    if (full) {
+      if (turn !== generation) return;
+      enterEditor(location).catch((error) => {
+        if (turn === generation) P.setStatus(error.message || T().openFailed, true);
+      });
+    } else if (E.kind === 'card-editor') {
+      exitEditor(turn);
+    }
+  }).catch((error) => {
+    body.classList.remove('switching');
+    P.setStatus(error.message || T().openFailed, true);
+  });
+}
+
+async function enterEditor(location) {
+  E.kind = 'card-editor';
+  E.editing = true;
+  P.cancelPage();
+  P.installEditors();
+  P.setStatus('');
+  const valid = E.guard();
+  const retained = P.hooks.active() && (saving || P.hooks.cardDraft());
+  if (!retained) P.hooks.close();
+  document.body.classList.toggle('deck', !!P.embedDeck());
+  document.body.classList.remove('switching');
+  if (retained) {
+    P.hooks.relayout();
+    if (saving) P.setStatus(T().saving);
+    P.hooks.resumeCard(saving ? undefined : location).catch((error) => {
+      if (valid()) P.setStatus(error.message, true);
+    });
+    return;
+  }
+  P.clearDoc();
+  P.setBusy(true, T().waiting);
+  try {
+    await P.refreshList();
+    if (!valid()) return;
+    const file = P.docs.find((d) => d.docId === (documentCard || deck).docId);
+    if (!file?.editable) throw new Error(T().missing);
+    if (E.editing) await P.hooks.open(file, {
+      slideId: location || lastLocation || (documentCard && ('requestedUnitId' in documentCard ? documentCard.requestedUnitId : documentCard.unitId)) || deck?.slideId,
+    });
+  } finally { if (valid()) P.setBusy(false); }
+}
+
+function exitEditor(turn) {
+  P.setBusy(false);
+  lastLocation = P.hooks.cardLocation?.() || lastLocation;
+  const pending = saveDraft();
+  E.kind = deck ? 'card-preview' : 'summary-card';
+  if (!pending) return finishExit(turn);
+  P.setStatus(T().saving);
+  // Write completion must not hold the mode queue. A later entry owns the
+  // retained editor, so only this exact inline turn is allowed to close it.
+  pending.then(() => finishExit(turn), () => finishExit(turn));
+}
+
+function finishExit(turn) {
+  if (turn !== generation || lifetime.signal.aborted) return;
+  if (P.hooks.cardDraft?.()) continueEditing();
+  else {
+    P.hooks.close();
+    P.clearDoc();
+    failedDraft = null;
+    P.setStatus(savedName ? T().saved(savedName) : '');
+    savedName = '';
+    P.els.viewer.scrollTo(0, 0);
+  }
+  window.scrollTo(0, 0);
+  refreshCard(turn).catch(() => {});
+}
+
+async function refreshCard(turn) {
+  if (documentCard) {
+    const state = await call('doc-state', {}, undefined, 10000);
+    if (turn !== generation) return;
+    documentCard.units = state.sections || state.units;
+    documentCard.editing = state.editing;
+    renderBar();
+  } else {
+    const page = await previewStrip?.reload();
+    if (turn !== generation) return;
+    previewStrip?.returned();
+    if (!P.hooks.active()) await P.loadPage(deck.docId, page || P.doc?.page || 1, { refresh: true, keepStatus: true });
+  }
+}
+
+function applyContext(modeChanged = false) {
   const previousLanguage = lang();
-  ctx = app.getHostContext() || {};
-  document.body.classList.toggle('is-fullscreen', ctx.displayMode === 'fullscreen');
-  if (E.kind === 'card-preview') setPreviewSize();
+  const previousMode = ctx.displayMode;
+  ctx = { ...app.getHostContext() };
+  if (E.standalone) {
+    E.local = !!ctx.cindy?.window;
+    updateCapability();
+    if (cardReady && (previousMode !== ctx.displayMode || modeChanged)) setCardMode(ctx.displayMode === 'fullscreen');
+  } else {
+    document.body.classList.toggle('is-fullscreen', ctx.displayMode === 'fullscreen');
+    if (E.kind === 'card-preview') setPreviewSize();
+  }
   if (ctx.theme) document.documentElement.style.colorScheme = ctx.theme;
   const vars = (ctx.styles && ctx.styles.variables) || {};
   for (const [key, value] of Object.entries(vars)) if (key.startsWith('--') && typeof value === 'string') document.documentElement.style.setProperty(key, value);
   renderBar();
   if (P && P.renderChrome) P.renderChrome();
-  if (P && P.hooks && P.hooks.relayout) P.hooks.relayout();
-  if (previousLanguage !== lang() && P.hooks.locale) P.loadLocale().then(() => { P.renderChrome(); window.OfficeFileBrowser?.setup(); P.hooks.locale(); });
+  if (E.editing !== false) P.hooks.relayout?.();
+  if (previousLanguage !== lang() && P.hooks.locale) P.loadLocale().then(() => {
+    P.renderChrome();
+    window.OfficeFileBrowser?.setup();
+    if (E.editing !== false) P.hooks.locale();
+  });
 }
 
 function setPreviewSize() {
@@ -265,15 +520,15 @@ function setPreviewSize() {
 }
 
 function acceptDeck(result) {
+  if (cardReady || sidebar) return;
   const file = result?._meta?.officeDocument;
   if (file && ['word', 'excel'].includes(file.kind) && /^[0-9a-f]{32}$/.test(String(file.docId))) {
-    documentCard = file;
-    resolveDeck(file);
-    renderBar();
+    documentCard = { ...file };
+    initializeCard();
     return;
   }
   const d = result && result._meta && result._meta.officeDeck;
-  if (d && /^[0-9a-f]{32}$/.test(String(d.docId))) { deck = d; resolveDeck(d); renderBar(); }
+  if (d && /^[0-9a-f]{32}$/.test(String(d.docId))) { deck = { ...d }; initializeCard(); }
 }
 
 app.ontoolresult = acceptDeck;
@@ -282,8 +537,8 @@ let nativeEditor = false;
 let acceptedInput;
 let navigation = Promise.resolve();
 
-app.onhostcontextchanged = () => {
-  applyContext();
+app.onhostcontextchanged = (changes) => {
+  applyContext(!changes || changes.displayMode !== undefined);
   const target = ctx.cindy?.input;
   if (!nativeEditor || !target?.docId || target.seq === acceptedInput) return;
   acceptedInput = target.seq;
@@ -294,7 +549,16 @@ app.onhostcontextchanged = () => {
     if (target.requestId) await P.hooks.proposal(target);
   }).catch((error) => P.setStatus(error.message, true));
 };
-app.onteardown = async () => { lifetime.abort(); return {}; };
+app.onteardown = async () => {
+  clearTimeout(resultTimer);
+  sizeInline(false);
+  if (E.standalone) {
+    saveOnBlur();
+    if (saving) await Promise.race([saving.promise.catch(() => {}), new Promise(resolve => setTimeout(resolve, 800))]);
+  }
+  lifetime.abort();
+  return {};
+};
 
 /**
  * The open editor follows the file and slide the AI worked on last (an opened file, a proposed
@@ -338,12 +602,19 @@ function startCardPolling() {
     if (!canPoll()) return;
     running = true;
     try {
+      if (fullscreen || saving || E.kind === 'card-editor') return;
+      const turn = generation;
       const preview = E.kind === 'card-preview';
       const file = documentCard || deck;
       const page = P.doc;
-      if (!file || opening || P.busy || (preview && !page?.revision)) return;
-      const result = await call('check', { docId: file.docId, revision: preview ? page.revision : revision }, undefined, 8000);
-      if (!canPoll() || !result.exists || !result.changed) return;
+      if (!file || opening || P.busy || (preview && !E.standalone && !page?.revision)) return;
+      const result = await call('check', { docId: file.docId, revision: preview ? page?.revision || revision : revision }, undefined, 8000);
+      if (!canPoll() || turn !== generation || !result.exists || !result.changed) return;
+      if (E.standalone) {
+        await refreshCard(turn);
+        revision = result.revision;
+        return;
+      }
       if (preview) {
         if (P.doc === page && !P.busy) await P.loadPage(page.docId, page.page, { refresh: true, keepStatus: true });
         if (previewStrip) await previewStrip.reload();
@@ -370,9 +641,28 @@ try {
   await app.connect();
   applyContext();
   const viewId = ctx.cindy?.source?.viewId;
+  E.standalone = !viewId;
   cardCanOpen = viewId === 'slide-card';
   remotePpt = viewId === 'remote-ppt-editor';
   sidebar = viewId === 'slide-editor' || remotePpt;
+  // The task sidebar fills its host. Signal first layout without measuring
+  // max-content on later resizes, which resets the editor's scroll position.
+  if (viewId === 'slide-editor') {
+    app.sendSizeChanged({ width: innerWidth, height: innerHeight }).catch(() => {});
+  } else sizeInline(true);
+  if (E.standalone || viewId === 'slide-editor') {
+    if (app.getHostCapabilities?.()?.downloadFile && typeof app.downloadFile === 'function') {
+      E.download = async (name, blob, mimeType) => {
+        const resource = { uri: 'file:///' + name, blob, mimeType };
+        const receipt = await app.downloadFile({ contents: [{ type: 'resource', resource }] })
+          .catch(() => { throw new Error(T().downloadFailed); });
+        if (receipt?.isError === true) throw new Error(T().downloadCancelled);
+        if (!receipt || typeof receipt !== 'object') throw new Error(T().downloadFailed);
+        return true;
+      };
+    }
+    E.hideExport = !E.download;
+  }
   if (sidebar) {
     document.body.classList.remove('inline');
     bar.hidden = true;
@@ -385,54 +675,81 @@ try {
     E.transport.initial = target;
     E.resolve();
   } else {
+    if (E.standalone) {
+      E.editing = false;
+      E.local = !!ctx.cindy?.window;
+      window.addEventListener('blur', () => {
+        // Native select popups can transiently blur an iframe.
+        if (document.activeElement?.matches('select:open') || document.hasFocus()) return;
+        saveOnBlur();
+      }, { signal: lifetime.signal });
+      document.addEventListener('visibilitychange', () => { if (document.hidden) saveOnBlur(); }, { signal: lifetime.signal });
+      await P.loadLocale();
+      updateCapability();
+    }
     const result = ctx.cindy?.context?.tool?.result;
     acceptDeck(result);
     const path = result?.structuredContent?.input || ctx.cindy?.context?.tool?.input?.input;
-    if (cardCanOpen && !deck && !documentCard && typeof path === 'string') {
+    if (viewId === 'slide-card' && !deck && !documentCard && typeof path === 'string') {
       const state = await call('state', {});
       const doc = state.docs.find((item) => item.path === path);
       if (doc?.editor) {
         const data = await call('doc-state', { docId: doc.docId });
         documentCard = { ...doc, kind: doc.editor, units: data.units, unitId: data.lastUnitId, editing: data.editing };
-        resolveDeck(documentCard);
-        renderBar();
       } else if (doc) {
         const data = await call('deck-state', { docId: doc.docId });
         deck = { ...doc, slideCount: data.slides.length, editing: data.editing };
-        resolveDeck(deck);
       }
     }
-    const found = await Promise.race([deckReady, new Promise((resolve) => setTimeout(() => resolve(null), 15000))]);
-    if (!found) barMessage(T().missing);
-    else {
-      if (!cardCanOpen && deck) {
-        E.kind = 'card-preview';
-        document.body.classList.add('card-preview');
-        setPreviewSize();
-        enablePreviewSwipe();
-        previewStrip = await startPreviewStrip().catch(() => null);
-      } else if (documentCard) {
-        E.kind = 'summary-card';
-        document.body.classList.add('document-card');
-      }
-      renderBar();
-      E.resolve();
-      startCardPolling();
-    }
+    connected = true;
+    initializeCard();
+    if (!cardReady) resultTimer = setTimeout(() => barMessage(T().missing), 15000);
   }
 } catch {
   barMessage(T().missing);
 }
 window.addEventListener('office-deck-changed', renderBar);
 
+// Both initial context and ontoolresult reach this point. A late result
+// remains valid even after the loading hint has timed out.
+function initializeCard() {
+  if (!connected || cardReady || (!documentCard && !deck)) return;
+  cardReady = true;
+  clearTimeout(resultTimer);
+  if (deck && ctx.cindy?.source?.viewId !== 'slide-card') {
+    E.kind = 'card-preview';
+    document.body.classList.add('card-preview');
+    if (!E.standalone) setPreviewSize();
+    enablePreviewSwipe();
+    startPreviewStrip().then((value) => { previewStrip = value; }).catch(() => {});
+  } else if (documentCard) {
+    E.kind = 'summary-card';
+    document.body.classList.add('document-card');
+  }
+  renderBar();
+  E.resolve();
+  startCardPolling();
+  if (!E.standalone) return;
+  if (ctx.displayMode === 'fullscreen') setCardMode(true);
+  else if (deck) {
+    const turn = generation;
+    P.refreshList().then((state) => {
+      if (turn === generation) {
+        const page = state.docs?.find((d) => d.docId === deck.docId)?.lastPage;
+        P.loadPage(deck.docId, page, { keepStatus: true });
+      }
+    }).catch((error) => { if (turn === generation) P.setStatus(error.message, true); });
+  }
+}
+
 function enablePreviewSwipe() {
   let start = null;
   P.els.viewer.addEventListener('touchstart', (e) => {
-    if (e.touches.length !== 1) return;
+    if (E.kind !== 'card-preview' || e.touches.length !== 1) return;
     start = { x: e.touches[0].clientX, y: e.touches[0].clientY };
   }, { passive: true });
   P.els.viewer.addEventListener('touchend', (e) => {
-    if (!start || !e.changedTouches.length) return;
+    if (E.kind !== 'card-preview' || !start || !e.changedTouches.length) return;
     const dx = e.changedTouches[0].clientX - start.x;
     const dy = e.changedTouches[0].clientY - start.y;
     start = null;
@@ -443,9 +760,8 @@ function enablePreviewSwipe() {
 }
 
 // ------------------------------------------------------------------ the preview card's slide strip
-// A card that cannot open the sidebar still shows the deck as a sideways row of slides, as the
-// openable card does. Clicking a slide expands the card and shows that slide large; the page
-// controls there move through the deck.
+// Desktop cards target slides by ID, including hidden slides without a rendered
+// page. Inline-only clients retain the preview sidebar fallback.
 async function startPreviewStrip() {
   const data = await call('deck-state', { docId: deck.docId }, undefined, 15000);
   let slides = data.slides || [];
@@ -453,7 +769,7 @@ async function startPreviewStrip() {
   const smalls = new Map(); // slideId -> { version, src } | { version, failed }
   const wanted = new Set();
   let loading = false;
-  let generation = 0;
+  let thumbnailGeneration = 0;
   let raf = 0;
   let sidebarPage = 0; // the slide last opened in the sidebar, marked in the row
   const row = h('div', { class: 'srow' });
@@ -467,13 +783,14 @@ async function startPreviewStrip() {
   const navNext = navButton(1);
   const stripEl = h('div', { class: 'slide-strip preview' }, row, navPrev, navNext);
   bar.after(stripEl);
-  document.body.classList.add('has-strip');
+  document.body.classList.toggle('has-strip', !fullscreen);
   const shape = () => window.OfficeEditorKit.shapeStrip(stripEl, row);
   row.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; shape(); }); }, { passive: true });
   new ResizeObserver(shape).observe(row);
   let observer = null;
 
   async function show(slide) {
+    if (E.standalone && cardCanOpen) return openAt(slide.slideId);
     if (!slide.page || opening) return;
     // First the task's Office sidebar at this slide; if it cannot open, the expanded card.
     opening = true;
@@ -489,9 +806,7 @@ async function startPreviewStrip() {
     } catch { /* falls back to the expanded card below */ } finally {
       opening = false;
     }
-    if ((ctx.availableDisplayModes || []).includes('fullscreen')) {
-      try { await app.requestDisplayMode({ mode: 'fullscreen' }); } catch { /* stays inline */ }
-    }
+    if (fullscreen) return;
     sidebarPage = 0;
     if (!P.busy) await P.loadPage(deck.docId, slide.page, {});
     render();
@@ -527,7 +842,7 @@ async function startPreviewStrip() {
       const img = st.querySelector('img');
       const note = st.querySelector('.stnote');
       slot.onclick = () => show(meta);
-      slot.classList.toggle('current', Boolean(currentPage && meta.page === currentPage));
+      slot.classList.toggle('current', lastLocation && !sidebarPage ? meta.slideId === lastLocation : Boolean(currentPage && meta.page === currentPage));
       slot.title = meta.title ? `${meta.number}. ${meta.title}` : String(meta.number);
       slot.setAttribute('aria-label', t.stripShow(meta.number));
       st.classList.toggle('off', !meta.page);
@@ -566,14 +881,14 @@ async function startPreviewStrip() {
     const run = [need[0]];
     for (const s of need.slice(1)) { if (s.page !== run[run.length - 1].page + 1 || run.length >= 8) break; run.push(s); }
     const byPage = new Map(run.map((s) => [s.page, { slideId: s.slideId, version: s.version }]));
-    const requestedGeneration = generation;
+    const requestedGeneration = thumbnailGeneration;
     const docId = deck.docId;
     let got = 0;
     loading = true;
     try {
       const out = await call('deck-thumbs', { docId, from: run[0].page, count: run.length }, undefined, 60000);
       for (const image of out.images || []) {
-        if (requestedGeneration !== generation || lifetime.signal.aborted) break;
+        if (requestedGeneration !== thumbnailGeneration || lifetime.signal.aborted) break;
         const at = byPage.get(image.page);
         if (!at) continue;
         let next = image;
@@ -582,14 +897,14 @@ async function startPreviewStrip() {
           next = null;
           return current ? cardImageSrc(current) : null;
         }).catch(() => null);
-        if (requestedGeneration !== generation || lifetime.signal.aborted) break;
+        if (requestedGeneration !== thumbnailGeneration || lifetime.signal.aborted) break;
         if (src) { smalls.set(at.slideId, { version: at.version, src }); got++; }
       }
     } catch { /* marked below */ } finally {
       loading = false;
     }
     if (lifetime.signal.aborted) return;
-    if (!got && requestedGeneration === generation) {
+    if (!got && requestedGeneration === thumbnailGeneration) {
       for (const s of run) smalls.set(s.slideId, { version: s.version, failed: true });
     }
     render();
@@ -599,18 +914,24 @@ async function startPreviewStrip() {
   return {
     /** Back in the chat after the expanded view: mark and centre the slide shown last. */
     returned() {
+      sidebarPage = 0;
       render();
       const slot = row.querySelector('.sslot.current');
       if (slot && row.clientWidth) row.scrollLeft = slot.offsetLeft + slot.offsetWidth / 2 - row.clientWidth / 2;
       shape();
     },
     /** The file changed: re-read the slide list; slides whose version changed get new pictures. */
-    async reload() {
+    async reload(turn = generation) {
       const next = await call('deck-state', { docId: deck.docId }, undefined, 15000);
-      generation++;
+      if (turn !== generation) return;
+      thumbnailGeneration++;
       slides = next.slides || slides;
+      deck.slideCount = slides.length;
+      deck.editing = next.editing;
+      renderBar();
       data.size = next.size || data.size;
       render();
+      return slides.find((slide) => slide.slideId === lastLocation)?.page;
     },
   };
 }

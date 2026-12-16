@@ -395,6 +395,7 @@ function applyExcelFormat(kind, val) {
     return false;
   }
 
+  P.embed?.changed?.();
   cellStyleDrafts.set(item.id, next);
   const td = root.querySelector(`.de-cell[data-item-id="${CSS.escape(item.id)}"]`);
   if (td) {

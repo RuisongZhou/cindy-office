@@ -665,6 +665,7 @@ function applyWordFormat(kind, val) {
     return false;
   }
 
+  P.embed?.changed?.();
   formatDrafts.set(item.id, nextRuns);
   const fullText = nextRuns.map((r) => r.text).join('');
   if (fullText !== item.value) drafts.set(item.id, fullText);

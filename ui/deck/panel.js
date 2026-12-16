@@ -21,7 +21,7 @@ function chrome() {
     const tip = [deck.path, deck.editing ? `→ ${deck.editing}` : ''].filter(Boolean).join(' ');
     if (tip) els.docs.title = tip;
   }
-  undoBtn.disabled = !deck || deck.readOnly || !deck.undo;
+  undoBtn.disabled = !deck || deck.readOnly || !deck.undo || els.viewer.inert;
   exportBtn.disabled = !deck;
   els.refresh.disabled = !deck;
   for (const [el, label] of [[undoBtn, T.undo], [exportBtn, T.export]]) { el.title = label; el.setAttribute('aria-label', label); }
@@ -38,22 +38,40 @@ function selectionLabel(sel) {
   return shape ? T.boxSel(shapeLabel(shape)) : '';
 }
 
-/** The panel below the slides: current slide bar, AI requests and proposals. */
+/** Bottom bar controls for deck mode: slide indicator on the left, Ask AI next to zoom on the right. */
+function renderDeckBar(meta) {
+  if (!slideIndEl || !deckAskBtn) return;
+  if (!active || !deck || !meta) {
+    slideIndEl.hidden = true;
+    slideIndEl.textContent = '';
+    deckAskBtn.hidden = true;
+    return;
+  }
+  slideIndEl.textContent = T.slideOf(meta.number, deck.slides.length);
+  slideIndEl.hidden = false;
+  const showAsk = !composer && !deck.readOnly && !deckAiOff();
+  deckAskBtn.hidden = !showAsk;
+  if (showAsk) {
+    deckAskBtn.disabled = els.viewer.inert || !models.get(meta.slideId);
+    deckAskBtn.onclick = startAsk;
+    if (deckAskBtn.dataset.label !== T.askAi) {
+      deckAskBtn.dataset.label = T.askAi;
+      deckAskBtn.replaceChildren(iconEl('btnSpark'), T.askAi);
+    }
+  }
+}
+
+/** The panel below the slides: AI composer, requests and proposals (hidden via :empty when idle). */
 function renderPanel() {
   if (!active) return;
   syncLang();
   const keepScroll = editor.scrollTop;
   const meta = current();
+  renderDeckBar(meta);
   if (!deck || !meta) { editor.replaceChildren(); return; }
   const nodes = [];
   const mine = deck.requests.filter((r) => r.slideId === meta.slideId);
   const others = deck.requests.filter((r) => r.slideId !== meta.slideId);
-  const askBtn = !composer && !deck.readOnly && !deckAiOff()
-    ? h('button', { type: 'button', class: 'small primary', disabled: !models.get(meta.slideId), onclick: startAsk }, iconEl('btnSpark'), T.askAi)
-    : null;
-  nodes.push(h('div', { class: 'phead' },
-    h('span', { class: 'slide-ind', text: T.slideOf(meta.number, deck.slides.length) }),
-    askBtn));
   if (others.length) {
     nodes.push(h('div', { class: 'banner' }, ...others.slice(0, 3).map((r) => h('span', { class: 'msg' },
       h('span', { text: r.proposal ? T.otherProposal(r.slideNumber) : T.otherWaiting(r.slideNumber) }),
@@ -167,6 +185,30 @@ exportBtn.addEventListener('click', exportDeck);
 // ------------------------------------------------------------------ hooks for task.js
 Object.assign(hooks, {
   active: () => active,
+  cardDraft: () => shapeDraft?.dirty() ? shapeDraft : null,
+  cardLocation: () => shapeDraft?.slideId || currentId,
+  async resumeCard(slideId) {
+    schedulePoll();
+    if (!shapeDraft) return els.viewer.inert && reloadSavedSlide();
+    const draft = shapeDraft;
+    if (!slideId || slideId === draft.slideId || !slideMeta(slideId)) {
+      draft.body.focus();
+      return;
+    }
+    // Keep the actual contenteditable and formatting handlers while asking.
+    const nodes = [...dialog.childNodes];
+    const choice = await dialogAsk(T.unsaved, T.saveBeforeSwitch, [
+      { label: T.save, value: 'save', primary: true },
+      { label: T.discardDraft, value: 'discard' },
+      { label: T.cancel, value: 'stay', cancel: true },
+    ]);
+    showDialog(nodes);
+    dialog.classList.add('wide');
+    if (!P.embed.editing || choice === 'stay') return;
+    if (choice === 'save' && !await draft.save()) return;
+    if (choice === 'discard') closeDialog();
+    if (P.embed.editing) await goTo(slideId);
+  },
   open: (summary, opts) => openDeck(summary, opts),
   close: closeDeck,
   chrome,

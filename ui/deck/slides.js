@@ -9,7 +9,10 @@ const slideMeta = (id) => (deck ? deck.slides.find((s) => s.slideId === id) : nu
 const current = () => slideMeta(currentId);
 
 async function loadState() {
-  deck = await P.ask('deck-state', { docId: deckId() });
+  const valid = P.guardEdit();
+  const next = await P.ask('deck-state', { docId: deckId() });
+  if (!valid() || (!active && P.embed?.standalone)) return null;
+  deck = next;
   // Text models and images of slides whose version changed are stale.
   for (const [id, model] of models) { const meta = slideMeta(id); if (!meta || meta.version !== model.version) models.delete(id); }
   window.dispatchEvent(new Event('office-deck-changed'));
@@ -25,7 +28,7 @@ async function openDeck(summary, opts) {
   editor.hidden = false;
   thumbsEl.hidden = true;
   undoBtn.hidden = false;
-  exportBtn.hidden = Boolean(deck?.remote);
+  exportBtn.hidden = Boolean(deck?.remote) || Boolean(P.embed?.hideExport);
   if (switching) {
     deck = { docId: summary.docId, slides: [], requests: [] };
     currentId = null; models.clear(); images.clear(); loading.clear();
@@ -39,14 +42,14 @@ async function openDeck(summary, opts) {
     }
   }
   try {
-    await loadState();
+    if (!await loadState()) return;
   } catch (error) {
     status(error.message || P.t.failed, true);
     return;
   }
-  exportBtn.hidden = Boolean(deck.remote);
+  exportBtn.hidden = Boolean(deck.remote) || Boolean(P.embed?.hideExport);
   renderList();
-  const target = (opts && opts.slideId) || (!switching && currentId) || deck.lastSlideId || (deck.slides[0] && deck.slides[0].slideId);
+  const target = (P.embed?.standalone && !slideMeta(opts?.slideId) ? null : opts?.slideId) || (!switching && currentId) || deck.lastSlideId || (deck.slides[0] && deck.slides[0].slideId);
   // Sent here from the card's strip while this deck is open: glide to the slide.
   setCurrent(target, { scroll: true, smooth: !switching && Boolean(opts && opts.slideId) });
   revealInStrip(target);
@@ -56,10 +59,14 @@ async function openDeck(summary, opts) {
 function closeDeck() {
   if (!active) return;
   active = false;
+  if (P.embed?.standalone) { els.viewer.inert = editor.inert = false; closeDialog(); afterImages.clear(); }
   deck = null; currentId = null; composer = null; fallback = null;
   models.clear(); images.clear(); loading.clear();
   P.setSaveLine(null);
   document.body.classList.remove('deck');
+  if (slideIndEl) { slideIndEl.hidden = true; slideIndEl.textContent = ''; }
+  if (deckAskBtn) deckAskBtn.hidden = true;
+  editor.replaceChildren();
   editor.hidden = true;
   undoBtn.hidden = true;
   exportBtn.hidden = true;
@@ -75,7 +82,9 @@ async function modelOf(slideId, remember) {
   const meta = slideMeta(slideId);
   const cached = models.get(slideId);
   if (cached && meta && cached.version === meta.version && !remember) return cached;
+  const valid = P.guardEdit();
   const model = await P.ask('deck-slide', { docId: deckId(), slideId, remember: Boolean(remember) });
+  if (!valid()) return null;
   models.set(slideId, model);
   if (meta) Object.assign(meta, { version: model.version, title: model.title });
   return model;
@@ -87,28 +96,35 @@ async function loadImage(slideId) {
   if (!meta || !meta.page || loading.has(slideId)) return;
   const have = images.get(slideId);
   if (have && have.version === meta.version) return;
-  loading.add(slideId);
+  const valid = P.guardEdit();
+  loading.set(slideId, valid);
   const docId = deckId();
   try {
     const { data, src } = await P.retryPreview(async () => {
       const data = await P.ask('page', { docId, page: meta.page });
       return { data, src: active && deckId() === docId ? await P.imageSrc(data.image) : null };
     });
-    if (!active || deckId() !== docId) return;
+    if (!active || !valid() || deckId() !== docId) return;
     images.set(slideId, { version: meta.version, src });
     P.setDoc({ docId: data.docId, name: data.name, path: data.path, kind: data.kind, family: data.family, pageCount: data.pageCount, page: data.page, labels: null, modifiedAt: data.modifiedAt, renderer: data.renderer || null });
   } catch (error) {
-    if (!active || deckId() !== docId) return;
+    if (!active || !valid() || deckId() !== docId) return;
     images.set(slideId, { version: meta.version, failed: true, message: (error && error.message) || '' });
   } finally {
-    if (deckId() === docId) loading.delete(slideId);
+    if (loading.get(slideId) === valid) {
+      loading.delete(slideId);
+      if (!valid() && P.embed?.editing && active) loadImage(slideId);
+    }
   }
   renderSlide(slideId);
 }
 
 async function reload() {
   if (!active) return;
+  if (P.embed?.standalone && els.viewer.inert) return reloadSavedSlide();
+  const valid = P.guardEdit(true);
   await loadState().catch(() => {});
+  if (!valid()) return;
   // A failed preview is not a cache hit after reconnecting. Re-observe just
   // these slides so a refresh retries visible pages without fetching the whole deck.
   for (const [id, image] of images) {
@@ -175,7 +191,7 @@ if (strip) {
 }
 
 function renderStrip() {
-  if (!strip || !active || !deck || !document.body.classList.contains('inline')) return;
+  if (!strip || P.embed?.standalone || !active || !deck || !document.body.classList.contains('inline')) return;
   syncLang();
   navPrev.setAttribute('aria-label', T.stripBack);
   navNext.setAttribute('aria-label', T.stripMore);

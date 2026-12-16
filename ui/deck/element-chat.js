@@ -194,6 +194,7 @@ function renderPop() {
 }
 
 async function sendElement(area, button) {
+  const valid = P.guardEdit();
   const text = area.value.trim();
   if (!text || !pop) return;
   const { slideId, shapeId } = pop;
@@ -201,6 +202,7 @@ async function sendElement(area, button) {
   status(T.sending, false, null, 0);
   try {
     const model = await modelOf(slideId, false);
+    if (!valid() || !model) return;
     const meta = slideMeta(slideId);
     const thread = elementThread(slideId, shapeId);
     const last = thread.length ? thread[thread.length - 1].r : null;
@@ -208,6 +210,7 @@ async function sendElement(area, button) {
       docId: deckId(), slideId, baseVersion: model.version, instruction: text,
       selection: { shapeId }, ...(last ? { replaces: last.requestId } : {}),
     });
+    if (!valid()) return;
     status('');
     if (!r.sent && r.fallback) {
       fallback = { requestId: r.request.requestId, text: r.fallback.text, reason: r.fallback.reason };
@@ -218,10 +221,12 @@ async function sendElement(area, button) {
     autoGrow(area, 120);
     area.placeholder = T.followPlaceholder;
     await loadState();
+    if (!valid()) return;
     renderAll();
     schedulePoll();
     if (meta) status('');
   } catch (error) {
+    if (!valid()) return;
     button.disabled = false;
     if (error.code === 'VERSION_CONFLICT') { status(error.message, true); await reload(); }
     else status(error.message || P.t.failed, true);
@@ -239,6 +244,7 @@ document.addEventListener('pointerdown', (e) => {
 /** Make a slide current: outline it, show its text boxes and its AI requests. */
 async function setCurrent(slideId, opts) {
   if (!slideId || !active) return;
+  const valid = P.guardEdit();
   const changed = slideId !== currentId;
   const previous = currentId;
   if (changed && pop?.mode === 'pick') closePop();
@@ -267,7 +273,7 @@ async function setCurrent(slideId, opts) {
     status(error.message || P.t.failed, true);
     return;
   }
-  if (currentId === slideId) { renderSlide(slideId); renderPanel(); }
+  if (valid() && currentId === slideId) { renderSlide(slideId); renderPanel(); }
 }
 
 let pendingReveal = null;

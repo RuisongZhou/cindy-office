@@ -14,6 +14,7 @@
       backToDoc: 'Back to file', historyBack: 'Back',
       loading: 'Loading…', none: 'No folders or Word, Excel or PowerPoint files here.',
       noMatch: 'Nothing here matches.', failed: 'Could not read this folder.', opening: 'Opening…',
+      retry: 'Retry', clearFilter: 'Clear filter', info: 'About this panel',
       open: 'Open', up: 'Up one folder', home: 'Home', task: 'Task', desktop: 'Desktop', documents: 'Documents', downloads: 'Downloads', reload: 'Refresh',
       panelNote: 'Not part of a task. Edit by hand, or ask the AI: a new task is started for that file and its proposal shows up here for you to review.',
       sharedTitle: 'Shared from other computers',
@@ -47,6 +48,7 @@
       backToDoc: '返回文档', historyBack: '后退',
       loading: '加载中…', none: '这里没有文件夹，也没有 Word、Excel 或 PowerPoint 文件。',
       noMatch: '没有匹配的项目。', failed: '无法读取这个文件夹。', opening: '正在打开…',
+      retry: '重试', clearFilter: '清除筛选', info: '关于此面板',
       open: '已打开', up: '上一级', home: '用户目录', task: '任务目录', desktop: '桌面', documents: '文稿', downloads: '下载', reload: '刷新',
       panelNote: '这里不属于任何任务，可以手动编辑；也可以直接请 AI 修改，插件会为这个文件新建一个任务，AI 的修改建议回到这里由你确认。',
       sharedTitle: '其他电脑共享来的',
@@ -106,6 +108,7 @@
   let filterKind = 'all';
   let sortBy = 'recent';
   let error = '';
+  let showPanelHint = false;
 
   try {
     const savedSort = localStorage.getItem(SORT_KEY);
@@ -117,6 +120,7 @@
     for (const [key, value] of Object.entries(attrs || {})) {
       if (value === undefined || value === null || value === false) continue;
       if (key === 'text') el.textContent = value;
+      else if (key === 'hidden') el.hidden = true;
       else if (key.startsWith('on')) el.addEventListener(key.slice(2), value);
       else el.setAttribute(key, value === true ? '' : value);
     }
@@ -139,6 +143,33 @@
   const REVEAL = [FOLDER, 'M10 13h7M14 10l3 3-3 3'];
   const SEARCH = ['M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14z', 'M20 20l-4.2-4.2'];
   const CLOSE = ['M6 6l12 12', 'M18 6l-12 12'];
+  const CHEV_R = 'M9 6l6 6-6 6';
+  const INFO = ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z', 'M12 16v-4', 'M12 8h.01'];
+  const SHARE_DEV = ['M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v9H4V6z', 'M2 18h20'];
+  const ALERT = ['M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z', 'M12 8v5', 'M12 16.5h.01'];
+  const SHORTCUT_ICONS = {
+    home: ['M3 10.5L12 3l9 7.5', 'M5 9.5V20h5v-6h4v6h5V9.5'],
+    task: ['M4 6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2z', 'M8 9h8M8 13h5'],
+    desktop: ['M3 5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z', 'M8 21h8M12 17v4'],
+    documents: ['M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z', 'M14 3v5h5'],
+    downloads: ['M12 3v12M7 10l5 5 5-5', 'M5 20h14'],
+  };
+
+  function highlightName(text, words) {
+    if (!words.length) return [text];
+    const escaped = words.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).filter(Boolean);
+    if (!escaped.length) return [text];
+    const re = new RegExp(`(${escaped.join('|')})`, 'gi');
+    const out = [];
+    let last = 0;
+    for (const match of text.matchAll(re)) {
+      if (match.index > last) out.push(text.slice(last, match.index));
+      out.push(h('mark', { class: 'fb-hl', text: match[0] }));
+      last = match.index + match[0].length;
+    }
+    if (last < text.length) out.push(text.slice(last));
+    return out.length ? out : [text];
+  }
 
   const panelKind = () => P.embed?.kind === 'remote-ppt';
   const enabled = () => P.embed?.kind === 'sidebar' || panelKind();
@@ -200,21 +231,35 @@
     const t = T();
     const prevSearch = panel.querySelector('.fb-search');
     const focused = document.activeElement === prevSearch;
+    const infoBtn = panelKind() ? h('button', {
+      class: `icon fb-info-btn${showPanelHint ? ' on' : ''}`, type: 'button',
+      title: t.info, 'aria-label': t.info, 'aria-expanded': showPanelHint ? 'true' : 'false',
+      onclick: () => {
+        showPanelHint = !showPanelHint;
+        infoBtn.classList.toggle('on', showPanelHint);
+        infoBtn.setAttribute('aria-expanded', showPanelHint ? 'true' : 'false');
+        const box = panel.querySelector('.fb-panel-hint');
+        if (box) box.hidden = !showPanelHint;
+      },
+    }, svg(INFO)) : null;
     const head = h('div', { class: 'fb-head' },
       h('b', { text: t.title }),
+      infoBtn,
       h('span', { class: 'fb-count' }),
       P.doc ? h('button', {
         class: 'small fb-back', type: 'button',
         title: `${t.backToDoc}: ${P.doc.name || ''}`.trim(),
         onclick: () => close(),
-      }, t.backToDoc, svg('M9 6l6 6-6 6')) : null);
+      }, t.backToDoc, svg(CHEV_R)) : null);
     const nav = h('div', { class: 'fb-nav' });
+    const kbdHint = h('span', { class: 'fb-kbd', text: '/', hidden: Boolean(query), 'aria-hidden': 'true' });
     const input = h('input', {
       class: 'fb-search', type: 'text', placeholder: t.search, 'aria-label': t.search, value: query,
       oninput: (e) => {
         query = e.target.value;
         const clr = panel.querySelector('.fb-clear');
         if (clr) clr.hidden = !query;
+        kbdHint.hidden = Boolean(query);
         renderList();
       },
     });
@@ -224,11 +269,12 @@
         query = '';
         input.value = '';
         clearBtn.hidden = true;
+        kbdHint.hidden = false;
         renderList();
         input.focus();
       },
     }, svg(CLOSE));
-    const searchWrap = h('div', { class: 'fb-search-wrap' }, svg(SEARCH, 'fb-search-ico'), input, clearBtn);
+    const searchWrap = h('div', { class: 'fb-search-wrap' }, svg(SEARCH, 'fb-search-ico'), input, kbdHint, clearBtn);
 
     const filters = h('div', { class: 'fb-filters', role: 'tablist' },
       ...['all', 'word', 'excel', 'ppt'].map((kind) => h('button', {
@@ -252,9 +298,11 @@
 
     const list = h('div', { class: 'fb-list', role: 'list' });
     const note = h('div', { class: 'fb-note', hidden: true });
-    const hint = panelKind() ? h('div', { class: 'fb-hint', text: t.panelNote }) : null;
+    const hint = panelKind() ? h('div', { class: 'fb-hint fb-panel-hint', hidden: !showPanelHint },
+      svg(INFO), h('span', { class: 'fb-hint-text', text: t.panelNote })) : null;
     panel.replaceChildren(...[head, hint, nav, searchWrap, tools, list, note].filter(Boolean));
     renderNav();
+    renderTools();
     renderList();
     if (focused) { input.focus(); input.setSelectionRange(query.length, query.length); }
   }
@@ -263,11 +311,24 @@
     const t = T();
     const tabs = panel.querySelectorAll('.fb-filter');
     const kinds = ['all', 'word', 'excel', 'ppt'];
+    const files = folder && !loading ? folder.files : null;
+    const counts = files ? {
+      all: files.length,
+      word: files.filter((f) => f.kind === 'word').length,
+      excel: files.filter((f) => f.kind === 'excel').length,
+      ppt: files.filter((f) => f.kind === 'ppt').length,
+    } : null;
     tabs.forEach((btn, idx) => {
       const kind = kinds[idx];
+      const n = counts ? counts[kind] : null;
       btn.classList.toggle('on', filterKind === kind);
+      btn.classList.toggle('is-empty', kind !== 'all' && n === 0);
       btn.setAttribute('aria-selected', filterKind === kind ? 'true' : 'false');
-      btn.textContent = t.filters[kind];
+      if (n !== null && n > 0 && kind !== 'all') {
+        btn.replaceChildren(t.filters[kind], h('span', { class: 'fb-fnum', text: String(n) }));
+      } else {
+        btn.textContent = t.filters[kind];
+      }
     });
   }
 
@@ -287,7 +348,7 @@
     }, svg('M12 19V5M5 12l7-7 7 7'));
     const crumbs = h('div', { class: 'fb-crumbs' });
     folder.crumbs.forEach((c, i) => {
-      if (i) crumbs.append(h('span', { class: 'fb-sep', text: '/' }));
+      if (i) crumbs.append(h('span', { class: 'fb-sep', 'aria-hidden': 'true' }, svg(CHEV_R)));
       const last = i === folder.crumbs.length - 1;
       crumbs.append(h('button', {
         class: `fb-crumb${last ? ' here' : ''}`, type: 'button', title: c.path,
@@ -306,7 +367,7 @@
       ...shortcuts.map((s) => h('button', {
         class: `fb-chip${folder.dir === s.path ? ' on' : ''}`, type: 'button', title: s.path,
         disabled: loading, onclick: () => go(s.path),
-      }, shortcutLabel(s.key))));
+      }, svg(SHORTCUT_ICONS[s.key] || FOLDER), shortcutLabel(s.key))));
 
     const reload = h('button', {
       class: 'icon fb-up', type: 'button', title: t.reload, 'aria-label': t.reload,
@@ -316,7 +377,12 @@
       class: 'icon fb-up', type: 'button', title: t.openFolder, 'aria-label': t.openFolder,
       onclick: () => reveal(folder.dir),
     }, svg(REVEAL));
-    nav.replaceChildren(h('div', { class: 'fb-path' }, back, up, crumbs, finder, reload), chips);
+    nav.replaceChildren(
+      h('div', { class: 'fb-path' },
+        back, up, h('span', { class: 'fb-path-sep', 'aria-hidden': 'true' }),
+        crumbs,
+        h('span', { class: 'fb-path-sep', 'aria-hidden': 'true' }), finder, reload),
+      chips);
     // Keep the end of a long path in view.
     requestAnimationFrame(() => { crumbs.scrollLeft = crumbs.scrollWidth; });
   }
@@ -353,7 +419,7 @@
     const focused = section.contains(document.activeElement) ? document.activeElement.dataset.shareId : null;
 
     if (!available.length) {
-      section.replaceChildren(h('div', { class: 'fb-hint', text: t.sharedEmpty }));
+      section.replaceChildren(h('div', { class: 'fb-shared-empty' }, svg(SHARE_DEV), h('span', { text: t.sharedEmpty })));
       return;
     }
     if (!matches.length) {
@@ -363,21 +429,52 @@
     const rows = matches.map(({ doc, expired, minutes, mode }) => {
       const kind = doc.editor || 'ppt';
       const isCurrent = !expired && P.doc?.docId === doc.docId;
+      const isOpening = opening === doc.docId;
       const source = t.from(cleanSyncDeviceName(doc.device, t.otherComputer), relativeSyncPath(doc.folder));
       const sub = [source, expired ? t.shareExpired : t.minutesLeft(minutes), doc.stale ? t.shareStale : ''].filter(Boolean).join(' · ');
       return h('button', {
-        class: `fb-row${isCurrent ? ' current' : ''}${expired ? ' expired' : ''}${doc.stale ? ' stale' : ''}`,
+        class: `fb-row${isCurrent ? ' current' : ''}${isOpening ? ' is-opening' : ''}${expired ? ' expired' : ''}${doc.stale ? ' stale' : ''}`,
         type: 'button', role: 'listitem', title: sub, 'data-share-id': doc.docId,
         'aria-disabled': expired ? 'true' : null, disabled: Boolean(opening), onclick: () => chooseShared(doc),
       },
       h('span', { class: `fb-badge ${kind}`, text: t.badge[kind] }),
-      h('span', { class: 'fb-text' }, h('span', { class: 'fb-name', text: doc.name }), h('span', { class: 'fb-sub', text: sub })),
-      expired ? null : h('span', { class: 'fb-tag fb-share-badge', text: mode === 'editable' ? t.editable : t.readOnly }));
+      h('span', { class: 'fb-text' },
+        h('span', { class: 'fb-name' }, ...highlightName(doc.name, words)),
+        h('span', { class: 'fb-sub', text: sub })),
+      isOpening
+        ? h('span', { class: 'fb-tag is-opening-tag' }, h('span', { class: 'fb-spin', 'aria-hidden': 'true' }), t.opening)
+        : expired ? null : h('span', { class: `fb-tag fb-share-badge${mode === 'editable' ? ' is-edit' : ''}`, text: mode === 'editable' ? t.editable : t.readOnly }));
     });
     const lastCrumb = folder?.crumbs.at(-1);
-    section.replaceChildren(h('div', { class: 'fb-group', text: t.sharedTitle }), ...rows,
-      ...(lastCrumb ? [h('div', { class: 'fb-group', text: crumbLabel(lastCrumb, folder.crumbs.length - 1) })] : []));
+    const card = h('div', { class: 'fb-shared-card' },
+      h('div', { class: 'fb-group' }, svg(SHARE_DEV), t.sharedTitle),
+      ...rows);
+    section.replaceChildren(card,
+      ...(lastCrumb ? [h('div', { class: 'fb-group' }, svg(FOLDER), crumbLabel(lastCrumb, folder.crumbs.length - 1))] : []));
     if (focused) rows.find((row) => row.dataset.shareId === focused)?.focus({ preventScroll: true });
+  }
+
+  function renderSkeleton() {
+    const widths = ['62%', '74%', '54%', '68%', '48%'];
+    return h('div', { class: 'fb-skel-list', 'aria-label': T().loading },
+      ...widths.map((w) => h('div', { class: 'fb-skel-row' },
+        h('span', { class: 'fb-skel-ico' }),
+        h('span', { class: 'fb-skel-lines' },
+          h('span', { class: 'fb-skel-bar', style: `width:${w}` }),
+          h('span', { class: 'fb-skel-bar short' })))));
+  }
+
+  function resetFilters() {
+    query = '';
+    filterKind = 'all';
+    const search = panel.querySelector('.fb-search');
+    if (search) search.value = '';
+    const clr = panel.querySelector('.fb-clear');
+    if (clr) clr.hidden = true;
+    const kbd = panel.querySelector('.fb-kbd');
+    if (kbd) kbd.hidden = false;
+    renderTools();
+    renderList();
   }
 
   function renderList() {
@@ -386,6 +483,7 @@
     const note = panel.querySelector('.fb-note');
     const countEl = panel.querySelector('.fb-count');
     if (!list) return;
+    renderTools();
     const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
     const match = (text) => words.every((w) => text.toLowerCase().includes(w));
     const matchKind = (kind) => filterKind === 'all' || kind === filterKind;
@@ -394,36 +492,48 @@
 
     if (error) {
       if (countEl) countEl.textContent = '';
-      rows.push(h('div', { class: 'fb-msg error', text: error }));
+      rows.push(h('div', { class: 'fb-msg error' },
+        svg(ALERT),
+        h('span', { text: error }),
+        h('button', { type: 'button', class: 'small', text: t.retry, onclick: () => go(folder ? folder.dir : '', { fromHistory: true }) })));
     } else if (!folder || loading) {
       if (countEl) countEl.textContent = '';
-      rows.push(h('div', { class: 'fb-msg', text: t.loading }));
+      rows.push(renderSkeleton());
     } else {
       const folders = sortFolders(folder.folders.filter((f) => match(f.name)));
       const files = sortFiles(folder.files.filter((f) => matchKind(f.kind) && match(f.name)));
       if (countEl) countEl.textContent = t.counts(folders.length, files.length);
       if (!folders.length && !files.length) {
-        rows.push(h('div', { class: 'fb-msg', text: (words.length || filterKind !== 'all') ? t.noMatch : t.none }));
+        const filtered = Boolean(words.length || filterKind !== 'all');
+        rows.push(h('div', { class: 'fb-msg' },
+          svg(filtered ? SEARCH : FOLDER),
+          h('span', { text: filtered ? t.noMatch : t.none }),
+          filtered ? h('button', { type: 'button', class: 'small', text: t.clearFilter, onclick: resetFilters }) : null));
       }
       rows.push(...folders.map((f) => h('button', {
         class: 'fb-row fb-folder', type: 'button', role: 'listitem', title: f.path,
         disabled: Boolean(opening), onclick: () => go(f.path),
       },
       h('span', { class: 'fb-ficon' }, svg(FOLDER)),
-      h('span', { class: 'fb-text' }, h('span', { class: 'fb-name', text: f.name })),
-      h('span', { class: 'fb-chev' }, svg('M9 6l6 6-6 6')))));
+      h('span', { class: 'fb-text' }, h('span', { class: 'fb-name' }, ...highlightName(f.name, words))),
+      h('span', { class: 'fb-chev' }, svg(CHEV_R)))));
       rows.push(...files.map((f) => {
         const isCurrent = Boolean(current && !current.remote && current.path === f.display);
+        const isOpening = opening === f.path;
         const sub = [when(f.modifiedAt), size(f.size)].filter(Boolean).join(' · ');
         return h('div', { class: 'fb-item', role: 'listitem' },
           h('button', {
-            class: `fb-row${isCurrent ? ' current' : ''}`, type: 'button', title: f.display,
+            class: `fb-row${isCurrent ? ' current' : ''}${isOpening ? ' is-opening' : ''}`, type: 'button', title: f.display,
             disabled: Boolean(opening), onclick: () => choose(f),
           },
           h('span', { class: `fb-badge ${f.kind}`, text: t.badge[f.kind] }),
-          h('span', { class: 'fb-text' }, h('span', { class: 'fb-name', text: f.name }), h('span', { class: 'fb-sub', text: sub })),
-          opening === f.path ? h('span', { class: 'fb-tag', text: t.opening }) : isCurrent ? h('span', { class: 'fb-tag', text: t.open }) : null),
-          h('button', {
+          h('span', { class: 'fb-text' },
+            h('span', { class: 'fb-name' }, ...highlightName(f.name, words)),
+            h('span', { class: 'fb-sub', text: sub })),
+          isOpening
+            ? h('span', { class: 'fb-tag is-opening-tag' }, h('span', { class: 'fb-spin', 'aria-hidden': 'true' }), t.opening)
+            : isCurrent ? h('span', { class: 'fb-tag is-open', text: t.open }) : null),
+          isOpening ? null : h('button', {
             class: 'icon fb-reveal', type: 'button', title: t.reveal, 'aria-label': `${t.reveal}: ${f.name}`,
             onclick: () => reveal(f.path),
           }, svg(REVEAL)));
@@ -449,6 +559,8 @@
     if (search) search.value = '';
     const clr = panel.querySelector('.fb-clear');
     if (clr) clr.hidden = true;
+    const kbd = panel.querySelector('.fb-kbd');
+    if (kbd) kbd.hidden = false;
     renderNav();
     renderList();
     try {
@@ -567,7 +679,8 @@
   button.addEventListener('click', () => (isOpen() ? close() : open()), listenerOptions);
   document.addEventListener('visibilitychange', scheduleShared, listenerOptions);
   document.addEventListener('keydown', (e) => {
-    if (!isOpen()) return;
+    if (!isOpen() || e.isComposing) return;
+    const inInput = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
     if (e.key === 'Escape') {
       if (query) {
         e.preventDefault();
@@ -576,14 +689,49 @@
         if (search) search.value = '';
         const clr = panel.querySelector('.fb-clear');
         if (clr) clr.hidden = true;
+        const kbd = panel.querySelector('.fb-kbd');
+        if (kbd) kbd.hidden = false;
+        renderList();
+        return;
+      }
+      if (filterKind !== 'all') {
+        e.preventDefault();
+        filterKind = 'all';
+        renderTools();
         renderList();
         return;
       }
       if (P.doc) { e.preventDefault(); close(); }
       return;
     }
-    const inInput = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
-    if (!inInput && e.altKey && e.key === 'ArrowLeft' && histIndex > 0) {
+    if (!inInput && !e.metaKey && !e.ctrlKey && !e.altKey && e.key === '/') {
+      const search = panel.querySelector('.fb-search');
+      if (search) { e.preventDefault(); search.focus(); search.select(); }
+      return;
+    }
+    if (!e.altKey && !e.metaKey && !e.ctrlKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      const items = [...panel.querySelectorAll('.fb-list .fb-row:not([disabled])')];
+      if (!items.length) return;
+      if (e.target && e.target.classList && e.target.classList.contains('fb-search')) {
+        if (e.key === 'ArrowDown') { e.preventDefault(); items[0].focus(); }
+        return;
+      }
+      const idx = items.indexOf(document.activeElement);
+      if (idx >= 0) {
+        e.preventDefault();
+        const next = idx + (e.key === 'ArrowDown' ? 1 : -1);
+        if (next < 0) panel.querySelector('.fb-search')?.focus();
+        else if (next < items.length) items[next].focus();
+      } else if (!inInput && e.key === 'ArrowDown') {
+        e.preventDefault();
+        items[0].focus();
+      }
+      return;
+    }
+    if (!inInput && !e.metaKey && !e.ctrlKey && !e.altKey && e.key === 'Backspace' && folder && folder.parent && !loading) {
+      e.preventDefault();
+      go(folder.parent);
+    } else if (!inInput && e.altKey && e.key === 'ArrowLeft' && histIndex > 0) {
       e.preventDefault();
       goBack();
     } else if (!inInput && e.altKey && e.key === 'ArrowUp' && folder && folder.parent) {

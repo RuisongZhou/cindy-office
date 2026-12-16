@@ -159,7 +159,7 @@ async function open(params) {
     if (!file.model.units.some((unit) => unit.id === unitId)) fail('INVALID_ARGS', 'editorUnknownUnit');
     await withIndex((index) => {
       if (!existing) docId = Object.keys(index).find(id => index[id].sessionId === sessionId && index[id].path === source.path) || docId;
-      index[docId] = { ...(index[docId] || record), editor, lastUnitId: unitId, lastUsed: Date.now(), mtimeMs: file.stat.mtimeMs, size: file.stat.size };
+      index[docId] = { ...(index[docId] || record), editor, lastUnitId: unitId, lastSectionId: params.unitId || record.lastSectionId || unitId, lastUsed: Date.now(), mtimeMs: file.stat.mtimeMs, size: file.stat.size };
       const mine = Object.entries(index).filter(([, r]) => r.sessionId === sessionId).sort((a, b) => b[1].lastUsed - a[1].lastUsed);
       for (const [id] of mine.slice(MAX_DOCS_PER_SESSION)) delete index[id];
     });
@@ -201,7 +201,7 @@ function state(params) {
       docId: params.docId, name: record.name, path: record.display, kind: record.editor,
       editing: file.file === record.editPath ? record.editDisplay : null,
       saveTo: { name: path.basename(target), path: path.join(path.dirname(record.display), path.basename(target)), exists: file.file === record.editPath },
-      lastUnitId, units: view ? file.model.views : file.model.units, ...(view ? { sections: file.model.units } : {}),
+      lastUnitId, ...(view ? { version: file.version, lastSectionId: record.lastSectionId || record.lastUnitId } : {}), units: view ? file.model.views : file.model.units, ...(view ? { sections: file.model.units } : {}),
       requests, undo: latest ? { id: latest.id, unitId: latest.unitId } : null,
     };
   });
@@ -212,7 +212,7 @@ function unit(params) {
     const file = await load(record);
     const model = getUnit(file, params.unitId || record.lastUnitId, params.range, viewOptions(params));
     if (params.remember) await patchRecord(params.docId, {
-      lastUnitId: model.id, lastUsed: Date.now(), mtimeMs: file.stat.mtimeMs, size: file.stat.size,
+      lastUnitId: model.id, lastSectionId: params.unitId || model.id, lastUsed: Date.now(), mtimeMs: file.stat.mtimeMs, size: file.stat.size,
     });
     return model;
   });

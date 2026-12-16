@@ -331,6 +331,9 @@ async function renderRecord(record, page, tick, withImage, options = {}) {
   const info = await pdf.inspect(pdfDoc.file);
   if (!info.pageCount) throw new OfficeError('RENDER_FAILED', t('noPages'));
   const current = Math.min(Math.max(1, Number.isInteger(page) ? page : 1), info.pageCount);
+  const pdfRenderer = pdfDoc.renderer || (record.family === 'pdf'
+    ? (eng.poppler ? `Poppler ${eng.poppler.version || ''}`.trim() : eng.quicklook ? 'QuickLook' : 'PDF')
+    : undefined);
   const view = {
     name: record.name,
     path: record.display,
@@ -342,7 +345,7 @@ async function renderRecord(record, page, tick, withImage, options = {}) {
     labels: await pageLabels(source, info.pageCount),
     modifiedAt: new Date(stat.mtimeMs).toISOString(),
     revision: fileRevision(stat),
-    renderer: pdfDoc.renderer,
+    renderer: pdfRenderer,
   };
   if (withImage) view.image = await previewImage(eng, pdfDoc, info, current, tick, record.family, options);
   return { view, stat: { mtimeMs: stat.mtimeMs, size: stat.size } };

@@ -86,12 +86,26 @@ the same OS account is outside this boundary.
   so the files of one editor share their variables.
 - `shared/editor-kit.js`: helpers both editors use (`h` for DOM nodes, the word-level diff).
 
+Standalone tool-result cards use `presentation_ui` on the task computer. Clicking the card
+opens a full-screen editor for that file on the viewing desktop. A paragraph group, sheet or
+thumbnail selects the starting location. A `slide-card` opens the Office sidebar via
+`cindy.ui.open` where that entry is available. Inline-only clients retain the summary or
+slide preview. Include the exact input path once in the reply.
+
+`embed-shell.js` serializes display changes independently of writes. It stops SDK sizing
+in full screen and saves drafts on blur, when the page becomes hidden and on exit. The
+editor stays mounted until the write succeeds. A timeout leaves delivery uncertain, so
+manual retry checks the saved unit or slide before writing. Remote viewers can lose
+the page immediately when the host window disappears. Only a confirmed save survives
+page destruction. File downloads require the host's downloadFile capability.
+
 ## Building and checking
 
 ```sh
 node scripts/build.cjs   # regenerate main.js and ui/editor.html
 node test/smoke.cjs      # core flows end to end (add --no-render to skip rendering checks)
 node test/safety.cjs     # indexed paths, task write checks, PPT copy publishing and panel adoption
+node test/sync.cjs --cards  # Chrome card tests with playwright-core on NODE_PATH
 node test/sync.cjs       # device sync, including observed changes to source-task permissions
 ```
 

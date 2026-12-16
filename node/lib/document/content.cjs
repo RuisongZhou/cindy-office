@@ -834,13 +834,14 @@ function open(entries, kind) {
         const view = viewOf(id);
         unit = { id: view.id, label: view.label, start: view.start };
         end = view.end;
-        extra = { units: view.units.map((u) => ({ id: u.id, label: u.label, start: u.start + 1, end: u.end })) };
+        extra = { paragraphCount: model.paragraphs.length, units: view.units.map((u) => ({ id: u.id, label: u.label, start: u.start + 1, end: u.end })) };
       }
       const paragraphs = model.paragraphs.slice(unit.start, end);
       content = { items: paragraphs.map((p, i) => ({ id: 'p' + (unit.start + i + 1), value: p.value, editable: p.editable })) };
     } else {
       sheetData = readSheet(model, unit, range, options);
       content = sheetData.view;
+      if (options.view) extra.sheets = units;
     }
     const size = content.items.reduce((total, item) => total + Buffer.byteLength(item.value), 0);
     const maxText = options.view ? MAX_VIEW_WINDOW_TEXT : MAX_WINDOW_TEXT;

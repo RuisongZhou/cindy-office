@@ -205,7 +205,7 @@
       "description": "报告这台电脑可用的 Office 引擎（macOS/Windows 上的 Microsoft Word、Excel、PowerPoint，内置 OfficeCLI，Poppler，macOS QuickLook）及其版本和路径。只读。"
     },
     "presentation_open": {
-      "description": "为任务工作目录中的 .pptx 准备带文件名、页数和缩略图的卡片。如果用户的客户端显示编辑入口，可在 Office 侧栏打开演示文稿、编辑幻灯片文字并审核 presentation_propose_slide_edit 生成的建议。请在回复中写一次准确的 input 路径。客户端提供文件入口时，用户可尝试用它打开或下载。生成演示文稿后，或和用户一起编辑时使用。修改保存为独立副本（<文件名>.edited.pptx）。",
+      "description": "为任务工作目录中的 .pptx 准备带文件名、页数和缩略图的卡片。在支持编辑的客户端，点选卡片可全屏打开编辑器，有侧栏入口时可在 Office 侧栏打开。点击缩略图可定位到该页、编辑文字并审核 presentation_propose_slide_edit 生成的建议。请在回复中写一次准确的 input 路径。客户端提供文件入口时，用户可尝试用它打开或下载。生成演示文稿后，或和用户一起编辑时使用。修改保存为独立副本（<文件名>.edited.pptx）。",
       "parameters": {
         "/properties/input": {
           "description": ".pptx 路径，相对任务工作目录，或工作目录内的绝对路径（.ppt / .odp 先用 document_convert 转换）。"
@@ -265,7 +265,7 @@
       "description": "处理 Office 演示文稿卡片和侧栏编辑器的操作，仅 Office 页面可调用。"
     },
     "document_open": {
-      "description": "为 .docx 或 .xlsx 准备 Office 文件卡片。如果用户的客户端显示编辑入口，可打开任务侧栏编辑器。请在回复中写一次准确的 input 路径。客户端提供文件入口时，用户可尝试用它打开或下载。Word 支持段落文字，Excel 支持普通单元格值和公式。修改保存为独立副本。PowerPoint 请使用 presentation_open。"
+      "description": "为 .docx 或 .xlsx 准备 Office 文件卡片。在支持编辑的客户端，点选卡片可全屏打开编辑器，有侧栏入口时可在 Office 侧栏打开。点击段落组或工作表可直接定位。请在回复中写一次准确的 input 路径。客户端提供文件入口时，用户可尝试用它打开或下载。Word 支持段落文字，Excel 支持普通单元格值和公式。修改保存为独立副本。PowerPoint 请使用 presentation_open。"
     },
     "document_read_section": {
       "description": "读取 Office 侧栏中一组 Word 段落或一块 Excel 单元格。给出 request_id 时读取用户发出请求的原始快照和修改要求。否则传 input，可另传 unit_id 和 range。结果包含可编辑状态、文本编号和版本。"

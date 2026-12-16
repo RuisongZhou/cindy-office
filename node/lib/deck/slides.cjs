@@ -124,7 +124,8 @@ async function slideDetail(params) {
   const deck = await loadDeck(record);
   const slide = pptx.findSlide(deck.info, params.slideId);
   if (params.remember) await updateRecord(params.docId, { lastSlideId: slide.slideId, ...(slide.page ? { lastPage: slide.page } : {}) });
-  return { ...pptx.slideModel(deck.files, deck.info, slide), count: deck.info.slides.length };
+  const model = pptx.slideModel(deck.files, deck.info, slide, true);
+  return { ...model, count: deck.info.slides.length };
 }
 
 /** Small images of the visible slides (Microsoft Office PDF when available, else OfficeCLI SVG). */

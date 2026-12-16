@@ -418,7 +418,7 @@ function applyStyleToParagraphXml(paraXml, style) {
  * box is the bounding rectangle as fractions of the slide, or null when the position is unknown.
  * An oblique rectangle also carries its four transformed corners as quad.
  */
-function slideModel(files, info, slide) {
+function slideModel(files, info, slide, fingerprints = false) {
   const src = files.get(slide.part);
   const doc = xml.parse(src);
   const root = xml.kid(doc, 'p:sld');
@@ -462,6 +462,7 @@ function slideModel(files, info, slide) {
       const locked = special || hasInlineSpecial(txBody);
       const style = shapeStyleOf(txBody, (level) => inheritedRunStyle(files, slide.part, ph, level, txBody));
       const shape = { id, name, role, editable: !locked && !!id && role !== 'footer', paragraphs, style, ...geometry };
+      if (fingerprints) shape.fingerprint = crypto.createHash('sha256').update(src.slice(txBody.start, txBody.end)).digest('hex');
       if (locked) shape.reason = 'special';
       else if (role === 'footer') shape.reason = 'footer';
       if (animated.has(id)) shape.fixedParagraphs = true;

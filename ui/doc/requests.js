@@ -29,6 +29,7 @@ async function sendAsk(custom) {
   const targetId = custom ? (custom.targetId || null) : (composer && composer.targetId) || null;
   const validTarget = targetId && itemById(targetId) && itemById(targetId).editable ? targetId : null;
 
+  const valid = P.guardEdit();
   asking = true;
   renderAiDock();
   status(T.sending, false, null, 0);
@@ -42,6 +43,7 @@ async function sendAsk(custom) {
       instruction,
       ...(validTarget ? { targetId: validTarget } : {}),
     });
+    if (!valid()) return;
     if (!custom) composer = null;
     status('');
     if (!r.sent && r.fallback) {
@@ -50,13 +52,16 @@ async function sendAsk(custom) {
     }
     focusRequestId = r.request.requestId;
     await loadState();
+    if (!valid()) return;
     renderAll();
     schedulePoll();
   } catch (error) {
+    if (!valid()) return;
     if (error && error.code === 'VERSION_CONFLICT') {
       status(error.message, true);
       if (!dirtyItemCount()) {
         await loadState().catch(() => {});
+        if (!valid() || dirtyItemCount()) return;
         await loadUnit(currentUnitId, isExcel() ? currentRange : undefined, { remember: false });
       } else {
         externalChanged = true;
@@ -99,24 +104,37 @@ async function resolveRequest(r, action) {
       if (!ok) return;
     }
   }
+  const valid = P.guardEdit();
+  const unchanged = P.guardEdit(true);
   resolvingIds.add(r.requestId);
   renderAiDock();
   if (action === 'apply') status(T.applying, false, null, 0);
   try {
     await P.ask('doc-resolve', { docId: docIdOf(), requestId: r.requestId, action });
+    if (!valid()) return;
     fallbacks.delete(r.requestId);
     await loadState();
+    if (!valid()) return;
     if (action === 'apply') {
+      if (!unchanged()) {
+        externalChanged = true;
+        renderAll();
+        status(T.externalDirty);
+        return;
+      }
       clearAllDrafts();
       const targetRange = isExcel() ? (rangeContains(currentRange, r.range) ? currentRange : (r.range || currentRange)) : undefined;
       await loadUnit(r.unitId, targetRange, { remember: true });
+      if (!valid()) return;
       status(T.applied(scopeText(r.unitId, r.range)), false, docState && docState.undo ? { label: T.undo, run: undo } : null);
     } else {
       renderAll();
       status(T.discarded);
     }
   } catch (error) {
+    if (!valid()) return;
     await loadState().catch(() => {});
+    if (!valid()) return;
     renderAll();
     status((error && error.message) || P.t.failed, true);
   } finally {
@@ -173,14 +191,14 @@ function stateSignature(s) {
 
 function schedulePoll() {
   clearTimeout(pollTimer);
-  if (!active || !docState || document.visibilityState !== 'visible' ||
+  if (!active || P.embed?.editing === false || !docState || document.visibilityState !== 'visible' ||
       !(docState.requests || []).some((r) => r.status === 'waiting' && !isStuckPhase(phaseOf(r)))) return;
   pollTimer = setTimeout(pollNow, 4000);
 }
 
 async function pollNow() {
   clearTimeout(pollTimer);
-  if (!active || !docState) return;
+  if (!active || P.embed?.editing === false || !docState) return;
   if (document.visibilityState !== 'visible') {
     schedulePoll();
     return;
@@ -206,7 +224,7 @@ async function pollNow() {
 }
 
 function refreshVisible() {
-  if (active && document.visibilityState === 'visible') pollNow();
+  if (active && P.embed?.editing !== false && document.visibilityState === 'visible') pollNow();
 }
 document.addEventListener('visibilitychange', refreshVisible);
 window.addEventListener('focus', refreshVisible);

@@ -15,6 +15,11 @@
       docs: 'Documents', pages: 'Go to page',
       saveTo: (name) => `Saved to: ${name}`, saveToNew: (path) => `${path} — created next to the original the first time you save`,
       reveal: /Mac/i.test(navigator.platform || navigator.userAgent) ? 'Show in Finder' : /Win/i.test(navigator.platform || navigator.userAgent) ? 'Show in Explorer' : 'Show in folder',
+      engineOffice: 'Local Office', engineOfficeTip: (name) => `Rendered by local Office (${name})`,
+      engineCli: 'OfficeCLI', engineCliTip: (name) => `Rendered by built-in ${name}`,
+      engineBuiltin: 'Built-in', engineBuiltinTip: 'Parsed directly by the built-in OOXML editor (without local Office or OfficeCLI)',
+      enginePdf: 'PDF', enginePdfTip: (name) => `PDF rendered by ${name}`,
+      engineOtherTip: (name) => `Rendered by ${name}`,
       updated: 'Updated', missing: 'File not found.',
       notRunning: 'Office plugin unavailable.', failed: 'Could not load this page.',
       alt: (name, unit, i) => `${name}, ${unit} ${i}`,
@@ -30,6 +35,11 @@
       docs: '文档列表', pages: '跳转页面',
       saveTo: (name) => `保存到：${name}`, saveToNew: (path) => `${path}（第一次保存时在原文件旁创建）`,
       reveal: /Mac/i.test(navigator.platform || navigator.userAgent) ? '在访达中显示' : /Win/i.test(navigator.platform || navigator.userAgent) ? '在资源管理器中显示' : '打开所在目录',
+      engineOffice: '本地Office', engineOfficeTip: (name) => `由本地 Office 渲染（${name}）`,
+      engineCli: 'OfficeCLI', engineCliTip: (name) => `由内置 ${name} 渲染`,
+      engineBuiltin: '内置解析', engineBuiltinTip: '由插件内置 OOXML 直接解析并编辑（未调用本地 Office 或 OfficeCLI）',
+      enginePdf: 'PDF 渲染', enginePdfTip: (name) => `由 ${name} 渲染 PDF`,
+      engineOtherTip: (name) => `渲染引擎：${name}`,
       updated: '已更新', missing: '文件不存在。',
       notRunning: 'Office 插件无响应。', failed: '加载失败。',
       alt: (name, unit, i) => `${name} 第 ${i} ${unit}`,
@@ -45,9 +55,10 @@
   const channel = panel ? new BroadcastChannel('office-kit-remote-ppt') : embed ? null : new BroadcastChannel('office-kit-preview');
   const $ = (id) => document.getElementById(id);
   const els = {
-    docs: $('docs'), refresh: $('refresh'), meta: $('meta'), viewer: $('viewer'), stage: $('stage'), img: $('page'),
+    docs: $('docs'), docKind: $('docKind'), refresh: $('refresh'), meta: $('meta'), viewer: $('viewer'), stage: $('stage'), img: $('page'),
     empty: $('empty'), emptyTitle: $('emptyTitle'), emptyHint: $('emptyHint'), overlay: $('overlay'),
-    prev: $('prev'), next: $('next'), pageSelect: $('pageSelect'), zoomOut: $('zoomOut'), zoomFit: $('zoomFit'), zoomIn: $('zoomIn'),
+    prev: $('prev'), next: $('next'), pageSelect: $('pageSelect'), engineBadge: $('engineBadge'),
+    zoomOut: $('zoomOut'), zoomFit: $('zoomFit'), zoomIn: $('zoomIn'),
     status: $('status'),
   };
 
@@ -175,13 +186,110 @@
     name.textContent = t.saveTo(saveInfo.saveTo.name);
     name.title = saveInfo.saveTo.exists ? saveInfo.saveTo.path : t.saveToNew(saveInfo.saveTo.path);
     const button = $('saveToReveal');
-    button.textContent = t.reveal;
+    if (embed?.standalone) button.hidden = !embed.local;
+    const label = $('saveToRevealLabel');
+    if (label) label.textContent = t.reveal;
+    else button.textContent = t.reveal;
     button.title = t.reveal;
+    button.setAttribute('aria-label', t.reveal);
   }
   if ($('saveToReveal')) $('saveToReveal').onclick = async () => {
     if (!saveInfo) return;
     try { await ask('reveal-save', { docId: saveInfo.docId }); } catch (error) { setStatus((error && error.message) || t.failed, true); }
   };
+
+  function docTypeBadge(d) {
+    if (!d) return null;
+    if (d.editor === 'word' || d.family === 'writer') return { cls: 'word', text: 'W' };
+    if (d.editor === 'excel' || d.family === 'calc') return { cls: 'excel', text: 'X' };
+    if (d.family === 'impress') return { cls: 'ppt', text: 'P' };
+    if (d.family === 'pdf') return { cls: 'pdf', text: 'PDF' };
+    const ext = String(d.name || d.path || '').toLowerCase().match(/\.([a-z0-9]+)$/)?.[1] || '';
+    if (['pptx', 'pptm', 'ppt', 'potx', 'ppsx'].includes(ext)) return { cls: 'ppt', text: 'P' };
+    if (['docx', 'docm', 'doc', 'dotx', 'rtf'].includes(ext)) return { cls: 'word', text: 'W' };
+    if (['xlsx', 'xlsm', 'xls', 'xltx', 'xlsb'].includes(ext)) return { cls: 'excel', text: 'X' };
+    if (ext === 'pdf') return { cls: 'pdf', text: 'PDF' };
+    return null;
+  }
+
+  function renderDocKind(d) {
+    const el = els.docKind;
+    if (!el) return;
+    const badge = docTypeBadge(d);
+    if (!badge) { el.hidden = true; return; }
+    el.hidden = false;
+    el.className = `doc-kind ${badge.cls}`;
+    el.textContent = badge.text;
+  }
+
+  // ------------------------------------------------------------------ engine status badge
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  function engineIcon(kind) {
+    const svg = document.createElementNS(SVG_NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    const add = (tag, attrs) => {
+      const el = document.createElementNS(SVG_NS, tag);
+      for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+      svg.append(el);
+    };
+    if (kind === 'office') {
+      add('rect', { x: '3', y: '4', width: '18', height: '12', rx: '2' });
+      add('path', { d: 'M8 20h8M12 16v4' });
+    } else if (kind === 'officecli') {
+      add('rect', { x: '3', y: '4', width: '18', height: '16', rx: '2' });
+      add('path', { d: 'M8 10l3 2.5L8 15M13 15h3' });
+    } else if (kind === 'builtin') {
+      add('path', { d: 'M12 3l9 4.5-9 4.5-9-4.5L12 3zM3 12l9 4.5 9-4.5M3 16.5l9 4.5 9-4.5' });
+    } else {
+      add('path', { d: 'M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z' });
+      add('path', { d: 'M14 3v5h5' });
+    }
+    return svg;
+  }
+
+  function describeEngine(d) {
+    if (!d) return null;
+    const raw = typeof d.renderer === 'string' ? d.renderer.trim() : '';
+    if (raw) {
+      if (/^Microsoft\b/i.test(raw)) return { kind: 'office', label: t.engineOffice, tip: t.engineOfficeTip(raw) };
+      if (/^OfficeCLI\b/i.test(raw)) return { kind: 'officecli', label: t.engineCli, tip: t.engineCliTip(raw) };
+      if (/^Poppler\b/i.test(raw)) return { kind: 'pdf', label: 'Poppler', tip: t.enginePdfTip(raw) };
+      if (/^QuickLook\b/i.test(raw)) return { kind: 'pdf', label: 'QuickLook', tip: t.enginePdfTip(raw) };
+      if (/^PDF\b/i.test(raw)) return { kind: 'pdf', label: t.enginePdf, tip: t.enginePdfTip(raw) };
+      return { kind: 'other', label: raw, tip: t.engineOtherTip(raw) };
+    }
+    if (d.editor === 'word' || d.editor === 'excel') {
+      return { kind: 'builtin', label: t.engineBuiltin, tip: t.engineBuiltinTip };
+    }
+    if (d.family === 'pdf') {
+      return { kind: 'pdf', label: t.enginePdf, tip: t.enginePdf };
+    }
+    return null;
+  }
+
+  let lastEngineKey = '';
+  function renderEngineBadge(d) {
+    const el = els.engineBadge;
+    if (!el) return;
+    const info = describeEngine(d);
+    if (!info) {
+      el.hidden = true;
+      lastEngineKey = '';
+      return;
+    }
+    const key = `${info.kind}|${info.label}|${info.tip}`;
+    el.hidden = false;
+    if (key === lastEngineKey) return;
+    lastEngineKey = key;
+    el.className = `engine-badge is-${info.kind}`;
+    el.title = info.tip;
+    el.setAttribute('aria-label', info.tip);
+    const label = document.createElement('span');
+    label.className = 'eb-label';
+    label.textContent = info.label;
+    el.replaceChildren(engineIcon(info.kind), label);
+  }
 
   // ------------------------------------------------------------------ rendering
 
@@ -263,6 +371,8 @@
       els.meta.textContent = '';
       els.pageSelect.replaceChildren();
     }
+    renderDocKind(doc);
+    renderEngineBadge(doc);
     document.body.classList.toggle('single-page', Boolean(doc && doc.pageCount <= 1));
     const ready = Boolean(doc) && !busy;
     els.docs.disabled = busy || docs.length <= 1;
@@ -315,7 +425,7 @@
     } catch (error) {
       if (mine !== seq) return false;
       if (error.code === 'PREVIEW_EXPIRED' || error.code === 'NOT_FOUND') await refreshList();
-      setStatus(error.message || t.failed, true);
+      if (mine === seq && !(embed?.standalone && opts.keepStatus && els.status.textContent)) setStatus(error.message || t.failed, true);
       return false;
     } finally {
       if (mine === seq) setBusy(false);
@@ -323,7 +433,9 @@
   }
 
   async function refreshList() {
+    const valid = embed?.editing ? guardEdit() : null;
     const state = await ask('state', {});
+    if (valid && !valid()) return state;
     docs = state.docs || [];
     if (doc && !docs.some((d) => d.docId === doc.docId)) {
       doc = null;
@@ -353,13 +465,15 @@
     await loadPage(docId, page, { refresh: fromAi, announce: false });
   }
 
+  let installed = false;
   function installEditors() {
     const documents = window.OfficeDocumentEditor;
-    if (!documents) return;
+    if (!documents || installed) return;
+    installed = true;
     const slides = { ...hooks };
     let editor = slides;
     for (const name of ['active', 'close', 'chrome', 'step', 'select', 'reload', 'fileChanged',
-      'leave', 'locale', 'relayout']) {
+      'leave', 'locale', 'relayout', 'cardDraft', 'cardLocation', 'resumeCard']) {
       hooks[name] = (...args) => editor[name]?.(...args);
     }
     hooks.open = async (summary, options) => {
@@ -384,7 +498,7 @@
   async function start() {
     if (embed) {
       await embed.ready;
-      if (embed.kind === 'summary-card') return;
+      if (embed.standalone || embed.kind === 'summary-card') return;
       session = embed.transport.session;
     }
     return startup ||= startView();
@@ -437,11 +551,16 @@
   async function checkFile() {
     if (!doc || busy || checking || document.visibilityState !== 'visible') return;
     checking = true;
+    const checked = doc.docId;
+    const valid = guardEdit(true);
+    const stale = () => embed?.standalone && (!valid() || doc?.docId !== checked);
     try {
       const result = await ask('check', { docId: doc.docId });
+      if (stale()) return;
       if (!result.exists) setStatus(t.missing, true);
       else if (result.changed && !busy) {
         await new Promise((r) => setTimeout(r, 1200)); // let a burst of writes settle
+        if (stale()) return;
         if (hooks.active && hooks.active()) await hooks.fileChanged();
         else await loadPage(doc.docId, doc.page, { refresh: true, announce: true });
       }
@@ -450,7 +569,7 @@
   }
   if (!embed) setInterval(checkFile, 4000);
   else window.addEventListener('focus', () => {
-    if (embed.kind === 'sidebar') checkFile();
+    if (embed.kind === 'sidebar' || embed.editing) checkFile();
   });
 
   // ------------------------------------------------------------------ controls
@@ -513,11 +632,23 @@
     scrollTimer = setTimeout(() => els.viewer.classList.remove('is-scrolling'), 2000);
   }, { passive: true });
 
+  // The same document can be reopened while an earlier async operation
+  // is pending. Only the originating card turn and input revision may render it.
+  function guardEdit(body = false) { return embed?.guard?.(body) || (() => true); }
+
   window.OfficePreview = {
+    guardEdit,
     hooks, session, els, ask, channelRequest, imageSrc, retryPreview, setSaveLine, loadPage, openDoc, setStatus, setBusy, renderChrome, refreshList,
     get t() { return t; }, get lang() { return lang; }, get doc() { return doc; }, get docs() { return docs; },
     get busy() { return busy; }, clearDoc() { doc = null; els.img.hidden = true; renderChrome(); },
-    embed, loadLocale, start,
+    embed, loadLocale, start, installEditors,
+    cancelPage() {
+      ++seq;
+      setBusy(false);
+      zoom = 0;
+      applyZoom();
+      els.viewer.scrollTo(0, 0);
+    },
     /** The deck editor loads slide images itself; it reports the file shown so polling and the header keep working. */
     setDoc(next) { doc = next; renderChrome(); },
   };

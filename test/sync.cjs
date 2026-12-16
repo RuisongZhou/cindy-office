@@ -664,6 +664,10 @@ async function polling() {
 
 (async () => {
   try {
+    if (process.argv.includes('--cards')) {
+      await require('./cards.cjs')({ source, session, work });
+      return;
+    }
     if (process.argv.includes('--browser')) {
       await require('./sidebar.cjs')({ source, receiver, share, session, work, intercept: fn => { inboxIntercept = fn; } });
       process.exitCode = failures ? 1 : 0;

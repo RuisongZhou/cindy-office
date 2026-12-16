@@ -96,7 +96,7 @@ body.inline:not(.is-fullscreen){
 /* inline card grows with content and shows only the horizontal slide strip */
 html:has(body.inline),body.inline{height:auto}
 body.inline{display:block;overflow:visible}
-body.inline .bar.top,body.inline .meta,body.inline.deck .bar:not(.top),body.inline #zoomOut,body.inline #zoomIn,body.inline #zoomFit{display:none}
+body.inline .bar.top,body.inline .meta,body.inline .saveto,body.inline.deck .bar:not(.top),body.inline #slideInd,body.inline #engineBadge,body.inline .bar-tools,body.inline #deckAsk,body.inline #zoomOut,body.inline #zoomIn,body.inline #zoomFit{display:none}
 body.inline #viewer{max-height:none;min-height:112px;overflow:visible;border-top:0;border-bottom:0}
 body.inline #stage{padding:10px}
 body.inline #editor,body.inline.deck #editor,body.inline.deck #slides{display:none}
@@ -207,3 +207,25 @@ body.inline.deck #viewer{min-height:0}
 .snav.prev{left:8px}.snav.next{right:8px}
 .slide-strip.more-left .snav.prev,.slide-strip.more-right .snav.next{display:grid}
 @media (hover:hover){.slide-strip:not(:hover) .snav{opacity:0}}
+
+/* A failed save keeps the editor DOM intact, including a slide's text dialog. */
+body.inline:is(.card-preview,.document-card) .modal,body.inline.card-preview #slides,
+body.inline.card-preview #editor,body.inline.card-preview:has(.sbody) #viewer,
+body.switching > :not(#status){display:none}
+body.inline.can-expand.document-card{display:block;padding:0}
+body.inline.can-expand.document-card .eb-heading{padding:10px 12px;gap:10px}
+body.inline.can-expand.document-card .doc-strip{padding:8px 12px;border-top:1px solid var(--line-subtle)}
+body.inline.can-expand .eb-open .eb-open-label{display:inline}
+body.can-expand .preview .st{width:100%}
+body.inline #status:has(.continue-editing){padding:0}
+body.inline #status .continue-editing{
+  display:block;width:100%;height:auto;margin:0;padding:8px 12px;text-align:left;
+  white-space:normal;color:inherit;background:transparent;border:0;
+}
+body.inline #status .continue-editing:focus-visible{outline-offset:-2px}
+/* A measurement already queued by the SDK may run once after disconnect. */
+html:has(body.is-fullscreen.can-expand){height:100%!important}
+.shape-conflict{display:grid;gap:8px}
+.shape-conflict .latest-text{white-space:pre-wrap;overflow-wrap:anywhere;max-height:18vh;overflow:auto}
+.dialog.wide:has(.shape-conflict){max-height:95vh;overflow:auto}
+body.is-fullscreen.can-expand #slides .slide:last-child{min-height:60vh}

@@ -449,7 +449,7 @@
     },
     {
       "name": "presentation_open",
-      "description": "Prepare a card for a .pptx in the task's working folder with its file name, slide count and thumbnails. If the user's client shows an edit action, they can open the deck in the Office sidebar, edit slide text and review proposals from presentation_propose_slide_edit. Include the exact input path once in your reply. If the client offers a file action, the user can try opening or downloading the file there. Use after creating a deck or to work on one together. Changes save to a separate copy (<name>.edited.pptx).",
+      "description": "Prepare a card for a .pptx in the task's working folder with its file name, slide count and thumbnails. Where supported, users can select the card to open the full-screen editor or use the Office sidebar if offered. Click a thumbnail to edit that slide and review proposals from presentation_propose_slide_edit. Include the exact input path once in your reply. If the client offers a file action, the user can try opening or downloading the file there. Use after creating a deck or to work on one together. Changes save to a separate copy (<name>.edited.pptx).",
       "parameters": {
         "type": "object",
         "properties": {
@@ -553,7 +553,7 @@
     },
     {
       "name": "document_open",
-      "description": "Prepare an Office file card for a .docx or .xlsx. If the user's client shows an edit action, they can open the task sidebar editor. Include the exact input path once in your reply. If the client offers a file action, the user can try opening or downloading the file there. Word supports paragraph text and Excel supports ordinary cell values and formulas. Changes save to a separate edited copy. For PowerPoint use presentation_open.",
+      "description": "Prepare an Office file card for a .docx or .xlsx. Where supported, users can select the card to open the full-screen editor or use the Office sidebar if offered. Click a paragraph group or worksheet to go directly to it. Include the exact input path once in your reply. If the client offers a file action, the user can try opening or downloading the file there. Word supports paragraph text and Excel supports ordinary cell values and formulas. Changes save to a separate edited copy. For PowerPoint use presentation_open.",
       "parameters": {
         "type": "object",
         "properties": {

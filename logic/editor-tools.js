@@ -26,7 +26,7 @@ MODEL_TOOLS.presentation_open = async function (msg, args, ctx) {
     result: {
       content: [{ type: 'text', text: JSON.stringify(forModel) }],
       structuredContent: forModel,
-      _meta: { officeDeck: { docId: d.docId, name: d.name, path: d.path, slideCount: d.slideCount, title: d.title, editing: d.editing } },
+      _meta: { officeDeck: { ...(args.slide ? { slideId: d.slideId } : {}), docId: d.docId, name: d.name, path: d.path, slideCount: d.slideCount, title: d.title, editing: d.editing } },
     },
   };
 };
@@ -92,7 +92,7 @@ MODEL_TOOLS.document_open = async function (msg, args, ctx) {
   return { result: {
     content: [{ type: 'text', text: JSON.stringify(forModel) }],
     structuredContent: forModel,
-    _meta: { officeDocument: document },
+    _meta: { officeDocument: { ...document, requestedUnitId: args.unit_id || null } },
   } };
 };
 

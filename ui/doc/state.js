@@ -57,6 +57,8 @@ let externalChanged = false;
 let loadError = null;
 let loadingUnit = false;
 let saving = false;
+let checkVersion = false;
+let needsReload = false;
 let undoing = false;
 let exporting = false;
 let asking = false;
@@ -156,7 +158,7 @@ function dialogAsk(title, body, buttons) {
     dialog.classList.remove('wide');
     dialog.replaceChildren(
       h('p', { class: 't', text: title }),
-      h('p', { text: body }),
+      typeof body === 'string' ? h('p', { text: body }) : body,
       h('div', { class: 'actions' }, buttons.map((b) => h('button', {
         type: 'button',
         class: b.primary ? 'primary' : '',
@@ -186,7 +188,7 @@ async function copyText(text) {
 const docIdOf = () => (docState && docState.docId) || (P.doc && P.doc.docId);
 const isWord = () => (docState && docState.kind === 'word') || (currentUnit && currentUnit.kind === 'word');
 const isExcel = () => (docState && docState.kind === 'excel') || (currentUnit && currentUnit.kind === 'excel');
-const isWritable = () => Boolean(docState && !docState.readOnly);
+const isWritable = () => Boolean(docState && !docState.readOnly && !needsReload);
 // A file without a local task (global Office panel or shared from another computer).
 const isRemote = () => Boolean((docState && docState.remote) || (P.embed && P.embed.kind === 'remote-ppt'));
 // The global Office panel can still ask the AI: the plugin hands the file to a new task.
@@ -240,16 +242,13 @@ function valueOf(id) {
   return it ? it.value : '';
 }
 
-function dirtyItemCount() {
-  const ids = new Set(drafts.keys());
-  for (const id of formatDrafts.keys()) ids.add(id);
-  for (const id of cellStyleDrafts.keys()) ids.add(id);
-  return ids.size;
-}
+const dirtyItems = () => new Set([...drafts.keys(), ...formatDrafts.keys(), ...cellStyleDrafts.keys()]);
+const dirtyItemCount = () => dirtyItems().size;
 function isItemDirty(id) {
   return drafts.has(id) || formatDrafts.has(id) || cellStyleDrafts.has(id);
 }
 function clearAllDrafts() {
+  checkVersion = false;
   drafts.clear();
   formatDrafts.clear();
   cellStyleDrafts.clear();
@@ -258,6 +257,7 @@ function clearAllDrafts() {
 function setDraft(id, nextValue) {
   const it = itemById(id);
   if (!it || !it.editable) return;
+  P.embed?.changed?.();
   const normalized = String(nextValue ?? '');
   if (normalized === it.value) drafts.delete(id);
   else drafts.set(id, normalized);
