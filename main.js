@@ -1456,9 +1456,12 @@ const PAGE_OPS = {
 //
 // Navigation is retained so a newly mounted editor and an already open editor use the same target.
 const navTargets = new Map(); // sessionId -> { seq, at, docId, slideId, requestId? }
+// An open editor only follows a higher seq. Cindy stops this page after a few idle minutes while
+// the editor stays open, so seq starts from the clock: it keeps rising across restarts.
 let navSeq = 0;
 function navigate(sessionId, target) {
-  const navigation = { seq: ++navSeq, at: Date.now(), ...target };
+  navSeq = Math.max(navSeq + 1, Date.now());
+  const navigation = { seq: navSeq, at: Date.now(), ...target };
   navTargets.set(sessionId, navigation);
   void offerEditor(sessionId, navigation);
   return navigation;
@@ -1473,7 +1476,21 @@ const EDIT_BUTTON = 'edit-office-file';
 const TURN_BUTTON = 'edit-office-file-turn';
 const MAX_OFFERS = 50;
 const MAX_SEEN_FOOTERS = 512;
-const editorOffers = new Map(); // sessionId -> { target, name }
+// Cindy keeps showing a button after it stopped this idle page, and the click starts the page
+// again. What each button opens is therefore stored, or the click would only show the file list.
+const OFFER_STORAGE_KEY = 'office-kit-editor-offers';
+const editorOffers = new Map(readOffers()); // sessionId -> { target, name }
+
+function readOffers() {
+  try {
+    const stored = JSON.parse(localStorage.getItem(OFFER_STORAGE_KEY));
+    return stored.filter(([sessionId, offer]) => typeof sessionId === 'string' && typeof offer.name === 'string'
+      && /^[0-9a-f]{32}$/.test(offer.target.docId));
+  } catch { return []; } // nothing stored yet, or not readable
+}
+function storeOffers() {
+  try { localStorage.setItem(OFFER_STORAGE_KEY, JSON.stringify([...editorOffers])); } catch { /* kept until the page stops */ }
+}
 // The reply a button belongs to is not named by Cindy. A reply's footer is first reported once
 // the reply has finished, so the first new footer after an offer is the reply that made it.
 const footerSeen = new Map(); // sessionId -> Set(clientId) of reply footers already reported
@@ -1489,6 +1506,7 @@ async function offerEditor(sessionId, target) {
     editorOffers.delete(sessionId);
     editorOffers.set(sessionId, { target, name: doc.name });
     while (editorOffers.size > MAX_OFFERS) editorOffers.delete(editorOffers.keys().next().value);
+    storeOffers();
     const slot = turnButtons.get(sessionId);
     turnButtons.set(sessionId, { clientId: slot && slot.clientId, pending: true });
     while (turnButtons.size > MAX_OFFERS) turnButtons.delete(turnButtons.keys().next().value);
@@ -1502,21 +1520,22 @@ function fileKind(name) {
   return ext ? { pptx: 'PPT', docx: 'Word', xlsx: 'Excel' }[ext[1]] : 'Office';
 }
 
-function updateButton(id, state, target) {
+/** `build` gives the button's state. A page that just started first waits for the interface language. */
+function updateButton(id, build, target) {
   if (!cindy.ui || typeof cindy.ui.updateContribution !== 'function') return;
-  Promise.resolve(cindy.ui.updateContribution(id, () => state, target)).catch(() => {});
+  localeReady.then(() => cindy.ui.updateContribution(id, build, target)).catch(() => {});
 }
 
 function publishEditorOffer(sessionId) {
   const offer = editorOffers.get(sessionId);
-  if (offer) updateButton(EDIT_BUTTON, { title: t('editKind', fileKind(offer.name)), visible: true }, { sessionId });
+  if (offer) updateButton(EDIT_BUTTON, () => ({ title: t('editKind', fileKind(offer.name)), visible: true }), { sessionId });
 }
 
 function publishTurnButton(sessionId) {
   const offer = editorOffers.get(sessionId);
   const slot = turnButtons.get(sessionId);
   if (offer && slot && slot.clientId) {
-    updateButton(TURN_BUTTON, { title: t('editInSidebar', offer.name), visible: true }, { sessionId, clientId: slot.clientId });
+    updateButton(TURN_BUTTON, () => ({ title: t('editInSidebar', offer.name), visible: true }), { sessionId, clientId: slot.clientId });
   }
 }
 
@@ -1539,7 +1558,7 @@ function rememberFooters(consumers, assign) {
     const slot = turnButtons.get(sessionId);
     if (!slot || !slot.pending) continue;
     // One reply button per task: it moves to the newest reply that worked on a file.
-    if (slot.clientId && slot.clientId !== clientId) updateButton(TURN_BUTTON, { visible: false }, { sessionId, clientId: slot.clientId });
+    if (slot.clientId && slot.clientId !== clientId) updateButton(TURN_BUTTON, () => ({ visible: false }), { sessionId, clientId: slot.clientId });
     turnButtons.set(sessionId, { clientId, pending: false });
   }
 }
@@ -1638,9 +1657,12 @@ const UI_OPS = {
   'doc-export': (m) => documentWorker('export', m),
   'open-sidebar': async (m) => ({ target: navigate(m.session, await openEditorTarget(m)) }),
   // The editor's file picker: list the task folder's Office files, then open the one chosen.
-  // Without a folder, the list opens where the user last was on this computer (or the home folder).
+  // Without a folder, the list opens in the task's working folder.
   reveal: (m) => worker('office/reveal', { ctx: m.access, path: m.path }, m.reqId),
-  files: (m) => worker('office/list-dir', { ctx: m.access, dir: typeof m.path === 'string' ? m.path : '' }, m.reqId),
+  files: (m) => worker('office/list-dir', {
+    ctx: m.access, dir: typeof m.path === 'string' ? m.path : '',
+    ...(m.front !== undefined ? { front: m.front, seen: m.seen } : {}), // set by the global panel only
+  }, m.reqId),
   'open-file': async (m) => {
     const ext = typeof m.path === 'string' && m.path.length <= 4096 ? m.path.toLowerCase().match(/\.(pptx|docx|xlsx)$/) : null;
     if (!ext) throw new ToolError('INVALID_ARGS', t('unknownRequest'));
@@ -1723,6 +1745,26 @@ function panelTaskFor(docId) {
   return run;
 }
 
+/**
+ * The task in front in Cindy and its working folder on this computer, where the panel's file list
+ * starts. Null without one, or when the task runs on another computer. Both come from Cindy, never
+ * from the page.
+ */
+async function taskInFront() {
+  let sessionId;
+  try {
+    const peek = await cindy.taskView({ peek: true });
+    if (!peek || !peek.ok || !peek.sessionId) return null;
+    sessionId = peek.sessionId;
+    const target = await cindy.targets.resolve({ session: sessionId });
+    // A task's detail is its working folder; a companion's is its description.
+    if (target && target.kind === 'task' && target.detail) return { dir: target.detail, sessionId };
+  } catch { /* not a task Cindy describes, such as a companion's or a team worker's */ }
+  // Those are known once their AI has used an Office tool.
+  const seen = sessionId && syncContexts.get(sessionId);
+  return seen && seen.local && seen.workdir ? { dir: seen.workdir, sessionId } : null;
+}
+
 async function panelOperation(args) {
   const op = typeof args.op === 'string' && PANEL_OPS.has(args.op) ? args.op : null;
   if (!op) throw new ToolError('INVALID_ARGS', t('unknownRequest'));
@@ -1740,6 +1782,10 @@ async function panelOperation(args) {
   const access = { sessionId: session, workdir: home.dir, local: true, readOnly: false };
   const m = { session, access, reqId: `panel:${token()}` };
   for (const key of UI_FIELDS) if (args[key] !== undefined) m[key] = args[key];
+  if (op === 'files') {
+    m.front = await taskInFront();
+    if (typeof args.seen === 'string') m.seen = args.seen.slice(0, 4096);
+  }
   if (op === 'state') {
     const { docs } = await worker('office/panel-docs', { panelSession: PANEL_SESSION }, m.reqId);
     const editable = docs.filter((d) => d.editable).map(({ owner, ...doc }) => doc);

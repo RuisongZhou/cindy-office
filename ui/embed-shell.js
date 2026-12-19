@@ -537,17 +537,23 @@ let nativeEditor = false;
 let acceptedInput;
 let navigation = Promise.resolve();
 
+/** Move the open editor to a file the AI or the host points at, also from the file list. */
+function showTarget(target) {
+  navigation = navigation.then(async () => {
+    await P.start();
+    if (lifetime.signal.aborted || !await P.hooks.leave()) return;
+    window.OfficeFileBrowser?.close(); // it covers the editor
+    await P.openDoc(target.docId, undefined, true, target.slideId);
+    if (target.requestId) await P.hooks.proposal(target);
+  }).catch((error) => P.setStatus(error.message, true));
+}
+
 app.onhostcontextchanged = (changes) => {
   applyContext(!changes || changes.displayMode !== undefined);
   const target = ctx.cindy?.input;
   if (!nativeEditor || !target?.docId || target.seq === acceptedInput) return;
   acceptedInput = target.seq;
-  navigation = navigation.then(async () => {
-    await P.start();
-    if (lifetime.signal.aborted || !await P.hooks.leave()) return;
-    await P.openDoc(target.docId, undefined, true, target.slideId);
-    if (target.requestId) await P.hooks.proposal(target);
-  }).catch((error) => P.setStatus(error.message, true));
+  showTarget(target);
 };
 app.onteardown = async () => {
   clearTimeout(resultTimer);
@@ -574,12 +580,7 @@ function followNavigation(seen = 0) {
         const target = await call('nav', {}, undefined, 8000);
         if (target.docId && Number(target.seq) > Math.max(last, Number(acceptedInput) || 0)) {
           last = Number(target.seq);
-          navigation = navigation.then(async () => {
-            await P.start();
-            if (lifetime.signal.aborted || !await P.hooks.leave()) return;
-            await P.openDoc(target.docId, undefined, true, target.slideId);
-            if (target.requestId) await P.hooks.proposal(target);
-          }).catch((error) => P.setStatus(error.message, true));
+          showTarget(target);
         }
       } catch { /* the next check retries */ }
     }

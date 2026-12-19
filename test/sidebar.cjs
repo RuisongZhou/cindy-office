@@ -155,6 +155,7 @@ module.exports = async ({ source, receiver, share, session, work, intercept }) =
       await context.close();
     }
     await startupNavigation({ browser, errors, invoke, sidebarTarget });
+    await listFollowsAi({ browser, errors, invoke, sidebarTarget });
     assert.deepEqual(errors, []);
   } finally { await browser.close(); }
 };
@@ -185,6 +186,22 @@ async function startupNavigation({ browser, errors, invoke, sidebarTarget }) {
     console.log('ok   sidebar startup Summary -> 汇总 2', reviewProbe ? 'review probe' : 'open-sidebar target');
     await frame.page().close();
   }
+}
+
+/** The file list covers the editor: a file the AI opens meanwhile has to replace it. */
+async function listFollowsAi({ browser, errors, invoke, sidebarTarget }) {
+  const result = await invoke('document_open', { input: 'budget.xlsx', unit_id: 's1' });
+  const target = await sidebarTarget(result._meta.officeDocument.docId);
+  const frame = await openFrame({ browser, errors, invoke, result, options: { viewId: 'slide-editor', input: target } });
+  await frame.locator('#browse').click();
+  await frame.locator('.fb-row').first().waitFor();
+  await frame.waitForFunction(() => calls.some(c => c.op === 'nav'));
+  assert(await frame.locator('body.browsing').count(), 'the list stays until the AI opens a file');
+  await invoke('document_open', { input: 'sample-report.docx' });
+  await frame.locator('.de-pw').first().waitFor({ timeout: 6000 });
+  assert.equal(await frame.locator('body.browsing').count(), 0);
+  console.log('ok   file list gives way to a file the AI opens');
+  await frame.page().close();
 }
 
 async function sidebarHostTest(frame, input, original) {

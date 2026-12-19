@@ -362,11 +362,11 @@
           ...(folder.workdir ? [{ key: 'task', path: folder.workdir }] : []),
           { key: 'home', path: folder.home },
         ];
-    const shortcuts = panelKind() ? rawShortcuts.filter((s) => s.key !== 'task') : rawShortcuts;
     const chips = h('div', { class: 'fb-chips' },
-      ...shortcuts.map((s) => h('button', {
+      ...rawShortcuts.map((s) => h('button', {
         class: `fb-chip${folder.dir === s.path ? ' on' : ''}`, type: 'button', title: s.path,
-        disabled: loading, onclick: () => go(s.path),
+        // The panel stays while the user switches tasks: "Task" means the one in front by now.
+        disabled: loading, onclick: () => go(s.path, s.key === 'task' ? { seen: '' } : {}),
       }, svg(SHORTCUT_ICONS[s.key] || FOLDER), shortcutLabel(s.key))));
 
     const reload = h('button', {
@@ -548,7 +548,10 @@
     }
   }
 
-  /** List `dir`; without one, the folder the user was last in on this computer. */
+  /**
+   * List `dir`; without one, the task's working folder. `seen` (the global panel only) is the task
+   * folder shown so far: when the task in front has another one, the list goes there instead.
+   */
   async function go(dir, opts) {
     const options = opts || {};
     const mine = ++loadSeq;
@@ -564,7 +567,9 @@
     renderNav();
     renderList();
     try {
-      const data = await P.ask('files', dir ? { path: dir } : {});
+      const data = await P.ask('files', {
+        ...(dir ? { path: dir } : {}), ...(panelKind() && typeof options.seen === 'string' ? { seen: options.seen } : {}),
+      });
       if (mine !== loadSeq) return;
       folder = data;
       if (!options.fromHistory && data && data.dir) {
@@ -618,7 +623,21 @@
     });
   }
 
-  /** Show the list where the user left it (or in `targetDir`); read again each time, since files change. */
+  /** The panel came back into view: when another task is in front now, list that task's folder. */
+  async function followTask() {
+    if (!panelKind() || !isOpen() || !folder || loading || opening) return;
+    const mine = loadSeq;
+    const seen = folder.workdir || '';
+    try {
+      const { workdir } = await P.ask('files', { path: folder.dir });
+      if (mine === loadSeq && isOpen() && !opening && workdir && workdir !== seen) await go(folder.dir, { seen });
+    } catch { /* the list stays as it is */ }
+  }
+
+  /**
+   * Show the list: first in the task's working folder, then where the user left it (or in
+   * `targetDir`). Read again each time, since files change.
+   */
   function open(targetDir) {
     if (!enabled()) return;
     query = '';
@@ -626,8 +645,8 @@
     panel.hidden = false;
     render();
     scheduleShared();
-    const dir = typeof targetDir === 'string' && targetDir ? targetDir : (folder ? folder.dir : '');
-    return go(dir, { fromHistory: Boolean(!targetDir && folder && history[histIndex] === folder.dir) });
+    if (typeof targetDir === 'string' && targetDir) return go(targetDir);
+    return folder ? go(folder.dir, { seen: folder.workdir || '' }) : go('');
   }
 
   function close() {
@@ -677,7 +696,7 @@
 
   const listenerOptions = { signal: lifetime.signal };
   button.addEventListener('click', () => (isOpen() ? close() : open()), listenerOptions);
-  document.addEventListener('visibilitychange', scheduleShared, listenerOptions);
+  document.addEventListener('visibilitychange', () => { scheduleShared(); if (!document.hidden) followTask(); }, listenerOptions);
   document.addEventListener('keydown', (e) => {
     if (!isOpen() || e.isComposing) return;
     const inInput = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
@@ -767,7 +786,9 @@
       if (enabled() && !panelObserver && typeof IntersectionObserver === 'function') {
         // Cindy can hide a mounted sidebar tab without hiding the application window.
         panelObserver = new IntersectionObserver(([entry]) => {
-          panelVisible = entry.isIntersecting && entry.intersectionRatio > 0;
+          const shown = entry.isIntersecting && entry.intersectionRatio > 0;
+          if (shown && !panelVisible) followTask();
+          panelVisible = shown;
           scheduleShared();
         });
         panelObserver.observe(document.body);

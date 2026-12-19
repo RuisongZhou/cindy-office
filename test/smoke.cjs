@@ -52,9 +52,12 @@ const cindy = {
   },
   send: async (message) => results.get(message.callId)(message),
   onHostMessage: (fn) => { onHostMessage = fn; },
-  taskView: async () => ({ ok: true, sessionId: 'smoke' }),
+  taskView: async () => (front ? { ok: true, sessionId: front.sessionId } : { ok: false, errorCode: 'HOST_NOT_READY' }),
   targets: {
-    resolve: async ({ session: id }) => ({ kind: 'task', id }),
+    resolve: async ({ session: id }) => {
+      if (front && front.unavailable && front.sessionId === id) throw new Error('TARGET_UNAVAILABLE');
+      return { kind: (front && front.kind) || 'task', id, detail: front && front.sessionId === id ? front.detail : undefined };
+    },
     send: async (message) => { sent.push(message); return { delivery: 'queue' }; },
     get: async () => ({ found: false }),
   },
@@ -63,19 +66,25 @@ const cindy = {
     create: async (request) => { created.push(request); return { taskId: `panel-task-${created.length}`, revision: 1 }; },
   },
 };
+let front = { sessionId: 'smoke' }; // the task in front in Cindy
 const created = []; // tasks the logic page created (the global panel's AI requests)
 const sent = [];    // messages it added to tasks
 const channels = new Map(); // BroadcastChannel name -> the logic page's end
 const store = new Map();
-const logic = vm.createContext({
-  cindy, console, setTimeout, clearTimeout, TextEncoder, crypto: globalThis.crypto,
-  BroadcastChannel: class {
-    constructor(name) { this.name = name; this.replies = []; channels.set(name, this); }
-    postMessage(message) { this.replies.push(message); }
-  },
-  localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) },
-});
-vm.runInContext(fs.readFileSync(path.join(ROOT, 'main.js'), 'utf8'), logic, { filename: 'main.js' });
+/** Start the logic page; again, to stand for Cindy restarting it after it was stopped while idle. */
+const loadLogic = () => {
+  const context = vm.createContext({
+    cindy, console, setTimeout, clearTimeout, TextEncoder, crypto: globalThis.crypto,
+    BroadcastChannel: class {
+      constructor(name) { this.name = name; this.replies = []; channels.set(name, this); }
+      postMessage(message) { this.replies.push(message); }
+    },
+    localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) },
+  });
+  vm.runInContext(fs.readFileSync(path.join(ROOT, 'main.js'), 'utf8'), context, { filename: 'main.js' });
+  return context;
+};
+let logic = loadLogic();
 
 const session = { session_id: 'smoke', workdir: work, workdir_is_local: true, workdir_is_read_only: false };
 let callId = 0;
@@ -216,8 +225,10 @@ async function filePicker() {
   fs.mkdirSync(path.join(home, 'Desktop'), { recursive: true });
   fs.copyFileSync(path.join(work, 'sample-report.docx'), path.join(home, 'Docs', 'mine.docx'));
 
-  const first = await ui('file list: opens in the home folder', 'files', {});
-  check('file list: home folder first, with its folders', first.dir === home && first.folders.some((f) => f.name === 'Docs'), first);
+  const first = await ui('file list: opens in the task folder', 'files', {});
+  check('file list: task folder first, with its folders', first.dir === work && first.workdir === work && first.folders.some((f) => f.name === 'sub'), first);
+  const atHome = await ui('file list: home folder', 'files', { path: home });
+  check('file list: home folder listed, with its folders', atHome.dir === home && atHome.folders.some((f) => f.name === 'Docs'), atHome);
   check('file list: includes common folder shortcuts (task, desktop, home)',
     Array.isArray(first.shortcuts)
       && first.shortcuts.some((s) => s.key === 'task' && s.path === work)
@@ -228,10 +239,10 @@ async function filePicker() {
     task.folders.map((f) => f.name).join() === 'sub' && task.files.map((f) => f.name).sort().join() === 'budget.xlsx,deck.pptx,sample-report.docx', task);
   const sub = await ui('file list: sub-folder', 'files', { path: path.join(work, 'sub') });
   check('file list: sub-folder listed with a way up', sub.parent === work && sub.files.map((f) => f.name).join() === 'nested.xlsx', sub);
-  const again = await ui('file list: reopened', 'files', {});
-  check('file list: reopens in the last folder', again.dir === sub.dir, again);
+  const again = await ui('file list: opened again', 'files', {});
+  check('file list: opens in the task folder, not the last one', again.dir === work, again);
   fs.rmSync(path.join(work, 'sub'), { recursive: true });
-  const gone = await ui('file list: last folder removed', 'files', {});
+  const gone = await ui('file list: listed folder removed', 'files', { path: sub.dir });
   check('file list: falls back to the home folder', gone.dir === home && gone.fellBack === true, gone);
   const outside = await ui('file list: folder outside home and task refused', 'files', { path: sandbox });
   check('file list: shows the home folder instead', outside.dir === home, outside);
@@ -273,13 +284,51 @@ async function filePicker() {
     check(label, failed === expectError, data);
     return data;
   };
-  const listed = await panel('panel: file list', { op: 'files' });
-  check('panel: opens in the last folder', listed && listed.dir === gone.dir, listed);
+  const hasTask = (list, dir) => list.workdir === dir && list.shortcuts.some((s) => s.key === 'task' && s.path === dir);
+  const noTask = (list) => list.workdir === null && !list.shortcuts.some((s) => s.key === 'task');
+  const [projA, projB] = ['ProjA', 'ProjB'].map((name) => path.join(home, name));
+  fs.mkdirSync(path.join(projA, 'sub'), { recursive: true });
+  fs.mkdirSync(projB);
   const docs = await panel('panel: list Docs', { op: 'files', path: path.join(home, 'Docs') });
-  const reopened = await ui('task tab: reopens where the panel was', 'files', {});
-  check('task tab: same remembered folder as the panel', reopened.dir === docs.dir, reopened);
-  const saved = JSON.parse(fs.readFileSync(path.join(sandbox, 'home', 'Library', 'Caches', 'cindy-office-kit', 'file-list.json'), 'utf8'));
-  check('remembered folder kept in a file', saved.dir === docs.dir, saved);
+  const lastFile = path.join(sandbox, 'home', 'Library', 'Caches', 'cindy-office-kit', 'file-list.json');
+  check('remembered folder kept in a file', JSON.parse(fs.readFileSync(lastFile, 'utf8')).dir === docs.dir);
+  front = null;
+  const alone = await panel('panel: no task in front', { op: 'files' });
+  check('panel: without a task, opens in the last folder', alone.dir === docs.dir && noTask(alone), alone);
+  front = { sessionId: 'smoke' };
+  const away = await panel('panel: task folder outside home', { op: 'files' });
+  check('panel: a task folder outside home is not shown', away.dir === docs.dir && noTask(away), away);
+  front = { sessionId: 'remote', unavailable: true };
+  const remote = await panel('panel: task on another computer', { op: 'files', front: { dir: projA } });
+  check('panel: a task Cindy does not describe is skipped, whatever the page says', remote.dir === docs.dir && noTask(remote), remote);
+
+  front = { sessionId: 'task-a', detail: projA };
+  const inA = await panel('panel: task in front', { op: 'files' });
+  check('panel: opens in the folder of the task in front', inA.dir === projA && hasTask(inA, projA) && !inA.fellBack, inA);
+  const subA = await panel('panel: reopened with the same task', { op: 'files', path: path.join(projA, 'sub'), seen: projA });
+  check('panel: stays where the user was', subA.dir === path.join(projA, 'sub'), subA);
+  front = { sessionId: 'task-b', detail: projB };
+  const browsed = await panel('panel: browsing with another task in front', { op: 'files', path: projA });
+  check('panel: browsing is not redirected', browsed.dir === projA && hasTask(browsed, projB), browsed);
+  const inB = await panel('panel: reopened with another task in front', { op: 'files', path: subA.dir, seen: projA });
+  check('panel: moves to the other task, even when its folder is empty', inB.dir === projB && hasTask(inB, projB), inB);
+
+  // A chat without a project: Cindy's own folder for it, named after the task.
+  const chat = path.join(home, 'Library', 'dialogues', '2026-01-01', 'chat-1');
+  fs.mkdirSync(chat, { recursive: true });
+  front = { sessionId: 'chat-1', detail: chat };
+  const emptyChat = await panel('panel: chat without files', { op: 'files' });
+  check('panel: an empty chat folder is offered but not opened', emptyChat.dir === projB && hasTask(emptyChat, chat), emptyChat);
+  fs.copyFileSync(path.join(work, 'budget.xlsx'), path.join(chat, 'made.xlsx'));
+  const fullChat = await panel('panel: chat with a file', { op: 'files' });
+  check('panel: a chat folder with a file is opened', fullChat.dir === chat && fullChat.files.length === 1, fullChat);
+
+  // A companion: Cindy gives its description, the folder is known from its tool calls.
+  await tool('panel: a companion uses a tool', 'document_status', {}, false, { ...session, session_id: 'bot-1', workdir: projA });
+  front = { sessionId: 'bot-1', kind: 'bot', detail: projB };
+  const bot = await panel('panel: companion in front', { op: 'files' });
+  check('panel: opens in the companion\'s folder', bot.dir === projA, bot);
+  front = { sessionId: 'smoke' };
   const pick = docs.files.find((f) => f.name === 'talk.pptx');
   const deckDoc = await panel('panel: open a deck', { op: 'open-file', path: pick.path });
   const panelDeck = await panel('panel: deck state', { op: 'deck-state', docId: deckDoc.docId });
@@ -294,6 +343,47 @@ async function filePicker() {
   await panel('panel: showing a folder outside home refused', { op: 'reveal', path: sandbox }, true);
   await ui('task tab: showing a missing file refused', 'reveal', { path: path.join(home, 'nope.docx') }, true);
   await panel('panel: file outside home refused', { op: 'open-file', path: path.join(sandbox, 'outside.xlsx') }, true);
+}
+
+/** The "Edit" button outlives the logic page, which Cindy stops after a few idle minutes. */
+async function buttonAfterRestart() {
+  const buttons = [];
+  cindy.ui = { updateContribution: async (id, build, target) => { buttons.push({ id, ...build(), ...target }); return { ok: true }; } };
+  const context = { ...session, session_id: 'button' };
+  const nav = (label) => tool(label, 'presentation_ui', { op: 'nav' }, false, context);
+  const none = await nav('button: nothing opened yet');
+  check('button: no target before a file was opened', none.docId === undefined, none);
+  const opened = await tool('button: the AI opens a workbook', 'document_open', { input: 'budget.xlsx' }, false, context);
+  const { docId } = opened._meta.officeDocument;
+  const shown = async (kind) => {
+    for (let i = 0; i < 100 && !buttons.some((b) => b.id === 'edit-office-file' && b.title.includes(kind)); i++) await new Promise((resolve) => setTimeout(resolve, 20));
+  };
+  await shown('Excel');
+  check('button: shown above the input box', buttons.some((b) => b.id === 'edit-office-file' && b.visible && b.sessionId === 'button'), buttons);
+  const before = await nav('button: clicked');
+  logic = loadLogic();
+  const after = await nav('button: clicked after the page was stopped');
+  check('button: still opens that file', before.docId === docId && after.docId === docId && after.slideId === before.slideId, { before, after });
+  const next = await tool('button: the AI opens another file', 'document_open', { input: 'sample-report.docx' }, false, context);
+  const moved = await nav('button: an open editor asks where to go');
+  check('button: an editor left open follows the new file', moved.docId === next._meta.officeDocument.docId && moved.seq > before.seq, { before, moved });
+  // The page republishes its buttons as it starts, when Cindy has not told it the language yet.
+  const { request } = cindy;
+  await shown('Word');
+  buttons.length = 0;
+  cindy.request = () => new Promise((resolve) => setTimeout(() => resolve({ ok: true, context: { uiLocale: 'zh-CN' } }), 60));
+  cindy.ping = async () => ({ nativeUiConsumers: [] });
+  logic = loadLogic();
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  const titles = buttons.filter((b) => b.id === 'edit-office-file' && b.sessionId === 'button').map((b) => b.title);
+  check('button: shown again in the interface language', titles.length > 0 && titles.every((title) => title.includes('编辑 Word')), titles);
+  cindy.request = request;
+  delete cindy.ping;
+  store.set('office-kit-editor-offers', '{broken');
+  logic = loadLogic();
+  const broken = await nav('button: unreadable store');
+  check('button: an unreadable store only loses the target', broken.docId === undefined, broken);
+  delete cindy.ui;
 }
 
 async function msOfficeStaging() {
@@ -1126,6 +1216,7 @@ async function revealPackages() {
     await tool('path outside the task folder refused', 'presentation_open', { input: '../outside.pptx' }, true);
     await msOfficeStaging();
     await filePicker();
+    await buttonAfterRestart();
     await wordImages();
     await wordFormatting();
     await excelFormatting();

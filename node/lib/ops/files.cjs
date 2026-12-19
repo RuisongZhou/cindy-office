@@ -62,7 +62,8 @@ function folderToShow(dir, home, workdir) {
   return { dir: home, fellBack: typeof dir === 'string' && dir !== '' };
 }
 
-// The folder the list was last in, on this computer. A file, so it outlives restarts of Cindy.
+// The folder the list was last in, on this computer, for when no task folder can be shown. A file,
+// so it outlives restarts of Cindy.
 const lastFile = () => path.join(dirs().cache, 'file-list.json');
 async function lastFolder() {
   try { return JSON.parse(await fsp.readFile(lastFile(), 'utf8')).dir || ''; } catch { return ''; }
@@ -80,12 +81,34 @@ async function home() {
   return { result: { dir } };
 }
 
-/** List `params.dir`; without one, the folder the list was last in. */
+/** Whether the list would be empty in `dir`: no folders and no Office files. */
+async function nothingToPick(dir) {
+  const entries = await fsp.readdir(dir, { withFileTypes: true }).catch(() => []);
+  return !entries.some((entry) => !entry.name.startsWith('.') && !entry.name.startsWith('~$')
+    && (entry.isDirectory() || (entry.isFile() && EDITABLE[path.extname(entry.name).toLowerCase()])));
+}
+
+/**
+ * List `params.dir`; without one, start in the task's working folder. A task page lists for its own
+ * task. The global panel belongs to none and passes `front`, the task in front in Cindy (or null):
+ * its folder counts when it is in the home folder, the limit of what the panel shows. `seen` is the
+ * task folder the panel last showed: when another one is in front now, the list moves there.
+ * Without a task folder the list starts where it was last, or in the home folder.
+ */
 async function listDir(params) {
   const workdir = requireWorkdir(params.ctx);
   const home = homeDir();
   if (!home) throw new Error('No home folder');
-  const wanted = typeof params.dir === 'string' && params.dir ? params.dir : await lastFolder();
+  const task = params.front === undefined ? { dir: workdir, sessionId: params.ctx.sessionId } : params.front;
+  const real = task && typeof task.dir === 'string' && path.isAbsolute(task.dir) ? realpath(task.dir) : null;
+  const taskDir = real && baseOf(real, home, workdir) ? real : null;
+  let wanted = typeof params.dir === 'string' ? params.dir : '';
+  if (!wanted || (typeof params.seen === 'string' && taskDir && taskDir !== params.seen)) {
+    // A chat without a project works in a folder Cindy made for it, named after the task. Until it
+    // holds something to pick, the list is more useful elsewhere.
+    const emptyChat = taskDir && path.basename(taskDir) === task.sessionId && await nothingToPick(taskDir);
+    wanted = taskDir && !emptyChat ? taskDir : wanted || await lastFolder();
+  }
   let { dir, fellBack } = folderToShow(wanted, home, workdir);
   let entries;
   try {
@@ -131,10 +154,10 @@ async function listDir(params) {
   for (const part of path.relative(base, dir).split(path.sep).filter(Boolean)) {
     crumbs.push({ name: part, path: path.join(crumbs[crumbs.length - 1].path, part) });
   }
-  const shortcuts = await commonShortcuts(home, workdir);
+  const shortcuts = await commonShortcuts(home, taskDir);
   return {
     result: {
-      dir, display: homeDisplay(dir), home, workdir, shortcuts,
+      dir, display: homeDisplay(dir), home, workdir: taskDir, shortcuts,
       parent: dir === base ? null : path.dirname(dir), crumbs, folders, files, truncated, fellBack,
     },
   };
