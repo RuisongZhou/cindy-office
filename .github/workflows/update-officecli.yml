@@ -120,7 +120,25 @@ jobs:
           fi
 
           git commit -m "chore: update bundled OfficeCLI to ${LATEST} (plugin ${PLUGIN_VER})"
-          git push -u origin "$BRANCH" --force-with-lease
+
+          # The branch may be left from an earlier run. This checkout has never seen it, so name the
+          # commit being replaced; the push still fails if someone pushes in the meantime.
+          REMOTE=$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)
+          UNCHANGED=false
+          if [ -n "$REMOTE" ]; then
+            git fetch --depth=1 origin "$REMOTE"
+            AUTHOR=$(git log -1 --format=%ae FETCH_HEAD)
+            if [ "$AUTHOR" != "$(git config user.email)" ]; then
+              echo "::error::The last commit on $BRANCH was not made by this workflow. Merge or delete the branch, then run again."
+              exit 1
+            fi
+            if git diff --quiet FETCH_HEAD HEAD; then UNCHANGED=true; fi
+          fi
+          if [ "$UNCHANGED" = true ]; then
+            echo "$BRANCH is already up to date."
+          else
+            git push origin "HEAD:refs/heads/$BRANCH" --force-with-lease="refs/heads/$BRANCH:$REMOTE"
+          fi
 
           TITLE="chore: update bundled OfficeCLI to ${LATEST} (v${PLUGIN_VER})"
           BODY=$(cat <<EOF
