@@ -21,6 +21,9 @@ const renderCopy = require('../deck/render-copy.cjs');
 const MAX_DOCS_PER_SESSION = 12;
 const SESSION_RE = /^[A-Za-z0-9._:-]{1,128}$/;
 const DOC_RE = /^[0-9a-f]{32}$/;
+// Marks a file the user opened to edit in the task's sidebar tab: the tab shows it in the editor
+// (until the AI previews it), and like any file the user chose it may lie outside the task's folder.
+const OPENED = { opened: true, showEditor: true, picked: true };
 // A slide SVG too large for one reply is fetched in pieces by the page, which draws it itself
 // (Cindy's own browser engine) instead of a screenshot through an external browser.
 const SVG_CHUNK_BYTES = 600 * 1024; // a multiple of 3: the base64 pieces join into one string
@@ -391,6 +394,7 @@ function docSummary(docId, record) {
     docId, name: record.name, path: record.display, kind: formats.FAMILY_LABEL[record.family], lastPage: record.lastPage || 1,
     editable: Boolean(record.editor) || path.extname(record.path).toLowerCase() === '.pptx',
     ...(record.editor ? { editor: record.editor } : {}),
+    ...(record.showEditor ? { showEditor: true } : {}),
   };
 }
 
@@ -413,7 +417,8 @@ async function previewOpen(params, tick) {
   await withIndex((index) => {
     // Rendering may finish after a concurrent editor has registered the file.
     if (!existing) docId = Object.keys(index).find(id => index[id].sessionId === sessionId && index[id].path === source.path) || docId;
-    const current = index[docId] || base;
+    const { showEditor, ...current } = index[docId] || base;
+    void showEditor; // a preview was asked for: the sidebar tab leaves the editor
     const renderedCurrent = current.editPath === base.editPath;
     index[docId] = { ...current, readOnly: params.ctx?.readOnly !== false, lastPage: view.page, lastUsed: Date.now(), ...(renderedCurrent ? stat : {}) };
     const mine = Object.entries(index).filter(([, r]) => r.sessionId === sessionId).sort((a, b) => b[1].lastUsed - a[1].lastUsed);
@@ -492,14 +497,19 @@ async function previewForget(params) {
 // The panel belongs to no task. Its files live under the panel's own session until the user asks
 // the AI about one: that file then moves to a task the plugin creates for it (panelTask), so the
 // AI's tools in that task find the file and its requests. The panel keeps listing such files.
+// The same editor also runs in a task's sidebar tab (`task` set): it only reaches files the user
+// opened there, which belong to that task from the start.
 
-const panelFile = (record, panelSession) => record.sessionId === panelSession || record.panelTask === true;
+const panelFile = (record, panelSession, task) => (task ? record.sessionId === task && record.opened === true
+  : record.sessionId === panelSession || record.panelTask === true);
+const panelTask = (params) => (params.task === undefined ? null : checkSession(params.task));
 
 /** The panel's files: its own and the ones handed to a task, most recent first. */
 async function panelDocs(params) {
   const panelSession = checkSession(params.panelSession);
+  const task = panelTask(params);
   return withIndex((index) => {
-    const docs = Object.entries(index).filter(([, r]) => panelFile(r, panelSession))
+    const docs = Object.entries(index).filter(([, r]) => panelFile(r, panelSession, task))
       .sort((a, b) => b[1].lastUsed - a[1].lastUsed)
       .map(([id, r]) => ({ ...docSummary(id, r), owner: r.sessionId }));
     return { dirty: false, value: { result: { docs } } };
@@ -509,9 +519,10 @@ async function panelDocs(params) {
 /** Which session a panel file belongs to now (the panel's own, or the task it was handed to). */
 async function panelOwner(params) {
   const panelSession = checkSession(params.panelSession);
+  const task = panelTask(params);
   return withIndex((index) => {
     const record = typeof params.docId === 'string' && DOC_RE.test(params.docId) ? index[params.docId] : null;
-    if (!record || !panelFile(record, panelSession)) throw new OfficeError('PREVIEW_EXPIRED', t('previewExpired'), t('previewExpiredHint'));
+    if (!record || !panelFile(record, panelSession, task)) throw new OfficeError('PREVIEW_EXPIRED', t('previewExpired'), t('previewExpiredHint'));
     return { dirty: false, value: { result: { owner: record.sessionId, name: record.name, task: record.panelTask === true } } };
   });
 }
@@ -557,5 +568,5 @@ async function panelAdopt(params) {
 module.exports = {
   previewOpen, previewState, previewPage, previewCheck, previewForget, imageChunk, revealSave, panelDocs, panelOwner, panelMerge, panelAdopt,
   // shared with the presentation, Word and Excel editors
-  withIndex, checkSession, sessionRecord, previewImage, previewOfficeCliImage, bindImageChunks, docSummary, warmAhead, MAX_DOCS_PER_SESSION,
+  withIndex, checkSession, sessionRecord, previewImage, previewOfficeCliImage, bindImageChunks, docSummary, warmAhead, MAX_DOCS_PER_SESSION, OPENED,
 };

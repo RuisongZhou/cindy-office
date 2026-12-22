@@ -6,6 +6,7 @@ cindy.onHostMessage(async (msg) => {
     await replyToSyncPacket(msg).catch(() => {}); // The sender receives the host timeout if delivery was lost.
     return;
   }
+  if (msg.type === 'event' && msg.name === 'open-file') { await onOpenFile(msg); return; }
   if (msg.type === 'event' && TASK_EVENTS.has(msg.name)) { onTaskEvent(msg); return; }
   if (msg.type === 'event' && msg.name === 'node-notification') {
     if (msg.method === 'progress' && msg.params) {

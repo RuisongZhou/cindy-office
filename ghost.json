@@ -1207,5 +1207,12 @@
       ]
     }
   },
-  "deviceSync": true
+  "deviceSync": true,
+  "fileOpener": {
+    "extensions": [
+      ".docx",
+      ".xlsx",
+      ".pptx"
+    ]
+  }
 }

@@ -14,7 +14,7 @@ const { lang, t } = require('../i18n.cjs');
 const { dirs, realpath, resolveInput, resolvePicked, verifyRecordedFile, verifyEditedTarget, currentRecordedFile,
   statRecordedPath, withRecordedFile, EXPORT_CHUNK, exportRecordedChunk } = require('../paths.cjs');
 const { housekeeping } = require('../ops/shared.cjs');
-const { withIndex, checkSession, sessionRecord, MAX_DOCS_PER_SESSION } = require('../ops/preview.cjs');
+const { withIndex, checkSession, sessionRecord, MAX_DOCS_PER_SESSION, OPENED } = require('../ops/preview.cjs');
 
 const kinds = { '.docx': 'word', '.xlsx': 'excel' };
 const queues = new Map();
@@ -140,7 +140,7 @@ async function open(params) {
   await housekeeping();
   const sessionId = checkSession(params.sessionId);
   // params.picked: the user chose the file in the editor's file list (never set by AI tools).
-  const source = params.picked === true ? resolvePicked(params.input, params.ctx) : resolveInput(params.input, params.ctx);
+  const source = params.picked === true ? resolvePicked(params.input, params.ctx, params.anywhere === true) : resolveInput(params.input, params.ctx);
   const editor = kindOf(source.path);
   if (!editor) fail('UNSUPPORTED_FORMAT', 'editorFormat');
   return serialize(source.path, async () => {
@@ -159,7 +159,7 @@ async function open(params) {
     if (!file.model.units.some((unit) => unit.id === unitId)) fail('INVALID_ARGS', 'editorUnknownUnit');
     await withIndex((index) => {
       if (!existing) docId = Object.keys(index).find(id => index[id].sessionId === sessionId && index[id].path === source.path) || docId;
-      index[docId] = { ...(index[docId] || record), editor, lastUnitId: unitId, lastSectionId: params.unitId || record.lastSectionId || unitId, lastUsed: Date.now(), mtimeMs: file.stat.mtimeMs, size: file.stat.size };
+      index[docId] = { ...(index[docId] || record), ...(params.opened === true ? OPENED : {}), editor, lastUnitId: unitId, lastSectionId: params.unitId || record.lastSectionId || unitId, lastUsed: Date.now(), mtimeMs: file.stat.mtimeMs, size: file.stat.size };
       const mine = Object.entries(index).filter(([, r]) => r.sessionId === sessionId).sort((a, b) => b[1].lastUsed - a[1].lastUsed);
       for (const [id] of mine.slice(MAX_DOCS_PER_SESSION)) delete index[id];
     });

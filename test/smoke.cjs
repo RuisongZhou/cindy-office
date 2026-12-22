@@ -50,9 +50,13 @@ const cindy = {
       child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: rpcId, method, params }) + '\n');
     }),
   },
-  send: async (message) => results.get(message.callId)(message),
+  send: async (message) => { if (message.type === 'file-open-result') fileReplies.push(message); else results.get(message.callId)(message); },
   onHostMessage: (fn) => { onHostMessage = fn; },
-  taskView: async () => (front ? { ok: true, sessionId: front.sessionId } : { ok: false, errorCode: 'HOST_NOT_READY' }),
+  taskView: async (req = {}) => {
+    if (!front) return { ok: false, errorCode: 'HOST_NOT_READY' };
+    if (!req.peek) shownTabs.push(req.sessionId);
+    return { ok: true, sessionId: front.sessionId };
+  },
   targets: {
     resolve: async ({ session: id }) => {
       if (front && front.unavailable && front.sessionId === id) throw new Error('TARGET_UNAVAILABLE');
@@ -67,6 +71,8 @@ const cindy = {
   },
 };
 let front = { sessionId: 'smoke' }; // the task in front in Cindy
+const fileReplies = []; // answers to files opened from a conversation
+const shownTabs = [];   // tasks whose sidebar tab was opened
 const created = []; // tasks the logic page created (the global panel's AI requests)
 const sent = [];    // messages it added to tasks
 const channels = new Map(); // BroadcastChannel name -> the logic page's end
@@ -1042,6 +1048,87 @@ async function panelAsksTheAi() {
   await panel('panel: apply the deck proposal', 'deck-resolve', { docId: deck.docId, requestId: deckRequest, action: 'apply' });
 }
 
+/** A file opened from a conversation: Cindy sends open-file, the editor opens in the task's tab. */
+async function openFromConversation() {
+  const taskDir = fs.realpathSync(fs.mkdtempSync(path.join(sandbox, 'work-chat-')));
+  const elsewhere = fs.realpathSync(fs.mkdtempSync(path.join(sandbox, 'elsewhere-'))); // neither the task's folder nor home
+  for (const name of ['sample-report.docx', 'budget.xlsx', 'deck.pptx']) {
+    for (const dir of [taskDir, elsewhere]) fs.copyFileSync(path.join(__dirname, 'fixtures', name), path.join(dir, name));
+  }
+  const id = 'chat-task';
+  const context = { session_id: id, workdir: taskDir, workdir_is_local: true, workdir_is_read_only: false };
+  const previous = front;
+  const open = async (file, deadline = Date.now() + 15000) => {
+    const requestId = `f${++callId}`;
+    await onHostMessage({ type: 'event', name: 'open-file', requestId, deadline, data: { path: file } });
+    const replies = fileReplies.filter((r) => r.requestId === requestId);
+    check(`open-file: ${path.basename(file)} answered once`, replies.length === 1, replies);
+    return replies[0] && replies[0].ok;
+  };
+  const shows = () => channels.get('office-kit-preview').replies.filter((m) => m.type === 'show' && m.session === id);
+  try {
+    check('open-file: the manifest lists exactly the types the editor edits',
+      JSON.stringify(require('../ghost.json').fileOpener) === JSON.stringify({ extensions: ['.docx', '.xlsx', '.pptx'] }));
+    front = null;
+    check('open-file: declined without a task in front', await open(path.join(taskDir, 'deck.pptx')) === false);
+    front = { sessionId: id, detail: taskDir };
+    const tabs = shownTabs.length;
+    const damaged = path.join(taskDir, 'damaged.pptx');
+    fs.writeFileSync(damaged, 'not a deck');
+    check('open-file: a damaged file is declined', await open(damaged) === false);
+    check('open-file: a missing file is declined', await open(path.join(taskDir, 'missing.docx')) === false);
+    check('open-file: another type is declined', await open(path.join(taskDir, 'notes.pdf')) === false);
+    check('open-file: too late is declined', await open(path.join(taskDir, 'deck.pptx'), Date.now() + 1000) === false);
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    check('open-file: declined files open no tab', shownTabs.length === tabs && shows().length === 0, shows());
+
+    for (const name of ['sample-report.docx', 'budget.xlsx', 'deck.pptx']) {
+      const file = path.join(elsewhere, name);
+      const original = fs.readFileSync(file);
+      check(`open-file: ${name} opens`, await open(file) === true);
+      const { docId, edit } = shows().at(-1) || {};
+      check(`open-file: ${name} is shown in the task's tab`, shownTabs.at(-1) === id && edit === true && Boolean(docId), shows().at(-1));
+      const listed = await panel(`open-file: ${name} listed for the task`, 'state', { task: id });
+      check(`open-file: ${name} is current, in the editor`, listed.current === docId && listed.docs[0].showEditor === true, listed);
+      const ppt = name.endsWith('.pptx');
+      const state = await panel(`open-file: ${name} state`, ppt ? 'deck-state' : 'doc-state', { docId, task: id });
+      check(`open-file: ${name} can be edited and handed to the AI`, state.readOnly === false && state.panelAi === true, state);
+      const requests = sent.length;
+      const tasks = created.length;
+      if (ppt) {
+        const slide = await panel('open-file: read a slide', 'deck-slide', { docId, task: id, slideId: state.slides[0].slideId });
+        const shape = slide.shapes.find((s) => s.editable);
+        const asked = await panel('open-file: ask the AI about the slide', 'deck-ask', { docId, task: id, slideId: slide.slideId, baseVersion: slide.version, instruction: 'Shorter' });
+        await tool('open-file: the task reads the request', 'presentation_read_slide', { request_id: asked.request.requestId }, false, context);
+        await panel('open-file: save the slide', 'deck-save', { docId, task: id, slideId: slide.slideId, baseVersion: slide.version, changes: [{ shapeId: shape.id, paragraphs: ['Typed'] }] });
+      } else {
+        const unit = await panel(`open-file: read ${name}`, 'doc-unit', { docId, task: id, unitId: state.lastUnitId });
+        const item = unit.items.find((i) => i.editable);
+        const asked = await panel(`open-file: ask the AI about ${name}`, 'doc-ask', { docId, task: id, unitId: unit.id, range: unit.range, baseVersion: unit.version, instruction: 'Improve', targetId: item.id });
+        await tool('open-file: the task reads the request', 'document_read_section', { request_id: asked.request.requestId }, false, context);
+        await panel(`open-file: save ${name}`, 'doc-save', { docId, task: id, unitId: unit.id, range: unit.range, baseVersion: unit.version, edits: [{ id: item.id, value: 'Typed' }] });
+      }
+      check(`open-file: the request about ${name} stays in the same task`,
+        sent.length === requests + 1 && sent.at(-1).target.id === id && created.length === tasks, sent.at(-1));
+      check(`open-file: ${name} itself is unchanged, the copy is next to it`,
+        original.equals(fs.readFileSync(file)) && fs.existsSync(file.replace(/\.(\w+)$/, '.edited.$1')));
+      await panel(`open-file: another task cannot reach ${name}`, ppt ? 'deck-state' : 'doc-state', { docId, task: 'someone-else' }, true);
+      await panel(`open-file: the global panel cannot reach ${name}`, ppt ? 'deck-state' : 'doc-state', { docId }, true);
+    }
+    // A deck the AI already showed keeps its record, so its edited copy and requests stay together.
+    const byAi = await tool('open-file: the AI opens a deck', 'presentation_open', { input: 'deck.pptx' }, false, context);
+    check('open-file: the user opens the same deck', await open(path.join(taskDir, 'deck.pptx')) === true);
+    check('open-file: both use one record', shows().at(-1).docId === byAi._meta.officeDeck.docId);
+    const picked = await panel('open-file: pick another file in the tab', 'open-file', { task: id, path: path.join(elsewhere, 'deck.pptx') }, true);
+    check('open-file: a page cannot name files outside the home folder', !picked.docId, picked);
+    if (RENDER) {
+      await tool('open-file: the AI previews the deck', 'document_preview', { input: 'deck.pptx' }, false, context);
+      const { docs, current } = await panel('open-file: state after the preview', 'state', { task: id });
+      check('open-file: a preview leaves the editor', !docs.find((d) => d.docId === current).showEditor, docs);
+    }
+  } finally { front = previous; }
+}
+
 /** A noisy PNG (it does not compress), so a slide holding it is too large for one reply. */
 function noisyPng(width, height) {
   const zlib = require('node:zlib');
@@ -1226,6 +1313,7 @@ async function revealPackages() {
     await deckInheritedStyle();
     await revealPackages();
     await panelAsksTheAi();
+    await openFromConversation();
     await largeSlide();
     await deckRenderCopy();
     await bundledOfficeCli();

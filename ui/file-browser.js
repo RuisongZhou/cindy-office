@@ -173,6 +173,7 @@
 
   const panelKind = () => P.embed?.kind === 'remote-ppt';
   const enabled = () => P.embed?.kind === 'sidebar' || panelKind();
+  const inTask = () => Boolean(P.embed?.task); // the editor in a task's own sidebar tab
   const isOpen = () => !panel.hidden;
   const canRefreshShared = () => !lifetime.signal.aborted && enabled() && panelVisible && !document.hidden;
 
@@ -231,7 +232,7 @@
     const t = T();
     const prevSearch = panel.querySelector('.fb-search');
     const focused = document.activeElement === prevSearch;
-    const infoBtn = panelKind() ? h('button', {
+    const infoBtn = panelKind() && !inTask() ? h('button', {
       class: `icon fb-info-btn${showPanelHint ? ' on' : ''}`, type: 'button',
       title: t.info, 'aria-label': t.info, 'aria-expanded': showPanelHint ? 'true' : 'false',
       onclick: () => {
@@ -298,7 +299,7 @@
 
     const list = h('div', { class: 'fb-list', role: 'list' });
     const note = h('div', { class: 'fb-note', hidden: true });
-    const hint = panelKind() ? h('div', { class: 'fb-hint fb-panel-hint', hidden: !showPanelHint },
+    const hint = panelKind() && !inTask() ? h('div', { class: 'fb-hint fb-panel-hint', hidden: !showPanelHint },
       svg(INFO), h('span', { class: 'fb-hint-text', text: t.panelNote })) : null;
     panel.replaceChildren(...[head, hint, nav, searchWrap, tools, list, note].filter(Boolean));
     renderNav();
@@ -419,6 +420,7 @@
     const focused = section.contains(document.activeElement) ? document.activeElement.dataset.shareId : null;
 
     if (!available.length) {
+      if (inTask()) return section.replaceChildren();
       section.replaceChildren(h('div', { class: 'fb-shared-empty' }, svg(SHARE_DEV), h('span', { text: t.sharedEmpty })));
       return;
     }

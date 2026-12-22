@@ -92,6 +92,7 @@
       return;
     }
     if (m.type === 'show' && m.session === session) {
+      if (m.edit) return showEditor();
       if (started) guard(() => openDoc(m.docId, m.page, true, m.slideId));
       else firstShow = m;
       return;
@@ -494,6 +495,11 @@
     };
   }
 
+  /** This tab of the task shows files the user opened to edit with the editor's own page. */
+  function showEditor() {
+    location.replace(`remote-panel.html?session=${encodeURIComponent(session)}`);
+  }
+
   let startup;
   async function start() {
     if (embed) {
@@ -512,6 +518,7 @@
     if (!session) return;
     try {
       const state = await refreshList();
+      if (!embed && !firstShow && docs.find((d) => d.docId === state.current)?.showEditor) return showEditor();
       const target = firstShow || embed?.transport.initial;
       started = true;
       firstShow = null;

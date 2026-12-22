@@ -99,6 +99,19 @@ manual retry checks the saved unit or slide before writing. Remote viewers can l
 the page immediately when the host window disappears. Only a confirmed save survives
 page destruction. File downloads require the host's downloadFile capability.
 
+### Files opened from a conversation
+
+`fileOpener` in `ghost.json` puts the plugin in the right-click menu of .docx, .xlsx and .pptx links
+and, because Cindy has one declaration for both, in front of the system default app for those types.
+Only types the editors can edit are listed. Cindy sends `open-file` (`onOpenFile` in
+`logic/pages.js`) with a path and a deadline, and no task: the file goes to the task in front.
+
+The logic page can only open the `taskView` tab, not an MCP App view, so that tab has two pages:
+`ui/task.html` (preview) and `ui/remote-panel.html?session=` (editor). Records opened this way carry
+`opened` (the tab's editor may reach them, for that task only) and `showEditor` (which page to show;
+`document_preview` clears it). The answer is `false` on any failure or shortly before the deadline,
+and no tab opens after that, so Cindy's fallback never opens the file a second time.
+
 ## Building and checking
 
 ```sh
@@ -106,6 +119,7 @@ node scripts/build.cjs   # regenerate main.js and ui/editor.html
 node test/smoke.cjs      # core flows end to end (add --no-render to skip rendering checks)
 node test/safety.cjs     # indexed paths, task write checks, PPT copy publishing and panel adoption
 node test/sync.cjs --cards  # Chrome card tests with playwright-core on NODE_PATH
+node test/open-file.cjs  # Chrome test of files opened from a conversation (playwright-core on NODE_PATH)
 node test/sync.cjs       # device sync, including observed changes to source-task permissions
 ```
 

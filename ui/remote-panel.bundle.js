@@ -96,6 +96,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
       return;
     }
     if (m.type === 'show' && m.session === session) {
+      if (m.edit) return showEditor();
       if (started) guard(() => openDoc(m.docId, m.page, true, m.slideId));
       else firstShow = m;
       return;
@@ -498,6 +499,11 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     };
   }
 
+  /** This tab of the task shows files the user opened to edit with the editor's own page. */
+  function showEditor() {
+    location.replace(`remote-panel.html?session=${encodeURIComponent(session)}`);
+  }
+
   let startup;
   async function start() {
     if (embed) {
@@ -516,6 +522,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     if (!session) return;
     try {
       const state = await refreshList();
+      if (!embed && !firstShow && docs.find((d) => d.docId === state.current)?.showEditor) return showEditor();
       const target = firstShow || embed?.transport.initial;
       started = true;
       firstShow = null;
@@ -1016,6 +1023,7 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
 
   const panelKind = () => P.embed?.kind === 'remote-ppt';
   const enabled = () => P.embed?.kind === 'sidebar' || panelKind();
+  const inTask = () => Boolean(P.embed?.task); // the editor in a task's own sidebar tab
   const isOpen = () => !panel.hidden;
   const canRefreshShared = () => !lifetime.signal.aborted && enabled() && panelVisible && !document.hidden;
 
@@ -1074,7 +1082,7 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
     const t = T();
     const prevSearch = panel.querySelector('.fb-search');
     const focused = document.activeElement === prevSearch;
-    const infoBtn = panelKind() ? h('button', {
+    const infoBtn = panelKind() && !inTask() ? h('button', {
       class: `icon fb-info-btn${showPanelHint ? ' on' : ''}`, type: 'button',
       title: t.info, 'aria-label': t.info, 'aria-expanded': showPanelHint ? 'true' : 'false',
       onclick: () => {
@@ -1141,7 +1149,7 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
 
     const list = h('div', { class: 'fb-list', role: 'list' });
     const note = h('div', { class: 'fb-note', hidden: true });
-    const hint = panelKind() ? h('div', { class: 'fb-hint fb-panel-hint', hidden: !showPanelHint },
+    const hint = panelKind() && !inTask() ? h('div', { class: 'fb-hint fb-panel-hint', hidden: !showPanelHint },
       svg(INFO), h('span', { class: 'fb-hint-text', text: t.panelNote })) : null;
     panel.replaceChildren(...[head, hint, nav, searchWrap, tools, list, note].filter(Boolean));
     renderNav();
@@ -1262,6 +1270,7 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
     const focused = section.contains(document.activeElement) ? document.activeElement.dataset.shareId : null;
 
     if (!available.length) {
+      if (inTask()) return section.replaceChildren();
       section.replaceChildren(h('div', { class: 'fb-shared-empty' }, svg(SHARE_DEV), h('span', { text: t.sharedEmpty })));
       return;
     }
@@ -7779,10 +7788,14 @@ syncLang();
 // Transport of the global Office panel (right sidebar "+" menu). It belongs to no task: files the
 // user opens from its file list are read and saved through the panel's own operations, and files
 // other computers share travel over device sync.
+// With ?session= the same page is the editor in that task's sidebar tab (ui/task.html switches to
+// it): it shows the files the user opened there, and AI requests go to that task.
 (() => {
   const embed = window.OfficeEmbed;
   const preview = window.OfficePreview;
   const lifetime = new AbortController();
+  const task = new URLSearchParams(location.search).get('session');
+  embed.task = task;
   embed.signal = lifetime.signal;
   window.addEventListener('pagehide', () => lifetime.abort(), { once: true });
   let locale = 'en';
@@ -7790,12 +7803,18 @@ syncLang();
   const remote = window.createRemotePptTransport(
     (args, progress) => preview.channelRequest('remote', { args }, progress, args.op === 'state'
       ? { timeout: 20000, signal: lifetime.signal } : undefined), expired, () => preview.doc?.docId);
-  const local = (op, fields, progress) => preview.channelRequest('local', { args: { ...fields, op } }, progress);
+  const local = (op, fields, progress) => preview.channelRequest('local', { args: { ...fields, op, ...(task ? { task } : {}) } }, progress);
   embed.transport = {
     session: 'remote',
     embedded: true,
     lang: () => locale,
     async ask(op, fields = {}, onProgress) {
+      if (task) {
+        if (op === 'shared') return { docs: [] };
+        const data = await local(op, fields, onProgress);
+        if (op === 'state' && data.current) embed.transport.initial ||= { docId: data.current };
+        return data;
+      }
       if (op === 'shared') return remote('state', {}, onProgress);
       if (remote.has(fields.docId)) return remote(op, fields, onProgress);
       if (op === 'state') {
@@ -7805,6 +7824,20 @@ syncLang();
       return local(op, fields, onProgress);
     },
   };
+  if (task) {
+    const shows = new BroadcastChannel('office-kit-preview');
+    const follow = async (m) => {
+      await preview.start();
+      if (m.edit && preview.doc?.docId === m.docId) return window.OfficeFileBrowser.close();
+      if (preview.hooks.leave && !await preview.hooks.leave()) return;
+      if (!m.edit) return location.replace(`task.html?session=${encodeURIComponent(task)}`);
+      window.OfficeFileBrowser.close();
+      preview.setStatus(''); // it was about the previous file, and may offer to undo there
+      await preview.openDoc(m.docId, undefined, true, m.slideId);
+    };
+    shows.onmessage = ({ data: m }) => { if (m?.to === 'page' && m.type === 'show' && m.session === task) follow(m); };
+    lifetime.signal.addEventListener('abort', () => shows.close(), { once: true });
+  }
   fetch('/app-context').then((response) => response.json()).then(({ context }) => {
     const language = context?.uiLocale || context?.locale || navigator.language;
     if (/^zh(?:-|$)/i.test(language)) locale = 'zh';

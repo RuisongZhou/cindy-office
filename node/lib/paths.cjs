@@ -178,15 +178,17 @@ function homeDisplay(file) {
  * A file the user chose in the Office 文件's file list. Files inside the task's working folder
  * resolve as usual; others must be in the user's home folder, on this computer. Their record is
  * bound to the folder holding the file, where the edited copy goes.
+ * anywhere: Cindy itself named the file (the user opened it from a conversation), so it may lie
+ * outside the home folder too.
  */
-function resolvePicked(input, ctx) {
+function resolvePicked(input, ctx, anywhere = false) {
   const root = requireWorkdir(ctx);
   if (typeof input !== 'string' || !path.isAbsolute(input)) throw new OfficeError('INVALID_ARGS', t('inputRequired'));
   const real = realpath(input);
   if (!real) throw new OfficeError('NOT_FOUND', t('notFound', input), t('notFoundHint'));
-  if (isInside(real, root)) return resolveInput(real, ctx);
+  if (!anywhere && isInside(real, root)) return resolveInput(real, ctx);
   const home = homeDir();
-  if (!home || !isInside(real, home)) throw new OfficeError('PATH_NOT_ALLOWED', t('outsideHome', input));
+  if (!anywhere && (!home || !isInside(real, home))) throw new OfficeError('PATH_NOT_ALLOWED', t('outsideHome', input));
   const stat = fs.statSync(real);
   if (!stat.isFile()) throw new OfficeError('INVALID_ARGS', t('notAFile', input));
   if (stat.size > MAX_INPUT_BYTES) throw new OfficeError('INPUT_TOO_LARGE', t('tooLarge', input, MAX_INPUT_BYTES / 1024 / 1024));

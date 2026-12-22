@@ -25,6 +25,12 @@ GitHub: [RuisongZhou/cindy-office](https://github.com/RuisongZhou/cindy-office).
 | `presentation_read_slide` | Gives the AI the text boxes of one slide, with ids, roles and the slide's version. |
 | `presentation_propose_slide_edit` | Prepares a text proposal for one slide without writing to the file. Review the changes in the editor and decide whether to apply them. |
 
+### Opening files from a conversation
+
+In Cindy 0.1.200 or later on the desktop, right-click a `.docx`, `.xlsx` or `.pptx` link in a conversation and choose **Open with Office**. The file opens for editing in the current task's right sidebar, wherever it is on this computer. Requests to the AI go to that same task, and saving still writes `<name>.edited.<ext>` next to the original. Files on other computers do not show this item.
+
+While this is on, opening these three types with your default app goes to the Office plugin first as well. To keep using Word, Excel or PowerPoint for that, turn off **Open Files with This Plugin** in the plugin's details; the right-click item then disappears too.
+
 ### Editing Word and Excel together with the AI
 
 On desktop, click the file name to resume editing in full screen or select a paragraph group or worksheet to jump to it. Cards with a sidebar entry open the Office sidebar. Word opens as a page view with its own styles, headings, lists, tables and pictures, and you edit text directly on the page while keeping existing formatting. Excel opens as a formatted spreadsheet with column widths, row heights, merged cells, colors, borders, number/date formats, frozen panes, cached formula results, a formula bar with a jumpable Name Box, and bottom worksheet tabs; you can edit values and enter ordinary formulas beginning with `=`. Use an apostrophe to enter literal text such as `'=1+1`. Signed files, protected content and specialized elements such as Word fields and Excel array formulas are read-only in this editor.

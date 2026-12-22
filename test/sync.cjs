@@ -562,7 +562,7 @@ async function openedRoute() {
       },
     },
   };
-  const context = vm.createContext({ window, AbortController, navigator: { language: 'en' },
+  const context = vm.createContext({ window, AbortController, URLSearchParams, location: { search: '' }, navigator: { language: 'en' },
     fetch: async () => ({ json: async () => ({ context: { uiLocale: 'en' } }) }) });
   for (const file of ['shared/remote-ppt.js', 'remote-panel.js']) {
     vm.runInContext(fs.readFileSync(path.join(ROOT, 'ui', file), 'utf8'), context);

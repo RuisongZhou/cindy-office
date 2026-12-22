@@ -13,7 +13,7 @@ const zip = require('../zip.cjs');
 const pptx = require('../pptx.cjs');
 const renderCopy = require('./render-copy.cjs');
 const { housekeeping, stageRenderSource, tryOfficePdf } = require('../ops/shared.cjs');
-const { withIndex, checkSession, sessionRecord, bindImageChunks, previewOfficeCliImage, warmAhead, MAX_DOCS_PER_SESSION } = require('../ops/preview.cjs');
+const { withIndex, checkSession, sessionRecord, bindImageChunks, previewOfficeCliImage, warmAhead, MAX_DOCS_PER_SESSION, OPENED } = require('../ops/preview.cjs');
 const { dirs, resolveInput, resolvePicked, currentRecordedFile, exportRecordedChunk } = require('../paths.cjs');
 const { t } = require('../i18n.cjs');
 const {
@@ -32,7 +32,7 @@ async function openDeck(params) {
   const sessionId = checkSession(params.sessionId);
   const ctx = params.ctx || {};
   // params.picked: the user chose the file in the editor's file list (never set by AI tools).
-  const source = params.picked === true ? resolvePicked(params.input, ctx) : resolveInput(params.input, ctx);
+  const source = params.picked === true ? resolvePicked(params.input, ctx, params.anywhere === true) : resolveInput(params.input, ctx);
   if (path.extname(source.path).toLowerCase() !== '.pptx') {
     throw new OfficeError('UNSUPPORTED_FORMAT', t('deckOnlyPptx'), t('deckConvertHint'));
   }
@@ -63,7 +63,7 @@ async function openDeck(params) {
         (index[id].path === source.path || index[id].editPath === source.path));
       if (registered) docId = registered;
     }
-    index[docId] = { ...(index[docId] || base), readOnly: record.readOnly, lastUsed: Date.now(), ...(slide ? { lastSlideId: slide.slideId, lastPage: slide.page || 1 } : {}) };
+    index[docId] = { ...(index[docId] || base), ...(params.opened === true ? OPENED : {}), readOnly: record.readOnly, lastUsed: Date.now(), ...(slide ? { lastSlideId: slide.slideId, lastPage: slide.page || 1 } : {}) };
     const mine = Object.entries(index).filter(([, r]) => r.sessionId === sessionId).sort((a, b) => b[1].lastUsed - a[1].lastUsed);
     for (const [id] of mine.slice(MAX_DOCS_PER_SESSION)) delete index[id];
   });

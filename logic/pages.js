@@ -208,6 +208,22 @@ async function openEditorTarget(m) {
   return { docId: m.docId, ...(slide ? { slideId: slide.slideId } : {}) };
 }
 
+/**
+ * Open a file the user chose, so it may lie outside the working folder. how.opened: it opens in
+ * the task's sidebar tab; how.anywhere: Cindy named the file, not a page.
+ */
+async function openPicked(m, how = {}) {
+  const ext = typeof m.path === 'string' && m.path.length <= 4096 ? m.path.toLowerCase().match(/\.(pptx|docx|xlsx)$/) : null;
+  if (!ext) throw new ToolError('INVALID_ARGS', t('unknownRequest'));
+  const params = { ...how, input: m.path, ctx: m.access, sessionId: m.session, picked: true };
+  if (ext[1] === 'pptx') {
+    const d = await worker('deck/open', params, m.reqId);
+    return { docId: d.docId, slideId: d.slideId };
+  }
+  const d = await worker('doc/open', params, m.reqId);
+  return { docId: d.docId, slideId: d.unitId, editor: d.kind };
+}
+
 const UI_OPS = {
   // The card lists its own deck; the Office page lists the task's presentations, latest first.
   state: async (m) => {
@@ -256,17 +272,7 @@ const UI_OPS = {
     ctx: m.access, dir: typeof m.path === 'string' ? m.path : '',
     ...(m.front !== undefined ? { front: m.front, seen: m.seen } : {}), // set by the global panel only
   }, m.reqId),
-  'open-file': async (m) => {
-    const ext = typeof m.path === 'string' && m.path.length <= 4096 ? m.path.toLowerCase().match(/\.(pptx|docx|xlsx)$/) : null;
-    if (!ext) throw new ToolError('INVALID_ARGS', t('unknownRequest'));
-    // picked: the user chose this file in the list, so it may lie outside the working folder.
-    if (ext[1] === 'pptx') {
-      const d = await worker('deck/open', { input: m.path, ctx: m.access, sessionId: m.session, picked: true }, m.reqId);
-      return { docId: d.docId, slideId: d.slideId };
-    }
-    const d = await worker('doc/open', { input: m.path, ctx: m.access, sessionId: m.session, picked: true }, m.reqId);
-    return { docId: d.docId, slideId: d.unitId, editor: d.kind };
-  },
+  'open-file': (m) => openPicked(m),
   // A card without Cindy's file-card entry (for example one sent through a plugin call) cannot
   // open the editor view. It opens the task's Office preview tab at the slide instead. Cindy opens
   // that tab only in the main window of the computer running the task.
@@ -344,17 +350,20 @@ function panelTaskFor(docId) {
  * from the page.
  */
 async function taskInFront() {
-  let sessionId;
   try {
     const peek = await cindy.taskView({ peek: true });
-    if (!peek || !peek.ok || !peek.sessionId) return null;
-    sessionId = peek.sessionId;
+    return peek && peek.ok && peek.sessionId ? await taskFolder(peek.sessionId) : null;
+  } catch { return null; }
+}
+
+async function taskFolder(sessionId) {
+  try {
     const target = await cindy.targets.resolve({ session: sessionId });
     // A task's detail is its working folder; a companion's is its description.
     if (target && target.kind === 'task' && target.detail) return { dir: target.detail, sessionId };
   } catch { /* not a task Cindy describes, such as a companion's or a team worker's */ }
   // Those are known once their AI has used an Office tool.
-  const seen = sessionId && syncContexts.get(sessionId);
+  const seen = syncContexts.get(sessionId);
   return seen && seen.local && seen.workdir ? { dir: seen.workdir, sessionId } : null;
 }
 
@@ -364,11 +373,18 @@ async function panelOperation(args) {
   if (args.docId !== undefined && (typeof args.docId !== 'string' || !/^[0-9a-f]{32}$/.test(args.docId))) {
     throw new ToolError('INVALID_ARGS', t('unknownRequest'));
   }
+  // The editor in a task's sidebar tab names its task; the global panel has none.
+  const task = args.task;
+  if (task !== undefined && (typeof task !== 'string' || !/^[A-Za-z0-9-]{1,64}$/.test(task) || task === PANEL_SESSION)) {
+    throw new ToolError('INVALID_ARGS', t('unknownRequest'));
+  }
   const home = await worker('office/home', {});
   // The panel's own picker authorized editing a sibling copy. Adoption gives the AI task
   // access to the same record and proposals while the panel keeps its user-initiated editor.
-  let session = PANEL_SESSION;
-  if (typeof args.docId === 'string') {
+  let session = task || PANEL_SESSION;
+  if (task) {
+    if (args.docId !== undefined) await worker('office/panel-owner', { docId: args.docId, panelSession: PANEL_SESSION, task });
+  } else if (typeof args.docId === 'string') {
     session = PANEL_ASK.has(op) ? await panelTaskFor(args.docId)
       : (await worker('office/panel-owner', { docId: args.docId, panelSession: PANEL_SESSION })).owner;
   }
@@ -376,14 +392,15 @@ async function panelOperation(args) {
   const m = { session, access, reqId: `panel:${token()}` };
   for (const key of UI_FIELDS) if (args[key] !== undefined) m[key] = args[key];
   if (op === 'files') {
-    m.front = await taskInFront();
+    m.front = await (task ? taskFolder(task) : taskInFront());
     if (typeof args.seen === 'string') m.seen = args.seen.slice(0, 4096);
   }
   if (op === 'state') {
-    const { docs } = await worker('office/panel-docs', { panelSession: PANEL_SESSION }, m.reqId);
+    const { docs } = await worker('office/panel-docs', { panelSession: PANEL_SESSION, ...(task ? { task } : {}) }, m.reqId);
     const editable = docs.filter((d) => d.editable).map(({ owner, ...doc }) => doc);
     return { docs: editable, current: editable.length ? editable[0].docId : null };
   }
+  if (op === 'open-file' && task) return openPicked(m, { opened: true });
   const data = await UI_OPS[op](m);
   if (op === 'open-file') {
     const merged = await worker('office/panel-merge', { docId: data.docId, panelSession: PANEL_SESSION }, m.reqId);
@@ -399,6 +416,41 @@ servePage(remotePanel, {
   remote: (message) => remotePptOperation(message.args || {}),
   local: (message) => panelOperation(message.args || {}),
 }, false);
+
+// ------------------------------------------- files opened from a conversation (fileOpener)
+// The user picked this plugin in a file link's right-click menu, or opened the file with its
+// default app while the plugin handles that type: Cindy sends both alike. The file opens in the
+// editor, in the sidebar tab of the task in front, and belongs to that task, so the user can ask
+// its AI about it. On `false` Cindy opens the default app, or says the plugin could not open it.
+const OPEN_FILE_MARGIN_MS = 1000; // answer before Cindy gives up, or both would open the file
+
+async function openForEditing(path, inTime) {
+  const peek = await cindy.taskView({ peek: true });
+  if (!peek || !peek.ok || !peek.sessionId) return false;
+  const session = peek.sessionId;
+  const home = await worker('office/home', {});
+  const access = { sessionId: session, workdir: home.dir, local: true, readOnly: false };
+  const { docId } = await openPicked({ session, access, path, reqId: `open:${token()}` }, { opened: true, anywhere: true });
+  if (!inTime()) return false;
+  const shown = await cindy.taskView({ sessionId: session });
+  if (!shown || !shown.ok) return false;
+  // A tab that is already open switches to the file; a new one finds it as the task's latest.
+  toPage({ type: 'show', session, docId, edit: true });
+  return true;
+}
+
+async function onOpenFile(msg) {
+  const deadline = Number.isFinite(msg.deadline) ? msg.deadline : Date.now() + 15000;
+  const left = Math.max(0, deadline - OPEN_FILE_MARGIN_MS - Date.now());
+  let late = false;
+  let timer;
+  const timeout = new Promise((resolve) => { timer = setTimeout(() => { late = true; resolve(false); }, left); });
+  // No path or error text in logs or replies: Cindy tells the user when this fails.
+  const opened = openForEditing(msg.data && msg.data.path, () => !late).catch(() => false);
+  const ok = await Promise.race([opened, timeout]);
+  clearTimeout(timer);
+  await cindy.send({ type: 'file-open-result', requestId: msg.requestId, ok });
+}
 
 /**
  * App-only tool behind the Office page and the slide card. The task comes from Cindy's
