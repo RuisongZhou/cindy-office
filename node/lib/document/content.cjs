@@ -138,17 +138,17 @@ function wordModel(entries) {
   const walkTable = (tbl, supported) => {
     const table = tables.push(tbl) - 1;
     let row = 0;
-    const cellsIn = (tr, ok, position) => {
-      for (const el of xml.kids(tr)) {
+    const cellsIn = (node, tr, ok, position) => {
+      for (const el of xml.kids(node)) {
         if (local(el) === 'tc') {
-          walk(el, ok, { table, row, column: position.column, tc: el });
+          walk(el, ok, { table, row, column: position.column, tc: el, tr });
           position.column += Math.max(1, Number(child(child(el, 'tcPr'), 'gridSpan')?.attrs[prefix(el) + 'val']) || 1);
-        } else if (WRAPPERS.includes(local(el))) cellsIn(el, false, position);
+        } else if (WRAPPERS.includes(local(el))) cellsIn(el, tr, false, position);
       }
     };
     const rowsIn = (node, ok) => {
       for (const el of xml.kids(node)) {
-        if (local(el) === 'tr') { cellsIn(el, ok, { column: 0 }); row++; }
+        if (local(el) === 'tr') { cellsIn(el, el, ok, { column: 0 }); row++; }
         else if (WRAPPERS.includes(local(el))) rowsIn(el, false);
       }
     };
@@ -181,7 +181,19 @@ function wordModel(entries) {
         const list = helper.listOf(p.p);
         return list ? helper.numbering.next(list) : null;
       });
-      looks = { helper, markers, tables: new Map() };
+      // A section's settings close it: in its last paragraph, or in the body for the last section.
+      const sections = [];
+      let at = 0;
+      const close = (sect, next) => {
+        sections.push({ at: at + 1, end: next, ...(helper.continues(sect) ? { continues: 1 } : {}), page: helper.page(sect) });
+        at = next;
+      };
+      paragraphs.forEach((p, i) => {
+        const sect = !p.cell && child(child(p.p, 'pPr'), 'sectPr');
+        if (sect) close(sect, i + 1);
+      });
+      if (at < paragraphs.length || !sections.length) close(child(body, 'sectPr'), paragraphs.length);
+      looks = { helper, markers, sections, tables: new Map() };
     }
     return looks;
   };
@@ -190,7 +202,7 @@ function wordModel(entries) {
 
 /** The page view's description of paragraphs [from, to): formatting tables plus one look per paragraph. */
 function describeWord(model, from, items) {
-  const { helper, markers, tables } = model.look();
+  const { helper, markers, sections, tables } = model.look();
   const runs = [];
   const paras = [];
   const index = (list, keys) => (style) => {
@@ -211,14 +223,16 @@ function describeWord(model, from, items) {
     const pPr = child(paragraph.p, 'pPr');
     if (child(pPr, 'sectPr')) look.se = 1;
     if (paragraph.cell) {
-      const { table, row, column, tc } = paragraph.cell;
+      const { table, row, column, tc, tr } = paragraph.cell;
       if (!tables.has(table)) tables.set(table, helper.table(model.tables[table]));
       usedTables[table] = tables.get(table);
-      look.cell = { t: table, ...helper.cell(tc, row, column) };
+      look.cell = { t: table, ...helper.cell(tc, row, column, tr) };
     }
     return look;
   });
-  return { looks, look: { page: helper.page(model.body), runs, paras, tables: usedTables } };
+  // `page` is the last section's paper, for editors that show one paper size.
+  const shown = sections.filter((s) => s.at <= from + items.length && s.end > from).map(({ end, ...section }) => section);
+  return { looks, look: { page: sections.at(-1).page, sections: shown, runs, paras, tables: usedTables } };
 }
 
 // Run properties in the order ECMA-376 lists them in <w:rPr>; elements added to a run go in their place.
@@ -821,9 +835,13 @@ function open(entries, kind) {
   }
   /**
    * Read section `id`. With `options.view` (the sidebar's page view), the view holding it, which
-   * may span several sections; with `options.look`, the formatting the page view draws.
+   * may span several sections; with `options.look`, the formatting the page view draws; with
+   * `options.whole`, every paragraph of a Word document as its page views show it.
    */
   function read(id, range, options = {}) {
+    if (options.whole && kind === 'word') {
+      return { ...read(id, range, { view: true }), items: model.views.flatMap((view) => read(view.id, range, { view: true }).items) };
+    }
     let unit = unitById(id);
     let content;
     let extra = {};
@@ -910,7 +928,9 @@ function open(entries, kind) {
     return zip.build(entries.filter((entry) => !removed.has(entry.name)), replacements);
   }
   const views = kind === 'word' ? model.views.map(({ id, label }) => ({ id, label })) : units;
-  return { kind, units, views, viewOf: kind === 'word' ? (id) => viewOf(id).id : (id) => unitById(id).id, read, write, media };
+  return { kind, units, views, viewOf: kind === 'word' ? (id) => viewOf(id).id : (id) => unitById(id).id,
+    /** The section holding Word paragraph `id`. */
+    sectionOf: (id) => model.units.find((unit) => Number(id.slice(1)) <= unit.end)?.id, read, write, media };
 }
 
 module.exports = { open, MAX_VALUE, MAX_FORMULA };

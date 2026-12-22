@@ -1,7 +1,7 @@
 'use strict';
 // How a Word document looks, for the sidebar's page view: paragraph and run formatting resolved
 // through docDefaults, styles.xml, numbering.xml and the theme fonts, list markers, table cells,
-// images and the page size. It only reads; saving goes through content.cjs, which changes the text
+// images and the paper of each section. It only reads; saving goes through content.cjs, which changes the text
 // and the few run properties the editor's toolbar sets, and leaves every other property in place.
 
 const path = require('node:path').posix;
@@ -18,6 +18,8 @@ function attr(node, name) {
 }
 const number = (value) => (value === undefined || value === '' || !Number.isFinite(Number(value)) ? undefined : Number(value));
 const px = (twips) => Math.round(twips / 15 * 10) / 10;
+// Page geometry decides where lines and pages break, so it keeps more precision.
+const fine = (twips) => Math.round(twips / 15 * 100) / 100;
 const hex = (value) => (/^[0-9a-f]{6}$/i.test(value || '') ? '#' + value.toUpperCase() : undefined);
 // On/off properties: <w:b/> is on, <w:b w:val="0"/> is off.
 const toggle = (node) => (node ? !['0', 'false', 'off'].includes(String(attr(node, 'val') ?? '1').toLowerCase()) : undefined);
@@ -116,6 +118,10 @@ function paraProps(pPr, into = {}) {
       }
       case 'pageBreakBefore': out.pb = toggle(el); break;
       case 'contextualSpacing': out.cs = toggle(el); break;
+      case 'keepNext': out.kn = toggle(el); break;
+      case 'keepLines': out.kl = toggle(el); break;
+      case 'widowControl': out.wc = toggle(el); break;
+      case 'snapToGrid': out.grid = toggle(el); break;
       default:
     }
   }
@@ -374,8 +380,16 @@ function wordLook(part, documentPart, relationshipItems, targetPart) {
     if (sp.after) view.sa = px(sp.after);
     if (sp.line) {
       if (!sp.rule || sp.rule === 'auto') view.lh = Math.round(sp.line / 240 * 100) / 100;
-      else view.lp = px(sp.line);
+      else {
+        view.lp = px(sp.line);
+        if (sp.rule === 'atLeast') view.la = 1;
+      }
     }
+    // Page breaks: kept with the next paragraph, kept whole, no widow control, off the line grid.
+    if (para.kn) view.kn = 1;
+    if (para.kl) view.kl = 1;
+    if (para.wc === false) view.nw = 1;
+    if (para.grid === false) view.ng = 1;
     if (para.cs) view.cs = 1;
     if (para.bg) view.bg = para.bg;
     if (para.bdr && Object.keys(para.bdr).length) view.bd = para.bdr;
@@ -479,7 +493,37 @@ function wordLook(part, documentPart, relationshipItems, targetPart) {
       w = Math.round(vmlSize('width'));
       h = Math.round(vmlSize('height'));
     }
-    return ids.map((id) => ({ img: id, w: w || 0, h: h || 0 }));
+    const at = floating(el);
+    return ids.map((id) => ({ img: id, w: w || 0, h: h || 0, ...(at ? { at } : {}) }));
+  }
+
+  /**
+   * Where a picture that text does not wrap around sits, from its paragraph's corner (`page`: from
+   * the corner of the sheet); undefined for one that takes room in the text.
+   */
+  function floating(el) {
+    const anchor = xml.findAll(el, (n) => local(n) === 'anchor', false)[0];
+    if (!anchor || !child(anchor, 'wrapNone')) return undefined;
+    const place = (name) => {
+      const node = child(anchor, name);
+      const offset = number(xml.textOf('', child(node, 'posOffset') || { children: [] }));
+      return { from: attr(node, 'relativeFrom'), offset: Math.round((offset || 0) / EMU_PER_PX) };
+    };
+    const x = place('positionH');
+    const y = place('positionV');
+    return {
+      x: x.offset, y: y.offset,
+      ...(x.from === 'page' ? { px: 1 } : {}), ...(['page', 'margin'].includes(y.from) ? { py: y.from } : {}),
+      ...(['1', 'true'].includes(attr(anchor, 'behindDoc')) ? { behind: 1 } : {}),
+    };
+  }
+
+  /** Top, right, bottom and left cell margins from the first of `sources` that sets each side. */
+  function cellMargins(sources, standard) {
+    return [['top', 'top'], ['right', 'end'], ['bottom', 'bottom'], ['left', 'start']].map(([side, alias], i) => {
+      const width = number(attr(sources.map((m) => child(m, side) || child(m, alias)).find(Boolean), 'w'));
+      return width === undefined ? standard[i] : px(width);
+    });
   }
 
   /** Table layout: column widths and borders. */
@@ -498,10 +542,12 @@ function wordLook(part, documentPart, relationshipItems, targetPart) {
     }
     const cols = children(child(tbl, 'tblGrid'), 'gridCol').map((c) => px(number(attr(c, 'w')) || 0));
     const jc = attr(child(tblPr, 'jc'), 'val');
-    return { cols, ...(border ? { b: border } : {}), ...(jc === 'center' ? { al: 'center' } : jc === 'right' || jc === 'end' ? { al: 'right' } : {}) };
+    // Cell margins; Word's own default is 108 twips left and right.
+    const pad = cellMargins([child(tblPr, 'tblCellMar'), child(styled, 'tblCellMar')], [0, 7.2, 0, 7.2]);
+    return { cols, pad, ...(border ? { b: border } : {}), ...(jc === 'center' ? { al: 'center' } : jc === 'right' || jc === 'end' ? { al: 'right' } : {}) };
   }
-  /** A cell's place in its table. */
-  function cell(tc, row, column) {
+  /** A cell's place in its table; the first cell of a row carries the row's height and page break rules. */
+  function cell(tc, row, column, tr) {
     const tcPr = child(tc, 'tcPr');
     const out = { r: row, c: column };
     const span = number(attr(child(tcPr, 'gridSpan'), 'val'));
@@ -512,22 +558,53 @@ function wordLook(part, documentPart, relationshipItems, targetPart) {
     if (fill) out.bg = fill;
     const align = attr(child(tcPr, 'vAlign'), 'val');
     if (align === 'center' || align === 'bottom') out.va = align;
+    if (child(tcPr, 'tcMar')) out.pad = cellMargins([child(tcPr, 'tcMar')], [null, null, null, null]);
+    if (column === 0 && tr) {
+      const trPr = child(tr, 'trPr');
+      const height = child(trPr, 'trHeight');
+      if (number(attr(height, 'val'))) {
+        out.rh = px(number(attr(height, 'val')));
+        if (attr(height, 'hRule') === 'exact') out.rx = 1;
+      }
+      if (toggle(child(trPr, 'cantSplit'))) out.rs = 1;
+      if (toggle(child(trPr, 'tblHeader'))) out.hd = 1;
+    }
     return out;
   }
 
-  function page(body) {
-    const sect = child(body, 'sectPr');
+  // Word keeps table text off the line grid unless this compatibility setting is on.
+  const settingsName = relTarget('settings');
+  const compat = child(settingsName ? part(settingsName)?.root : null, 'compat');
+  const cellGrid = Boolean(toggle(child(compat, 'adjustLineHeightInTable')));
+
+  /** The paper, margins, line grid and columns of a section, in px. */
+  function page(sect) {
     const size = child(sect, 'pgSz');
     const margins = child(sect, 'pgMar');
-    const w = number(attr(size, 'w')) || 11906;
-    return {
-      w: px(w), h: px(number(attr(size, 'h')) || 16838),
-      ml: px(number(attr(margins, 'left')) ?? 1440), mr: px(number(attr(margins, 'right')) ?? 1440),
-      mt: px(number(attr(margins, 'top')) ?? 1440), mb: px(number(attr(margins, 'bottom')) ?? 1440),
+    const side = (name) => Math.abs(number(attr(margins, name)) ?? 1440);
+    const out = {
+      w: fine(number(attr(size, 'w')) || 11906), h: fine(number(attr(size, 'h')) || 16838),
+      ml: fine(side('left') + (number(attr(margins, 'gutter')) || 0)), mr: fine(side('right')),
+      mt: fine(side('top')), mb: fine(side('bottom')),
     };
+    // East Asian documents put lines on a grid; one with characters also spaces them out.
+    const grid = child(sect, 'docGrid');
+    const type = attr(grid, 'type');
+    if (['lines', 'linesAndChars', 'snapToChars'].includes(type) && number(attr(grid, 'linePitch')) > 0) {
+      out.line = fine(number(attr(grid, 'linePitch')));
+      if (cellGrid) out.cellGrid = 1;
+      const space = number(attr(grid, 'charSpace'));
+      if (type !== 'lines' && space) out.char = Math.round(space / 4096 * 4 / 3 * 1000) / 1000;
+    }
+    const cols = child(sect, 'cols');
+    const count = number(attr(cols, 'num')) || children(cols, 'col').length;
+    if (count > 1) out.cols = { n: Math.min(count, 12), gap: fine(number(attr(cols, 'space')) ?? 720) };
+    return out;
   }
+  /** How a section starts: a new page unless it is continuous. */
+  const continues = (sect) => attr(child(sect, 'type'), 'val') === 'continuous';
 
-  return { listOf, numbering, describe, effectiveRuns, table, cell, page, images };
+  return { listOf, numbering, describe, effectiveRuns, table, cell, page, continues, images };
 }
 
 module.exports = { wordLook };

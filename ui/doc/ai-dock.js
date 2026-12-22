@@ -80,6 +80,9 @@ function fillAiScope(container) {
         }),
       ),
     );
+  } else if (isWord()) {
+    // Nothing to name: the composer says which pages a request is about.
+    container.replaceChildren();
   } else {
     container.replaceChildren(h('span', { text: T.noSelection(scopeText(askScopeId(), isExcel() ? excelAiRange() : currentRange)) }));
   }
@@ -99,8 +102,18 @@ function syncAiDraftHint() {
   if (msg) msg.textContent = T.draftHint(count);
 }
 
+/** What a request from the composer is about; follows the view while nothing is selected. */
+function composerTitle() {
+  if (!isWord()) return T.askTitle(scopeText(askScopeId(), excelAiRange()));
+  return composer.targetId ? T.askAi : T.askNear(scopeText(askScopeId()));
+}
+
+function syncComposerTitle() {
+  const title = composer && aiEl.querySelector('[data-role="ask-title"]');
+  if (title) title.textContent = composerTitle();
+}
+
 function renderComposer() {
-  const scope = scopeText(askScopeId(), isExcel() ? excelAiRange() : currentRange);
   const area = h('textarea', {
     class: 'de-ask-area',
     rows: '2',
@@ -158,7 +171,7 @@ function renderComposer() {
   requestAnimationFrame(() => autoGrow(area, 140));
 
   return h('div', { class: 'de-card is-focus' },
-    h('div', { class: 'de-card-head' }, iconEl('spark'), h('b', { text: T.askTitle(scope) })),
+    h('div', { class: 'de-card-head' }, iconEl('spark'), h('b', { 'data-role': 'ask-title', text: composerTitle() })),
     chip,
     draftHint,
     area,

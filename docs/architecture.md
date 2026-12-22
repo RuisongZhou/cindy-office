@@ -84,6 +84,13 @@ the same OS account is outside this boundary.
 - `deck/`: the presentation editor. `doc/`: the Word / Excel editor (scripts and styles). The
   build joins each editor's scripts, in the order listed in `scripts/build.cjs`, into one function,
   so the files of one editor share their variables.
+- `doc/word-pages.js`: the paper of the Word page view. The worker sends each section's paper size,
+  margins, line grid and columns (`look.sections`), and the page loads the whole document. A run of
+  pages with the same paper is a multi-column box: a column is one page's text area high and columns
+  wrap downwards (`column-wrap`), so the browser breaks lines, table rows and pictures into pages.
+  Pages are laid out at the paper's real size and scaled with a transform, so breaks do not depend
+  on the sidebar's width. Line heights and the spacing rules at page ends were measured in
+  Microsoft Word. Without `column-wrap`, a run of pages shows as one long sheet.
 - `shared/editor-kit.js`: helpers both editors use (`h` for DOM nodes, the word-level diff).
 
 Standalone tool-result cards use `presentation_ui` on the task computer. Clicking the card
@@ -120,6 +127,7 @@ node test/smoke.cjs      # core flows end to end (add --no-render to skip render
 node test/safety.cjs     # indexed paths, task write checks, PPT copy publishing and panel adoption
 node test/sync.cjs --cards  # Chrome card tests with playwright-core on NODE_PATH
 node test/open-file.cjs  # Chrome test of files opened from a conversation (playwright-core on NODE_PATH)
+node test/word-pages.cjs # Chrome test of Word pages: paper sizes, breaks, zoom, saving (playwright-core on NODE_PATH)
 node test/sync.cjs       # device sync, including observed changes to source-task permissions
 ```
 

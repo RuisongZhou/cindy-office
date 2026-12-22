@@ -24,6 +24,9 @@ const active = (r) => ['waiting', 'proposed'].includes(r.status);
 const MAX_HISTORY = 5;
 const MAX_REQUESTS = 20;
 const MAX_EDITS_TEXT = 30000;
+// The page view shows and saves a whole Word document at once.
+const MAX_SAVE_TEXT = 200000;
+const MAX_SAVE_EDITS = 2000;
 const empty = () => ({ history: [], requests: {} });
 let recent = null;
 
@@ -278,8 +281,8 @@ function cleanCellStyle(raw, itemId) {
   return Object.keys(out).length ? out : undefined;
 }
 
-function changesFor(edits, model) {
-  if (!Array.isArray(edits) || !edits.length || edits.length > 360) fail('INVALID_ARGS', 'editorEdits');
+function changesFor(edits, model, maxEdits = 360, maxText = MAX_EDITS_TEXT) {
+  if (!Array.isArray(edits) || !edits.length || edits.length > maxEdits) fail('INVALID_ARGS', 'editorEdits');
   const input = new Map(model.items.map((item) => [item.id, item]));
   const seen = new Set();
   let bytes = 0;
@@ -299,7 +302,7 @@ function changesFor(edits, model) {
     seen.add(edit.id);
     if (item.value !== value || runs || style) {
       bytes += Buffer.byteLength(item.value) + Buffer.byteLength(value);
-      if (bytes > MAX_EDITS_TEXT) fail('INVALID_ARGS', 'editorEdits');
+      if (bytes > maxText) fail('INVALID_ARGS', 'editorEdits');
       changes.push({ id: edit.id, before: item.value, after: value, ...(runs ? { runs } : {}), ...(style ? { style } : {}) });
     }
   }
@@ -350,8 +353,12 @@ function save(params) {
     assertWritable(record, params.access);
     const file = await load(record, true);
     if (file.version !== params.baseVersion) conflict();
-    const model = getUnit(file, params.unitId, params.range, { view: params.view === true });
-    return write(record, params, saved, saved, file, model, changesFor(params.edits, model));
+    const whole = params.view === true && record.editor === 'word';
+    const model = getUnit(file, params.unitId, params.range, { view: params.view === true, whole });
+    const changes = whole ? changesFor(params.edits, model, MAX_SAVE_EDITS, MAX_SAVE_TEXT) : changesFor(params.edits, model);
+    // Undo goes back to the section the first change is in.
+    if (whole && changes.length) model.id = file.model.sectionOf(changes[0].id);
+    return write(record, params, saved, saved, file, model, changes);
   });
 }
 

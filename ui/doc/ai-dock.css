@@ -21,6 +21,10 @@
   flex-wrap: wrap;
 }
 
+#docEditor .de-ai-head:has(.de-ai-scope:empty):not(:has(button)) {
+  display: none;
+}
+
 #docEditor .de-ai-scope {
   display: inline-flex;
   align-items: center;

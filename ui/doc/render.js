@@ -89,9 +89,8 @@ function renderAll(opts) {
 function renderToolbar() {
   if (!active) return;
   const u = unitById(currentUnitId);
-  // A document that fits on one page view needs no section name.
-  const whole = isWord() && docState && docState.units && docState.units.length === 1;
-  const label = whole ? T.wholeDoc : (currentUnit && currentUnit.label) || (u && u.label) || '';
+  // Word names its paper and page count.
+  const label = isWord() ? paperLabel() : (currentUnit && currentUnit.label) || (u && u.label) || '';
   const dirtyCount = dirtyItemCount();
 
   const info = h('div', { class: 'de-toolbar-info' },
@@ -125,6 +124,14 @@ function renderToolbar() {
     }, iconEl('save'), saving ? T.saving : T.save));
   }
   toolbarEl.replaceChildren(info, actions);
+}
+
+function paperLabel() {
+  if (!pageCount || !pageParts.length) return T.wholeDoc;
+  let papers = new Set(pageParts.map((part) => paperName(part.page)));
+  // Pages of one size, some of them turned.
+  if (papers.size > 1) papers = new Set(pageParts.map(({ page }) => paperName({ w: Math.min(page.w, page.h), h: Math.max(page.w, page.h) })));
+  return T.pagesOn(papers.size === 1 ? [...papers][0] : T.mixedPaper, pageCount);
 }
 
 function renderBanners() {
@@ -178,6 +185,7 @@ function renderBanners() {
 }
 
 function renderWorkspaceLoading() {
+  clearPages();
   workspaceEl.replaceChildren(
     h('div', { class: 'de-loading', 'aria-busy': 'true' },
       h('div', { class: 'de-skel' }),
@@ -189,6 +197,7 @@ function renderWorkspaceLoading() {
 
 function renderWorkspace() {
   if (!currentUnit) {
+    clearPages();
     workspaceEl.replaceChildren();
     return;
   }

@@ -51,7 +51,7 @@ const safe = (js, name) => {
 // The two editors are split into parts that share one function scope; the order below is the
 // order their statements run in when the page loads.
 const DECK = ['text', 'state', 'slides', 'element-chat', 'actions', 'panel'];
-const DOC = ['text', 'state', 'data', 'requests', 'excel', 'word', 'render', 'ai-dock', 'hooks'];
+const DOC = ['text', 'state', 'data', 'requests', 'excel', 'word-pages', 'word', 'render', 'ai-dock', 'hooks'];
 const DOC_CSS = ['toolbar', 'workspace', 'excel-grid', 'ai-dock'];
 const joined = (dir, names) => `'use strict';
 (() => {

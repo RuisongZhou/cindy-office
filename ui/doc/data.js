@@ -44,7 +44,7 @@ async function loadState(docId) {
   const valid = P.guardEdit();
   const next = await P.ask('doc-state', { docId: id });
   if (!active || docIdOf() !== id || !valid()) return null;
-  docState = next;
+  docState = next.kind === 'word' ? wholeDocument(next) : next;
   P.setDoc({
     docId: next.docId,
     name: next.name,
@@ -54,6 +54,66 @@ async function loadState(docId) {
     editable: true,
   });
   return next;
+}
+
+/** Word shows every page view of the document together, as one unit. */
+function wholeDocument(state) {
+  const id = state.units[0] ? state.units[0].id : 'w1';
+  return { ...state, sections: state.sections || state.units, views: state.units, units: [{ id, label: T.wholeDoc }], lastUnitId: id };
+}
+
+/** Put the page views of a document together: their formatting tables are numbered per view. */
+function joinViews(models) {
+  const [first] = models;
+  if (models.length === 1 || !models.every((m) => m.look)) {
+    return { ...first, items: models.flatMap((m) => m.items), units: models.flatMap((m) => m.units || []) };
+  }
+  const runs = [];
+  const paras = [];
+  const sections = new Map();
+  const items = [];
+  for (const model of models) {
+    const runAt = runs.length;
+    const paraAt = paras.length;
+    runs.push(...model.look.runs);
+    paras.push(...model.look.paras.map((p) => ({ ...p, m: p.m + runAt })));
+    for (const section of model.look.sections || []) sections.set(section.at, section);
+    for (const item of model.items) {
+      const { look } = item;
+      items.push(!look ? item : { ...item, look: {
+        ...look, p: look.p + paraAt,
+        ...(look.l ? { l: { ...look.l, s: look.l.s + runAt } } : {}),
+        ...(look.r ? { r: look.r.map((r) => (r.s === undefined ? r : { ...r, s: r.s + runAt })) } : {}),
+      } });
+    }
+  }
+  return { ...first, items, units: models.flatMap((m) => m.units || []), look: {
+    ...first.look, runs, paras, tables: Object.assign({}, ...models.map((m) => m.look.tables)),
+    ...(sections.size ? { sections: [...sections.values()].sort((a, b) => a.at - b.at) } : {}),
+  } };
+}
+
+/** The shown Excel range, or the whole Word document read view by view from one version of the file. */
+async function readUnit(docId, unitId, range, remember) {
+  const ask = (id, keep) => P.ask('doc-unit', { docId, unitId: id, ...(range ? { range } : {}), remember: Boolean(keep) });
+  if (!isWord()) return ask(unitId, remember);
+  for (let attempt = 0; ; attempt++) {
+    const views = (docState && docState.views) || [];
+    const number = (id) => Number(String(id).slice(1));
+    // Remembering names the section wanted, in the view that holds it.
+    const holder = views.findLast((v) => number(v.id) <= number(unitId));
+    const read = (view) => (remember && view === holder ? ask(unitId, true) : ask(view.id, false));
+    if (!views.length) return ask(unitId, remember);
+    const models = [await read(views[0])];
+    if (isShared()) for (const view of views.slice(1)) models.push(await read(view));
+    else models.push(...await Promise.all(views.slice(1).map(read)));
+    const whole = models.every((m) => m.version === models[0].version)
+      && models.reduce((n, m) => n + m.items.length, 0) === (models[0].paragraphCount ?? models[0].items.length);
+    if (whole) return joinViews(models);
+    // Saved elsewhere while it was read: start over from the current list of views.
+    if (attempt === 2) throw new Error(P.t.failed);
+    if (docIdOf() !== docId || !await loadState(docId)) return null;
+  }
 }
 
 async function loadUnit(unitId, range, opts) {
@@ -69,17 +129,13 @@ async function loadUnit(unitId, range, opts) {
   loadError = null;
   editingCellId = null;
   renderToolbar();
-  if (!P.embed?.standalone || !currentUnit) renderWorkspaceLoading();
+  // A Word document stays on screen while it reloads, so the reader keeps their place.
+  if (!currentUnit || !(P.embed?.standalone || isWord())) renderWorkspaceLoading();
   P.renderChrome();
 
   try {
-    const model = options.model || await P.ask('doc-unit', {
-      docId: id,
-      unitId: targetUnit,
-      ...(targetRange ? { range: targetRange } : {}),
-      remember: Boolean(options.remember),
-    });
-    if (!active || !valid() || mine !== unitSeq || docIdOf() !== id) return false;
+    const model = options.model || await readUnit(id, targetUnit, targetRange, options.remember);
+    if (!model || !active || !valid() || mine !== unitSeq || docIdOf() !== id) return false;
     const switchedUnit = Boolean(currentUnitId && currentUnitId !== model.id);
     currentUnit = model;
     if (needsReload) { needsReload = false; root.inert = saving; }
@@ -115,6 +171,34 @@ async function loadUnit(unitId, range, opts) {
       if (active && valid()) renderAll({ rebuildWorkspace: true });
     }
   }
+}
+
+/**
+ * One save for all edits. A computer sharing the file may run an earlier version of this plugin,
+ * which takes the edits of one page view at a time: those go one after the other.
+ */
+async function sendEdits(target, unit, edits) {
+  if (!isWord() || !isShared()) return P.ask('doc-save', { ...target, baseVersion: unit.version, edits });
+  const number = (id) => Number(String(id).slice(1));
+  const batches = new Map();
+  for (const edit of edits) {
+    const view = docState.views.findLast((v) => number(v.id) <= number(edit.id)) || docState.views[0];
+    if (!batches.has(view.id)) batches.set(view.id, []);
+    batches.get(view.id).push(edit);
+  }
+  let result;
+  for (const [unitId, batch] of batches) {
+    result = await P.ask('doc-save', { ...target, unitId, baseVersion: unit.version, edits: batch });
+    // What is saved is no longer a draft, should a later part fail.
+    unit.version = result.version;
+    for (const edit of batch) {
+      const item = unit.items.find((it) => it.id === edit.id);
+      if (item) item.value = edit.value;
+      drafts.delete(edit.id);
+      formatDrafts.delete(edit.id);
+    }
+  }
+  return result;
 }
 
 function saveEdits(options) {
@@ -194,7 +278,7 @@ async function writeEdits(options) {
         return false;
       }
     }
-    const result = await P.ask('doc-save', { ...target, baseVersion: original.version, edits });
+    const result = await sendEdits(target, original, edits);
     written = true;
     if (card) {
       P.embed.saved(result.editing || docState.saveTo?.name);
@@ -248,8 +332,7 @@ async function writeEdits(options) {
 // draft maps until the user has a complete, editable destination.
 async function restoreDrafts(valid) {
   const ids = [...dirtyItems()];
-  const model = await P.ask('doc-unit', { docId: docIdOf(), unitId: currentUnitId,
-    ...(isExcel() ? { range: currentRange } : {}), remember: false }).catch(() => null);
+  const model = await readUnit(docIdOf(), currentUnitId, isExcel() ? currentRange : undefined, false).catch(() => null);
   if (!valid()) return;
   const sameLocation = model && (isWord()
     ? Number.isInteger(model.paragraphCount) && model.paragraphCount === currentUnit.paragraphCount
@@ -325,7 +408,7 @@ async function undo() {
     await loadUnit(targetUnit, targetRange, { remember: true });
     if (!valid()) return;
     const u = unitById(targetUnit);
-    status(T.undone(u ? u.label : ''));
+    status(T.undone(isWord() ? scopeText(targetUnit) : u ? u.label : ''));
   } catch (error) {
     if (!valid()) return;
     status((error && error.message) || P.t.failed, true);

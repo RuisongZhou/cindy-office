@@ -197,7 +197,7 @@ const aiOff = () => isRemote() && !(docState && docState.panelAi === true);
 const isShared = () => Boolean(docState && docState.shared);
 const canAsk = () => isWritable() && !aiOff();
 
-// Word's page view (docState.units) may span several of the AI's sections (docState.sections).
+// The Word page view shows the whole document as one unit; the AI works on docState.sections of it.
 function unitById(id) {
   if (!docState) return null;
   return (docState.units || []).find((u) => u.id === id)
@@ -215,7 +215,7 @@ function sectionById(id) {
 
 /** The section an AI request without a chosen paragraph works on. */
 function askScopeId() {
-  return isWord() ? sectionOf(selectedId || (currentUnit && currentUnit.items && currentUnit.items[0] && currentUnit.items[0].id)) : currentUnitId;
+  return isWord() ? sectionOf(selectedId || visibleItemId()) : currentUnitId;
 }
 
 /** Whether the shown page view (or Excel range) holds section `unitId`. */
@@ -232,8 +232,12 @@ function sectionOf(itemId) {
   return (list.find((u) => n >= u.start && n <= u.end) || list[0]).id;
 }
 
+const itemIndexes = new WeakMap(); // items array -> Map of id to item
 function itemById(id) {
-  return currentUnit && currentUnit.items ? currentUnit.items.find((it) => it.id === id) || null : null;
+  const items = currentUnit && currentUnit.items;
+  if (!items) return null;
+  if (!itemIndexes.has(items)) itemIndexes.set(items, new Map(items.map((it) => [it.id, it])));
+  return itemIndexes.get(items).get(id) || null;
 }
 
 function valueOf(id) {
@@ -267,6 +271,9 @@ function setDraft(id, nextValue) {
 }
 
 function scopeText(unitId, range) {
+  // Paragraphs carry no numbers on the page: name a part of a Word document by its pages.
+  const pages = isWord() && pagesOfSection(unitId || askScopeId());
+  if (pages) return T.onPages(pages);
   const u = (isWord() ? sectionById : unitById)(unitId || currentUnitId);
   const label = (u && u.label) || (currentUnit && currentUnit.label) || unitId || '';
   if (isExcel() && (range || (currentUnit && currentUnit.range))) {

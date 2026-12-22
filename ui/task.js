@@ -395,6 +395,7 @@
     els.stage.style.width = width;
     els.viewer.style.setProperty('--slide-preview-width', width);
     if (slide) els.viewer.scrollTop += slide.getBoundingClientRect().top - top;
+    hooks.zoomed?.();
     renderChrome();
   }
 
@@ -474,7 +475,7 @@
     const slides = { ...hooks };
     let editor = slides;
     for (const name of ['active', 'close', 'chrome', 'step', 'select', 'reload', 'fileChanged',
-      'leave', 'locale', 'relayout', 'cardDraft', 'cardLocation', 'resumeCard']) {
+      'leave', 'locale', 'relayout', 'zoomed', 'cardDraft', 'cardLocation', 'resumeCard']) {
       hooks[name] = (...args) => editor[name]?.(...args);
     }
     hooks.open = async (summary, options) => {
@@ -647,6 +648,7 @@
     guardEdit,
     hooks, session, els, ask, channelRequest, imageSrc, retryPreview, setSaveLine, loadPage, openDoc, setStatus, setBusy, renderChrome, refreshList,
     get t() { return t; }, get lang() { return lang; }, get doc() { return doc; }, get docs() { return docs; },
+    get zoom() { return ZOOMS[zoom]; },
     get busy() { return busy; }, clearDoc() { doc = null; els.img.hidden = true; renderChrome(); },
     embed, loadLocale, start, installEditors,
     cancelPage() {

@@ -399,6 +399,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     els.stage.style.width = width;
     els.viewer.style.setProperty('--slide-preview-width', width);
     if (slide) els.viewer.scrollTop += slide.getBoundingClientRect().top - top;
+    hooks.zoomed?.();
     renderChrome();
   }
 
@@ -478,7 +479,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     const slides = { ...hooks };
     let editor = slides;
     for (const name of ['active', 'close', 'chrome', 'step', 'select', 'reload', 'fileChanged',
-      'leave', 'locale', 'relayout', 'cardDraft', 'cardLocation', 'resumeCard']) {
+      'leave', 'locale', 'relayout', 'zoomed', 'cardDraft', 'cardLocation', 'resumeCard']) {
       hooks[name] = (...args) => editor[name]?.(...args);
     }
     hooks.open = async (summary, options) => {
@@ -651,6 +652,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     guardEdit,
     hooks, session, els, ask, channelRequest, imageSrc, retryPreview, setSaveLine, loadPage, openDoc, setStatus, setBusy, renderChrome, refreshList,
     get t() { return t; }, get lang() { return lang; }, get doc() { return doc; }, get docs() { return docs; },
+    get zoom() { return ZOOMS[zoom]; },
     get busy() { return busy; }, clearDoc() { doc = null; els.img.hidden = true; renderChrome(); },
     embed, loadLocale, start, installEditors,
     cancelPage() {
@@ -3713,11 +3715,13 @@ const TEXT = {
     fmtDefaultFont: 'Default',
     fmtMixed: 'Mixed',
     wholeDoc: 'Whole document',
+    landscape: (paper) => `${paper} landscape`,
+    pageOf: (n, count) => `${n} / ${count}`,
+    pagesOn: (paper, n) => `${paper} · ${n} page${n === 1 ? '' : 's'}`,
+    mixedPaper: 'Mixed paper',
     image: 'Image',
     imageUnsupported: (type) => `${type} image cannot be displayed here`,
     object: 'Object',
-    viewBefore: (label) => `Back to ${label}`,
-    viewAfter: (label) => `Continue: ${label}`,
     emptyFormula: 'Formula cannot be empty.',
     tooLong: 'Exceeds 32,767 characters.',
     noSelection: (scope) => scope,
@@ -3728,6 +3732,8 @@ const TEXT = {
     askPara: 'Ask AI about this paragraph',
     revertPara: 'Revert paragraph',
     askTitle: (scope) => scope,
+    askNear: (where) => `Ask AI · around ${where}`,
+    onPages: (pages) => (pages.includes('–') ? `pages ${pages}` : `page ${pages}`),
     askPlaceholder: 'Describe changes…',
     send: 'Send',
     sending: 'Sending…',
@@ -3843,11 +3849,13 @@ const TEXT = {
     fmtDefaultFont: '默认字体',
     fmtMixed: '多种',
     wholeDoc: '全文',
+    landscape: (paper) => `${paper} 横向`,
+    pageOf: (n, count) => `${n} / ${count}`,
+    pagesOn: (paper, n) => `${paper} · ${n} 页`,
+    mixedPaper: '多种纸张',
     image: '图片',
     imageUnsupported: (type) => `暂不支持在侧栏显示 ${type} 格式图片`,
     object: '对象',
-    viewBefore: (label) => `回到${label}`,
-    viewAfter: (label) => `继续：${label}`,
     emptyFormula: '公式不能为空。',
     tooLong: '超出 32,767 字符上限。',
     noSelection: (scope) => scope,
@@ -3858,6 +3866,8 @@ const TEXT = {
     askPara: 'AI 修改此段',
     revertPara: '还原此段',
     askTitle: (scope) => scope,
+    askNear: (where) => `AI 修改 · ${where}附近`,
+    onPages: (pages) => `第 ${pages} 页`,
     askPlaceholder: '说明如何修改…',
     send: '发送',
     sending: '发送中…',
@@ -4149,7 +4159,7 @@ const aiOff = () => isRemote() && !(docState && docState.panelAi === true);
 const isShared = () => Boolean(docState && docState.shared);
 const canAsk = () => isWritable() && !aiOff();
 
-// Word's page view (docState.units) may span several of the AI's sections (docState.sections).
+// The Word page view shows the whole document as one unit; the AI works on docState.sections of it.
 function unitById(id) {
   if (!docState) return null;
   return (docState.units || []).find((u) => u.id === id)
@@ -4167,7 +4177,7 @@ function sectionById(id) {
 
 /** The section an AI request without a chosen paragraph works on. */
 function askScopeId() {
-  return isWord() ? sectionOf(selectedId || (currentUnit && currentUnit.items && currentUnit.items[0] && currentUnit.items[0].id)) : currentUnitId;
+  return isWord() ? sectionOf(selectedId || visibleItemId()) : currentUnitId;
 }
 
 /** Whether the shown page view (or Excel range) holds section `unitId`. */
@@ -4184,8 +4194,12 @@ function sectionOf(itemId) {
   return (list.find((u) => n >= u.start && n <= u.end) || list[0]).id;
 }
 
+const itemIndexes = new WeakMap(); // items array -> Map of id to item
 function itemById(id) {
-  return currentUnit && currentUnit.items ? currentUnit.items.find((it) => it.id === id) || null : null;
+  const items = currentUnit && currentUnit.items;
+  if (!items) return null;
+  if (!itemIndexes.has(items)) itemIndexes.set(items, new Map(items.map((it) => [it.id, it])));
+  return itemIndexes.get(items).get(id) || null;
 }
 
 function valueOf(id) {
@@ -4219,6 +4233,9 @@ function setDraft(id, nextValue) {
 }
 
 function scopeText(unitId, range) {
+  // Paragraphs carry no numbers on the page: name a part of a Word document by its pages.
+  const pages = isWord() && pagesOfSection(unitId || askScopeId());
+  if (pages) return T.onPages(pages);
   const u = (isWord() ? sectionById : unitById)(unitId || currentUnitId);
   const label = (u && u.label) || (currentUnit && currentUnit.label) || unitId || '';
   if (isExcel() && (range || (currentUnit && currentUnit.range))) {
@@ -4370,7 +4387,7 @@ async function loadState(docId) {
   const valid = P.guardEdit();
   const next = await P.ask('doc-state', { docId: id });
   if (!active || docIdOf() !== id || !valid()) return null;
-  docState = next;
+  docState = next.kind === 'word' ? wholeDocument(next) : next;
   P.setDoc({
     docId: next.docId,
     name: next.name,
@@ -4380,6 +4397,66 @@ async function loadState(docId) {
     editable: true,
   });
   return next;
+}
+
+/** Word shows every page view of the document together, as one unit. */
+function wholeDocument(state) {
+  const id = state.units[0] ? state.units[0].id : 'w1';
+  return { ...state, sections: state.sections || state.units, views: state.units, units: [{ id, label: T.wholeDoc }], lastUnitId: id };
+}
+
+/** Put the page views of a document together: their formatting tables are numbered per view. */
+function joinViews(models) {
+  const [first] = models;
+  if (models.length === 1 || !models.every((m) => m.look)) {
+    return { ...first, items: models.flatMap((m) => m.items), units: models.flatMap((m) => m.units || []) };
+  }
+  const runs = [];
+  const paras = [];
+  const sections = new Map();
+  const items = [];
+  for (const model of models) {
+    const runAt = runs.length;
+    const paraAt = paras.length;
+    runs.push(...model.look.runs);
+    paras.push(...model.look.paras.map((p) => ({ ...p, m: p.m + runAt })));
+    for (const section of model.look.sections || []) sections.set(section.at, section);
+    for (const item of model.items) {
+      const { look } = item;
+      items.push(!look ? item : { ...item, look: {
+        ...look, p: look.p + paraAt,
+        ...(look.l ? { l: { ...look.l, s: look.l.s + runAt } } : {}),
+        ...(look.r ? { r: look.r.map((r) => (r.s === undefined ? r : { ...r, s: r.s + runAt })) } : {}),
+      } });
+    }
+  }
+  return { ...first, items, units: models.flatMap((m) => m.units || []), look: {
+    ...first.look, runs, paras, tables: Object.assign({}, ...models.map((m) => m.look.tables)),
+    ...(sections.size ? { sections: [...sections.values()].sort((a, b) => a.at - b.at) } : {}),
+  } };
+}
+
+/** The shown Excel range, or the whole Word document read view by view from one version of the file. */
+async function readUnit(docId, unitId, range, remember) {
+  const ask = (id, keep) => P.ask('doc-unit', { docId, unitId: id, ...(range ? { range } : {}), remember: Boolean(keep) });
+  if (!isWord()) return ask(unitId, remember);
+  for (let attempt = 0; ; attempt++) {
+    const views = (docState && docState.views) || [];
+    const number = (id) => Number(String(id).slice(1));
+    // Remembering names the section wanted, in the view that holds it.
+    const holder = views.findLast((v) => number(v.id) <= number(unitId));
+    const read = (view) => (remember && view === holder ? ask(unitId, true) : ask(view.id, false));
+    if (!views.length) return ask(unitId, remember);
+    const models = [await read(views[0])];
+    if (isShared()) for (const view of views.slice(1)) models.push(await read(view));
+    else models.push(...await Promise.all(views.slice(1).map(read)));
+    const whole = models.every((m) => m.version === models[0].version)
+      && models.reduce((n, m) => n + m.items.length, 0) === (models[0].paragraphCount ?? models[0].items.length);
+    if (whole) return joinViews(models);
+    // Saved elsewhere while it was read: start over from the current list of views.
+    if (attempt === 2) throw new Error(P.t.failed);
+    if (docIdOf() !== docId || !await loadState(docId)) return null;
+  }
 }
 
 async function loadUnit(unitId, range, opts) {
@@ -4395,17 +4472,13 @@ async function loadUnit(unitId, range, opts) {
   loadError = null;
   editingCellId = null;
   renderToolbar();
-  if (!P.embed?.standalone || !currentUnit) renderWorkspaceLoading();
+  // A Word document stays on screen while it reloads, so the reader keeps their place.
+  if (!currentUnit || !(P.embed?.standalone || isWord())) renderWorkspaceLoading();
   P.renderChrome();
 
   try {
-    const model = options.model || await P.ask('doc-unit', {
-      docId: id,
-      unitId: targetUnit,
-      ...(targetRange ? { range: targetRange } : {}),
-      remember: Boolean(options.remember),
-    });
-    if (!active || !valid() || mine !== unitSeq || docIdOf() !== id) return false;
+    const model = options.model || await readUnit(id, targetUnit, targetRange, options.remember);
+    if (!model || !active || !valid() || mine !== unitSeq || docIdOf() !== id) return false;
     const switchedUnit = Boolean(currentUnitId && currentUnitId !== model.id);
     currentUnit = model;
     if (needsReload) { needsReload = false; root.inert = saving; }
@@ -4441,6 +4514,34 @@ async function loadUnit(unitId, range, opts) {
       if (active && valid()) renderAll({ rebuildWorkspace: true });
     }
   }
+}
+
+/**
+ * One save for all edits. A computer sharing the file may run an earlier version of this plugin,
+ * which takes the edits of one page view at a time: those go one after the other.
+ */
+async function sendEdits(target, unit, edits) {
+  if (!isWord() || !isShared()) return P.ask('doc-save', { ...target, baseVersion: unit.version, edits });
+  const number = (id) => Number(String(id).slice(1));
+  const batches = new Map();
+  for (const edit of edits) {
+    const view = docState.views.findLast((v) => number(v.id) <= number(edit.id)) || docState.views[0];
+    if (!batches.has(view.id)) batches.set(view.id, []);
+    batches.get(view.id).push(edit);
+  }
+  let result;
+  for (const [unitId, batch] of batches) {
+    result = await P.ask('doc-save', { ...target, unitId, baseVersion: unit.version, edits: batch });
+    // What is saved is no longer a draft, should a later part fail.
+    unit.version = result.version;
+    for (const edit of batch) {
+      const item = unit.items.find((it) => it.id === edit.id);
+      if (item) item.value = edit.value;
+      drafts.delete(edit.id);
+      formatDrafts.delete(edit.id);
+    }
+  }
+  return result;
 }
 
 function saveEdits(options) {
@@ -4520,7 +4621,7 @@ async function writeEdits(options) {
         return false;
       }
     }
-    const result = await P.ask('doc-save', { ...target, baseVersion: original.version, edits });
+    const result = await sendEdits(target, original, edits);
     written = true;
     if (card) {
       P.embed.saved(result.editing || docState.saveTo?.name);
@@ -4574,8 +4675,7 @@ async function writeEdits(options) {
 // draft maps until the user has a complete, editable destination.
 async function restoreDrafts(valid) {
   const ids = [...dirtyItems()];
-  const model = await P.ask('doc-unit', { docId: docIdOf(), unitId: currentUnitId,
-    ...(isExcel() ? { range: currentRange } : {}), remember: false }).catch(() => null);
+  const model = await readUnit(docIdOf(), currentUnitId, isExcel() ? currentRange : undefined, false).catch(() => null);
   if (!valid()) return;
   const sameLocation = model && (isWord()
     ? Number.isInteger(model.paragraphCount) && model.paragraphCount === currentUnit.paragraphCount
@@ -4651,7 +4751,7 @@ async function undo() {
     await loadUnit(targetUnit, targetRange, { remember: true });
     if (!valid()) return;
     const u = unitById(targetUnit);
-    status(T.undone(u ? u.label : ''));
+    status(T.undone(isWord() ? scopeText(targetUnit) : u ? u.label : ''));
   } catch (error) {
     if (!valid()) return;
     status((error && error.message) || P.t.failed, true);
@@ -4759,7 +4859,7 @@ async function sendAsk(custom) {
     const r = await P.ask('doc-ask', {
       docId: docIdOf(),
       // The AI works on one section: the one holding the paragraph (or a <=12x30 Excel range).
-      unitId: sectionOf(validTarget || selectedId || (currentUnit.items[0] && currentUnit.items[0].id)),
+      unitId: validTarget ? sectionOf(validTarget) : askScopeId(),
       ...(isExcel() ? { range: excelAiRange(validTarget || selectedId) } : {}),
       baseVersion: currentUnit.version,
       instruction,
@@ -5853,24 +5953,409 @@ function renderExcelWorkspace() {
   workspaceEl.replaceChildren(h('div', { class: 'de-sheet-wrap' }, table));
 }
 
+// ---- ui/doc/word-pages.js
+
+// Word pages: paper of the size the document asks for, line heights as Word sets them, page
+// breaks, zoom, page numbers and moving between pages. The browser breaks the text into pages: each
+// run of pages with the same paper is a multi-column box whose columns are one page's text area
+// high and are stacked down the desk, so typing moves lines, table rows and images across pages.
+// Part of the Word and Excel editor: scripts/build.cjs joins ui/doc/*.js into one function, so
+// these files share their variables.
+
+const DEFAULT_PAGE = { w: 793.73, h: 1122.53, ml: 96, mr: 96, mt: 96, mb: 96 };
+const PAGE_GAP = 18;
+// Without stacked columns (before Chromium 145) a run of pages shows as one long sheet.
+const PAGED = CSS.supports('column-wrap', 'wrap') && CSS.supports('column-height', '100px');
+
+// ------------------------------------------------------------------ paper
+const PAPERS = [
+  ['A3', 297, 420], ['A4', 210, 297], ['A5', 148, 210], ['A6', 105, 148], ['B4', 257, 364], ['B5', 182, 257], ['B5', 176, 250],
+  ['Letter', 215.9, 279.4], ['Legal', 215.9, 355.6], ['Tabloid', 279.4, 431.8], ['Executive', 184.2, 266.7], ['16K', 184, 260], ['16K', 195, 270],
+];
+/** "A4", "Letter", or the size in millimetres; landscape paper says so. */
+function paperName(page) {
+  const mm = [page.w, page.h].map((v) => v * 25.4 / 96);
+  const [short, long] = [Math.min(...mm), Math.max(...mm)];
+  const known = PAPERS.find(([, w, hgt]) => Math.abs(w - short) < 1.5 && Math.abs(hgt - long) < 1.5);
+  const name = known ? known[0] : `${Math.round(mm[0])} × ${Math.round(mm[1])} mm`;
+  return known && page.w > page.h ? T.landscape(name) : name;
+}
+
+/** The section paragraph `n` (counted from 1) belongs to: where it starts and its paper. */
+function sectionsOfDoc() {
+  const look = pageLook();
+  if (look && look.sections && look.sections.length) return look.sections;
+  return [{ at: 1, page: { ...DEFAULT_PAGE, ...((look && look.page) || {}) } }];
+}
+
+// ------------------------------------------------------------------ line heights
+// Height of a single line over the font size, as Microsoft Word sets it.
+const CJK_LINE = 1.3;
+const LATIN_LINE = 1.15;
+const LINE_FACTORS = {
+  微软雅黑: 1.715, 'Microsoft YaHei': 1.715, 'Microsoft YaHei UI': 1.715, 华文中宋: 1.725, STZhongsong: 1.725, 'Songti SC': 1.82,
+  等线: 1.355, DengXian: 1.355, 'PingFang SC': 1.3, 'Heiti SC': 1.3,
+  Calibri: 1.22, Cambria: 1.172, Aptos: 1.22, Arial: 1.15, 'Times New Roman': 1.15, Georgia: 1.136, Verdana: 1.216, Tahoma: 1.207,
+  'Courier New': 1.133, Consolas: 1.172, Helvetica: 1.2, 'Segoe UI': 1.33,
+};
+const CJK_FONT = /[\u3000-\u9fff]|^(Sim|NSim|Fang|Kai|STSong|STKai|STHeiti|STFang|STXihei|STZhong|DengXian|Microsoft YaHei|PingFang|Songti|Heiti|Hiragino|MS (P?Gothic|P?Mincho)|Yu |Malgun|Batang|Noto (Sans|Serif) CJK|Source Han)/;
+const CJK_TEXT = /[\u2e80-\u312f\u3130-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/;
+
+/** Height of a single line of text in run style `style`, in px. */
+function naturalLine(style, cjk) {
+  const names = String((style && style.f) || '').split('|').filter(Boolean);
+  const own = names[cjk ? names.length - 1 : 0] || '';
+  const font = cjk && own && !CJK_FONT.test(own) ? '' : own;
+  const factor = LINE_FACTORS[font] || (cjk || CJK_FONT.test(font) ? CJK_LINE : LATIN_LINE);
+  return ((style && style.sz) || 10) * 4 / 3 * factor;
+}
+
+/** Word's line height for a paragraph whose tallest text needs `natural` px. */
+function spacedLine(style, natural, page, cell) {
+  const p = style || {};
+  const pitch = p.ng || (cell && !page.cellGrid) ? 0 : page.line || 0;
+  const single = pitch ? Math.ceil(natural / pitch - 0.02) * pitch : natural;
+  if (p.lp) return p.la ? Math.max(p.lp, single) : p.lp;
+  return pitch ? Math.max(single, (p.lh || 1) * pitch) : natural * (p.lh || 1);
+}
+
+/** Room above a picture that is `height` px high: on a line grid it takes whole lines. */
+function linePad(height, look, para) {
+  const page = (para && para.pageGeometry) || DEFAULT_PAGE;
+  const style = paraStyleOf(look.p) || {};
+  if (!page.line || style.ng || style.lp || (para.inCell && !page.cellGrid) || !(height > 0)) return 0;
+  const shown = Math.min(height, page.h - page.mt - page.mb);
+  return Math.round((Math.ceil(shown / page.line - 0.02) * page.line - shown) * 100) / 100;
+}
+
+/** How much of a line's spacing Word lets hang below the last line of a page. */
+function lineSlack(style, natural, page) {
+  const p = style || {};
+  if (p.lp || !(p.lh > 1)) return 0;
+  const single = spacedLine({ ng: p.ng }, natural, page);
+  const slack = spacedLine(p, natural, page) - single;
+  return page.line && !p.ng ? slack / 2 : slack;
+}
+
+// Word puts more space between Chinese and Latin text than text-autospace does; the rest is a margin.
+const IDEOGRAPH = /[\u2e80-\u2fff\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/;
+const LETTER = /[0-9A-Za-z\u00c0-\u024f\u0370-\u04ff]/;
+/** Fill `span` with `text`, which follows `before` and precedes `after` in its paragraph. */
+function spaceText(span, text, before, after) {
+  if (!LETTER.test(text) || !IDEOGRAPH.test(before.slice(-1) + text + after.slice(0, 1))) return;
+  const pieces = text.split(/([\u2e80-\u2fff\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]+)/).filter(Boolean);
+  span.replaceChildren(...pieces.map((piece, i) => {
+    const left = IDEOGRAPH.test(i ? pieces[i - 1] : before.slice(-1)) && LETTER.test(piece[0]);
+    const right = IDEOGRAPH.test(i + 1 < pieces.length ? pieces[i + 1] : after.slice(0, 1)) && LETTER.test(piece.at(-1));
+    if (!left && !right) return document.createTextNode(piece);
+    return h('span', { class: `${left ? 'de-gap-l' : ''} ${right ? 'de-gap-r' : ''}`.trim(), text: piece });
+  }));
+}
+
+/**
+ * Give paragraph `para` the line height Word would: that of its usual text, with larger runs making
+ * their own lines taller. Other runs take part with no height of their own, so a font that stands in
+ * for a missing one never changes the lines.
+ */
+function paintLines(para, item) {
+  const look = item.look || {};
+  const style = paraStyleOf(look.p);
+  const page = para.pageGeometry || DEFAULT_PAGE;
+  const mark = style ? runStyleOf(style.m) : null;
+  const text = para.textContent;
+  const cjk = CJK_TEXT.test(text);
+  const spans = [...para.querySelectorAll('.de-run')].filter((el) => el.textContent);
+  const lines = spans.map((el) => spacedLine(style, naturalLine(el.runStyle || mark, cjk), page, para.inCell));
+  const base = lines.length ? Math.min(...lines) : spacedLine(style, naturalLine(mark, cjk), page, para.inCell);
+  para.pageSlack = { px: lineSlack(style, naturalLine((spans[0] && spans[0].runStyle) || mark, cjk), page), weight: text.length };
+  para.style.lineHeight = `${base.toFixed(2)}px`;
+  spans.forEach((el, i) => { el.style.lineHeight = lines[i] > base + 0.5 ? `${lines[i].toFixed(2)}px` : '0'; });
+}
+
+// ------------------------------------------------------------------ building the pages
+let pageParts = []; // { el, paper, flow, page, count, scale } per run of pages with the same paper
+const paperKey = (page) => [page.w, page.h, page.ml, page.mr, page.mt, page.mb].join();
+
+/** The desk the pages lie on, filled in document order. */
+function pageDesk() {
+  const desk = h('div', { class: 'de-desk' });
+  const sections = sectionsOfDoc();
+  // Editors of earlier versions share the file without its sections: every section end is a new page.
+  const plain = !(pageLook() && pageLook().sections);
+  const parts = [];
+  let part = null;
+  let host = null;
+  let section = null;
+  let breaking = false;
+  let broken = false;
+
+  const newPart = (page) => {
+    const flow = h('div', { class: 'de-flow' });
+    const paper = h('div', { class: 'de-paper' }, flow);
+    const set = (name, value) => paper.style.setProperty(name, `${value}px`);
+    set('--page-w', page.w); set('--page-h', page.h);
+    set('--page-ml', page.ml); set('--page-mr', page.mr); set('--page-mt', page.mt); set('--page-mb', page.mb);
+    set('--body-h', Math.max(48, page.h - page.mt - page.mb));
+    set('--page-gap', page.mt + page.mb + PAGE_GAP);
+    part = { el: h('div', { class: 'de-part' }, paper), paper, flow, page, count: 0, scale: 1, slack: new Map() };
+    parts.push(part);
+    desk.append(part.el);
+    host = flow;
+    breaking = false;
+  };
+  const enter = (next) => {
+    const same = part && paperKey(part.page) === paperKey(next.page);
+    if (!same) newPart(next.page);
+    else if (!next.continues) breakPage();
+    section = next;
+    host = part.flow;
+    broken = false;
+    if (next.page.cols) {
+      host = h('div', { class: 'de-cols' });
+      host.style.columnCount = String(next.page.cols.n);
+      host.style.columnGap = `${next.page.cols.gap}px`;
+      place(part.flow, host);
+    }
+  };
+  function breakPage() {
+    if (!part || !part.flow.childElementCount) return;
+    broken = true;
+    if (PAGED) breaking = true; else { const { page } = part; newPart(page); }
+  }
+  function place(into, el) {
+    if (breaking) { el.style.breakBefore = 'column'; breaking = false; }
+    into.append(el);
+  }
+  return {
+    desk,
+    /** The paper paragraph `n` is on; starts its section when it is the first. */
+    at(n) {
+      const next = sections.findLast((s) => s.at <= n) || sections[0];
+      if (next !== section) enter(next);
+      return section.page;
+    },
+    breakPage,
+    endSection: () => { if (plain) breakPage(); },
+    /** Whether the next element comes right after a page break of its own section. */
+    get broken() { return broken; },
+    append(el) {
+      place(host, el);
+      broken = false;
+      const { pageSlack } = el.querySelector('.de-p') || {};
+      if (pageSlack && el.matches('.de-pw')) part.slack.set(pageSlack.px, (part.slack.get(pageSlack.px) || 0) + pageSlack.weight);
+    },
+    done() {
+      // The spacing most of the text has decides how far a page's last line may hang.
+      for (const { paper, slack } of parts) {
+        const [px] = [...slack].sort((a, b) => b[1] - a[1])[0] || [0];
+        paper.style.setProperty('--slack', `${px.toFixed(2)}px`);
+      }
+      pageParts = parts;
+    },
+  };
+}
+
+// ------------------------------------------------------------------ size, zoom and page count
+let pageCount = 0;
+let shownPage = 0;
+let pagePicked = null; // { page, top }: the page asked for, until the view scrolls away from it
+const deskWidth = () => workspaceEl.clientWidth - 20;
+
+/** Fit every page to the sidebar's width (never above its real size), times the zoom chosen below. */
+function scalePages() {
+  const width = deskWidth();
+  if (width <= 0) return;
+  for (const part of pageParts) {
+    part.scale = Math.min(1, width / part.page.w) * (P.zoom || 1);
+    part.paper.style.transform = `scale(${part.scale})`;
+    part.paper.style.setProperty('--unscale', String(1 / part.scale));
+  }
+}
+
+/** Lay a sheet of paper under every page the text takes, and size the desk to match. */
+function countPages() {
+  let total = 0;
+  for (const part of pageParts) {
+    const { page, flow } = part;
+    const body = flow.offsetHeight;
+    const step = page.h + PAGE_GAP;
+    const count = PAGED ? Math.max(1, Math.round((body + page.mt + page.mb + PAGE_GAP) / step)) : 1;
+    const height = PAGED ? page.h : Math.max(page.h, body + page.mt + page.mb);
+    if (count !== part.count || height !== part.sheetHeight) {
+      const sheets = [...part.paper.querySelectorAll(':scope > .de-sheet')];
+      for (let i = sheets.length; i < count; i++) {
+        const sheet = h('div', { class: 'de-sheet' });
+        sheet.style.top = `${i * step}px`;
+        part.paper.insertBefore(sheet, flow);
+      }
+      for (const sheet of sheets.slice(count)) sheet.remove();
+      for (const sheet of part.paper.querySelectorAll(':scope > .de-sheet')) sheet.style.height = `${height}px`;
+      part.count = count;
+      part.sheetHeight = height;
+    }
+    part.first = total;
+    total += count;
+    part.el.style.width = `${page.w * part.scale}px`;
+    part.el.style.height = `${(count * (height + PAGE_GAP) - PAGE_GAP) * part.scale}px`;
+  }
+  return total;
+}
+
+/** Where page `index` starts in the workspace's scroll height. */
+function pageTop(index) {
+  const part = pageParts.findLast((p) => p.first <= index) || pageParts[0];
+  return part ? part.el.offsetTop + (index - part.first) * (part.page.h + PAGE_GAP) * part.scale : 0;
+}
+function pageAt(y) {
+  const part = pageParts.findLast((p) => p.el.offsetTop <= y) || pageParts[0];
+  if (!part) return 0;
+  const inside = Math.floor((y - part.el.offsetTop) / ((part.page.h + PAGE_GAP) * part.scale));
+  return part.first + Math.max(0, Math.min(part.count - 1, inside));
+}
+
+/** Refit the pages, keeping the text at the top and in the middle of the view where it is. */
+function layoutPages() {
+  if (!active || !isWord() || !pageParts.length || !workspaceEl.clientWidth) return;
+  const { scrollTop } = workspaceEl;
+  const middle = (workspaceEl.scrollLeft + workspaceEl.clientWidth / 2) / workspaceEl.scrollWidth;
+  const index = pageCount ? pageAt(scrollTop) : 0;
+  const before = pageParts[0].scale;
+  const from = pageTop(index);
+  scalePages();
+  const scaled = pageParts[0].scale !== before;
+  const total = countPages();
+  if (scaled) workspaceEl.scrollLeft = middle * workspaceEl.scrollWidth - workspaceEl.clientWidth / 2;
+  if (scaled && scrollTop) workspaceEl.scrollTop = pageTop(index) + (scrollTop - from) * pageParts[0].scale / before;
+  if (total !== pageCount) {
+    pageCount = total;
+    shownPage = -1;
+    renderToolbar();
+  }
+  syncShownPage();
+}
+
+function syncShownPage() {
+  if (!active || !isWord() || !pageParts.length) return;
+  const { scrollTop, clientHeight, scrollHeight } = workspaceEl;
+  if (pagePicked && Math.abs(pagePicked.top - scrollTop) > 1) pagePicked = null;
+  const end = scrollTop > 0 && scrollTop + clientHeight >= scrollHeight - 2;
+  // The page at a third of the view, or the one at its top when several fit in it.
+  const top = pageParts.findLast((p) => p.el.offsetTop <= scrollTop + 12) || pageParts[0];
+  const page = pagePicked ? pagePicked.page : end ? pageCount - 1
+    : pageAt(scrollTop + Math.min(clientHeight * 0.35, top.page.h * top.scale / 2));
+  if (page === shownPage) return;
+  shownPage = page;
+  P.renderChrome();
+  rememberPlace();
+}
+
+const pageObserver = new ResizeObserver(() => layoutPages());
+let scrollFrame = 0;
+workspaceEl.addEventListener('scroll', () => {
+  if (scrollFrame || !active || !isWord()) return;
+  scrollFrame = requestAnimationFrame(() => {
+    scrollFrame = 0;
+    syncShownPage();
+    syncComposerTitle();
+  });
+}, { passive: true });
+
+/** Put a freshly built desk on screen, at the scroll position of the one it replaces. */
+function showDesk(desk, top) {
+  pageObserver.disconnect();
+  const left = pageCount ? workspaceEl.scrollLeft : null;
+  pageCount = 0;
+  pagePicked = null;
+  workspaceEl.replaceChildren(desk);
+  layoutPages();
+  workspaceEl.scrollTop = top;
+  workspaceEl.scrollLeft = left ?? (workspaceEl.scrollWidth - workspaceEl.clientWidth) / 2;
+  syncShownPage();
+  pageObserver.observe(workspaceEl);
+  for (const part of pageParts) pageObserver.observe(part.flow);
+}
+
+function clearPages() {
+  pageObserver.disconnect();
+  clearTimeout(placeTimer);
+  pageParts = [];
+  pageCount = 0;
+  shownPage = 0;
+  pagePicked = null;
+}
+
+// ------------------------------------------------------------------ moving between pages
+function goToPage(index) {
+  if (!pageCount) return;
+  const page = Math.max(0, Math.min(pageCount - 1, index));
+  workspaceEl.scrollTop = Math.max(0, pageTop(page) - 10);
+  pagePicked = { page, top: workspaceEl.scrollTop };
+  syncShownPage();
+}
+
+/** The paragraph at the top of the view: what "this part of the document" means when none is selected. */
+function visibleItemId() {
+  if (!workspaceEl.clientHeight) return null;
+  const top = workspaceEl.getBoundingClientRect().top + 24;
+  const rows = workspaceEl.querySelectorAll('.de-pw');
+  let low = 0;
+  let high = rows.length - 1;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (rows[mid].getBoundingClientRect().bottom < top) low = mid + 1; else high = mid;
+  }
+  return rows[low] ? rows[low].dataset.itemId : null;
+}
+
+/** The pages section `unitId` is on, such as "2–3"; empty when it is not laid out. */
+function pagesOfSection(unitId) {
+  const section = currentUnit && (currentUnit.units || []).find((u) => u.id === unitId);
+  if (!section || !pageCount) return '';
+  const edge = (n) => workspaceEl.querySelector(`.de-pw[data-item-id="p${n}"]`);
+  const [first, last] = [edge(section.start), edge(section.end)];
+  if (!first || !last) return '';
+  const offset = workspaceEl.scrollTop - workspaceEl.getBoundingClientRect().top;
+  const from = pageAt(first.getClientRects()[0].top + offset + 1) + 1;
+  const to = pageAt([...last.getClientRects()].at(-1).bottom + offset - 1) + 1;
+  return from === to ? String(from) : `${from}–${to}`;
+}
+
+/** Remember the section being read, so the file opens there next time. */
+let placeTimer = 0;
+let placeSaved = null;
+function rememberPlace() {
+  clearTimeout(placeTimer);
+  if (isShared()) return;
+  placeTimer = setTimeout(() => {
+    if (!active || !isWord() || !currentUnit || saving || loadingUnit) return;
+    const id = docIdOf();
+    const unitId = sectionOf(visibleItemId());
+    const key = `${id}:${unitId}`;
+    if (!unitId || key === placeSaved) return;
+    placeSaved = key;
+    P.ask('doc-unit', { docId: id, unitId, remember: true }).catch(() => {});
+  }, 1500);
+}
+
 // ---- ui/doc/word.js
 
 // Word: the page view. Paragraphs are drawn with the document's own formatting (styles, lists,
-// tables, images) on a page shaped like the file's, and their text is edited in place. The toolbar
+// tables, images) on pages of the file's own paper (word-pages.js), and their text is edited in place. The toolbar
 // changes bold, italic, underline, font and size of a selection; new paragraphs stay as they are.
 // Saving sends each edited paragraph's text with its runs; the file keeps every property of a run
 // that the user did not change (character styles, highlight, superscript, East Asian fonts).
 // Part of the Word and Excel editor: scripts/build.cjs joins ui/doc/*.js into one function, so
 // these files share their variables.
 
-// Fonts Word documents name that a Mac or Windows computer may lack, with a close local font.
+// Fonts Word documents name that a Mac or Windows computer may lack, with a close local font. The
+// "Office …" fonts (workspace.css) are local Latin letters scaled to the width of the missing ones.
 const FONT_FALLBACK = {
-  宋体: 'Songti SC', SimSun: 'Songti SC', 新宋体: 'Songti SC', NSimSun: 'Songti SC',
-  黑体: 'Heiti SC', SimHei: 'Heiti SC', 微软雅黑: 'PingFang SC', 'Microsoft YaHei': 'PingFang SC',
-  等线: 'PingFang SC', DengXian: 'PingFang SC', 楷体: 'Kaiti SC', KaiTi: 'Kaiti SC', 楷体_GB2312: 'Kaiti SC',
-  仿宋: 'STFangsong', FangSong: 'STFangsong', 仿宋_GB2312: 'STFangsong', 'Songti SC': 'SimSun', 'PingFang SC': 'Microsoft YaHei',
+  宋体: 'Office SimSun|Songti SC', SimSun: 'Office SimSun|Songti SC', 新宋体: 'Office SimSun|Songti SC', NSimSun: 'Office SimSun|Songti SC',
+  黑体: 'Office SimSun|Heiti SC', SimHei: 'Office SimSun|Heiti SC', 微软雅黑: 'Office YaHei|PingFang SC', 'Microsoft YaHei': 'Office YaHei|PingFang SC',
+  等线: 'Office DengXian|PingFang SC', DengXian: 'Office DengXian|PingFang SC', 楷体: 'Office SimSun|Kaiti SC', KaiTi: 'Office SimSun|Kaiti SC', 楷体_GB2312: 'Office SimSun|Kaiti SC',
+  仿宋: 'Office SimSun|STFangsong', FangSong: 'Office SimSun|STFangsong', 仿宋_GB2312: 'Office SimSun|STFangsong',
+  Calibri: 'Office Calibri', Cambria: 'Office Cambria', Aptos: 'Office Aptos', 'Songti SC': 'SimSun', 'PingFang SC': 'Microsoft YaHei',
 };
-const DEFAULT_PAGE = { w: 794, ml: 96, mr: 96, mt: 96, mb: 96 };
 const MAX_IMAGES = 40;
 const images = new Map(); // `${docId}:${version}:${id}` -> Promise<{ src?, unsupported? }>
 
@@ -6074,7 +6559,7 @@ function fontFamily(list) {
   const names = [];
   for (const name of String(list || '').split('|').filter(Boolean)) {
     names.push(name);
-    if (FONT_FALLBACK[name]) names.push(FONT_FALLBACK[name]);
+    if (FONT_FALLBACK[name]) names.push(...FONT_FALLBACK[name].split('|'));
   }
   return [...new Set(names)].map((n) => `"${n.replace(/["\\]/g, '')}"`)
     .concat(['-apple-system', 'BlinkMacSystemFont', '"PingFang SC"', '"Microsoft YaHei"', 'sans-serif']).join(', ');
@@ -6100,8 +6585,9 @@ function runCss(style) {
 }
 
 function styledSpan(text, style) {
-  const span = h('span', { text });
+  const span = h('span', { class: 'de-run', text });
   Object.assign(span.style, runCss(style));
+  span.runStyle = style;
   return span;
 }
 
@@ -6192,12 +6678,26 @@ async function loadMedia(docId, mediaId) {
   return { src: trim ? await trimMargins(src) : src };
 }
 
+/** A picture text does not wrap around takes no room: it sits at its offset from the paragraph. */
+function placeImage(el, at, pad) {
+  if (!at) {
+    if (pad) el.style.marginTop = `${pad}px`;
+    return;
+  }
+  el.classList.add('de-img-free');
+  el.style.left = at.px ? `calc(${at.x}px - var(--page-ml))` : `${at.x}px`;
+  // Measured from the page or its margin: such a picture belongs to a paragraph near the top.
+  el.style.top = at.py === 'page' ? `calc(${at.y}px - var(--page-mt))` : `${at.y}px`;
+  if (at.behind) el.style.zIndex = '-1';
+}
+
 /** An image of the document, loaded once per file version. Cross-device shared files show a placeholder. */
-function imageEl(token) {
+function imageEl(token, pad) {
   const hasSize = token.w > 0 && token.h > 0;
   const phW = token.w || 120;
   const phH = token.h || 80;
   const holder = h('span', { class: 'de-img-ph', title: T.image, contenteditable: 'false' });
+  placeImage(holder, token.at, pad);
   holder.style.width = `${phW}px`;
   holder.style.aspectRatio = `${phW} / ${phH}`;
   holder.append(h('span', { text: T.image }));
@@ -6224,6 +6724,7 @@ function imageEl(token) {
       img.style.width = `${token.w}px`;
       img.style.aspectRatio = `${token.w} / ${token.h}`;
     }
+    placeImage(img, token.at, pad);
     img.addEventListener('error', () => {
       if (img.isConnected) {
         holder.firstChild.textContent = T.image;
@@ -6235,14 +6736,21 @@ function imageEl(token) {
   return holder;
 }
 
-/** Fill a paragraph's text with its runs (from formatDrafts when formatted, else look.r). */
+/** Fill a paragraph's text with its runs and set its line height. */
 function fillRuns(host, item) {
+  drawRuns(host, item);
+  if (host.parentElement) paintLines(host.parentElement, item);
+}
+
+/** The runs come from formatDrafts when formatted, else look.r. */
+function drawRuns(host, item) {
   const look = item.look || {};
   host.replaceChildren();
   if (formatDrafts.has(item.id)) {
     for (const run of formatDrafts.get(item.id)) {
       if (run.text) host.append(styledSpan(run.text, run.style));
     }
+    spaceRuns(host);
     return;
   }
   const value = drafts.has(item.id) ? drafts.get(item.id) : item.value;
@@ -6259,17 +6767,25 @@ function fillRuns(host, item) {
     } else if (run.t !== undefined) host.append(styledSpan(run.t, runStyleOf(run.s)));
     else if (run.tab) {
       const tab = styledSpan('\u2003\u2003', runStyleOf(run.s));
-      tab.className = 'de-tab';
+      tab.classList.add('de-tab');
       host.append(tab);
     } else if (run.br) host.append(h('br'));
-    else if (run.img) host.append(imageEl(run));
+    else if (run.img) host.append(imageEl(run, linePad(run.h, look, host.parentElement)));
     else if (run.obj) host.append(h('span', { class: 'de-obj', text: T.object, contenteditable: 'false' }));
   }
   // A paragraph cut short for size shows its shortened end too.
   if (look.r.some((r) => r.n !== undefined) && at < value.length) host.append(document.createTextNode(value.slice(at)));
+  spaceRuns(host);
 }
 
-function paragraphCss(style, cell) {
+/** Space between Chinese and Latin text, also where one run ends and the next begins. */
+function spaceRuns(host) {
+  const text = (el) => (el && el.matches('.de-run') ? el.textContent : '');
+  const around = [...host.children].map((el) => [el, text(el), text(el.previousElementSibling), text(el.nextElementSibling)]);
+  for (const [el, own, before, after] of around) if (own) spaceText(el, own, before, after);
+}
+
+function paragraphCss(style, page) {
   const css = {};
   if (!style) return css;
   Object.assign(css, runCss(runStyleOf(style.m)));
@@ -6280,19 +6796,18 @@ function paragraphCss(style, cell) {
   if (style.il) css.marginLeft = `${style.il}px`;
   if (style.ir) css.marginRight = `${style.ir}px`;
   if (style.fi) css.textIndent = `${style.fi}px`;
-  if (style.lp) css.lineHeight = `${style.lp}px`;
-  else css.lineHeight = String(Math.round((style.lh || 1) * 1.2 * 100) / 100);
+  if (page.char) css.letterSpacing = `${page.char}px`;
+  if (!style.nw) { css.orphans = '2'; css.widows = '2'; }
   if (style.bg) css.backgroundColor = style.bg;
   for (const [side, b] of Object.entries(style.bd || {})) {
     const name = side[0].toUpperCase() + side.slice(1);
     css[`border${name}`] = `${b.w}pt solid ${b.c}`;
     css[`padding${name}`] = `${b.gap}pt`;
   }
-  if (cell) { delete css.marginLeft; delete css.marginRight; if (style.il) css.paddingLeft = `${Math.min(style.il, 24)}px`; }
   return css;
 }
 
-function paragraphEl(item, inCell) {
+function paragraphEl(item, inCell, page) {
   const look = item.look || {};
   const style = paraStyleOf(look.p);
   const writable = isWritable();
@@ -6302,15 +6817,20 @@ function paragraphEl(item, inCell) {
     'data-item-id': item.id,
     title: writable && !item.editable ? T.lockedPara : undefined,
   });
-  if (style && !inCell) {
-    if (style.sb) wrap.style.paddingTop = `${style.sb}px`;
-    if (style.sa) wrap.style.paddingBottom = `${style.sa}px`;
-  } else if (style && inCell && style.sa) wrap.style.paddingBottom = `${Math.min(style.sa, 6)}px`;
+  if (style) {
+    // Margins, not padding: neighbours share the larger one, and it goes away at a page break.
+    if (style.sb) wrap.style.marginTop = `${style.sb}px`;
+    if (style.sa) wrap.style.marginBottom = `${style.sa}px`;
+    if (style.kl) wrap.style.breakInside = 'avoid';
+    if (style.kn && !inCell) wrap.style.breakAfter = 'avoid';
+  }
   const para = h('div', { class: 'de-p' });
-  Object.assign(para.style, paragraphCss(style, inCell));
+  para.pageGeometry = page;
+  para.inCell = inCell;
+  Object.assign(para.style, paragraphCss(style, page));
   if (look.l) {
     const mark = styledSpan(look.l.t, runStyleOf(look.l.s));
-    mark.className = 'de-mark';
+    mark.classList.add('de-mark');
     mark.setAttribute('contenteditable', 'false');
     const hanging = style && style.fi < 0 ? -style.fi : 0;
     if (look.l.tab) mark.style.minWidth = hanging ? `${hanging}px` : '2em';
@@ -6318,8 +6838,8 @@ function paragraphEl(item, inCell) {
     para.append(mark);
   }
   const host = h('span', { class: 'de-t' });
-  fillRuns(host, item);
   para.append(host);
+  fillRuns(host, item);
   wrap.append(para);
 
   if (editable) {
@@ -6727,6 +7247,7 @@ function wireParagraph(host, item) {
       formatDrafts.set(item.id, nextRuns);
     }
     setDraft(item.id, value);
+    paintLines(host.parentElement, item);
     captureWordSelection();
     syncWordFormatBar();
   });
@@ -6753,7 +7274,7 @@ function wireParagraph(host, item) {
 }
 
 /** Paragraphs of consecutive cells of one table, laid out as that table. */
-function tableEl(group, tableIndex) {
+function tableEl(group, tableIndex, page) {
   const look = pageLook();
   const meta = (look && look.tables && look.tables[tableIndex]) || { cols: [] };
   const rows = new Map();
@@ -6777,99 +7298,98 @@ function tableEl(group, tableIndex) {
   if (meta.al === 'center') table.style.marginInline = 'auto';
   else if (meta.al === 'right') table.style.marginLeft = 'auto';
   const border = meta.b ? `${meta.b.w}pt solid ${meta.b.c}` : '';
+  const tablePad = meta.pad || [0, 7.2, 0, 7.2];
   const tbody = h('tbody');
+  const thead = h('thead');
+  let heading = true; // header rows are the ones the table starts with; Word repeats them on every page
   const opened = new Map(); // column -> td that a vertical merge continues
   for (const r of [...rows.keys()].sort((a, b) => a - b)) {
     const tr = h('tr');
+    const rule = ([...rows.get(r).values()].find(({ cell }) => cell.c === 0) || {}).cell || {};
+    if (rule.rh) tr.style.height = `${rule.rh}px`;
+    if (rule.rs) tr.style.breakInside = 'avoid';
+    heading = heading && Boolean(rule.hd);
     for (const c of [...rows.get(r).keys()].sort((a, b) => a - b)) {
       const { cell, items } = rows.get(r).get(c);
       const continued = cell.vm === 'c' && opened.get(c);
       if (continued) {
         continued.rowSpan += 1;
         // Text of a merged-away cell (usually none) stays editable in the cell it joins.
-        for (const item of items) if (item.value || !item.editable) continued.append(paragraphEl(item, true));
+        for (const item of items) if (item.value || !item.editable) continued.append(paragraphEl(item, true, page));
         continue;
       }
       const td = h('td');
+      td.style.padding = tablePad.map((side, i) => `${(cell.pad && cell.pad[i]) ?? side}px`).join(' ');
       if (cell.cs) td.colSpan = cell.cs;
       if (cell.bg) td.style.backgroundColor = cell.bg;
       if (cell.va) td.style.verticalAlign = cell.va === 'center' ? 'middle' : 'bottom';
       if (border) td.style.border = border;
       if (cell.vm === 'r') opened.set(c, td); else opened.delete(c);
-      for (const item of items) td.append(paragraphEl(item, true));
+      for (const item of items) td.append(paragraphEl(item, true, page));
       tr.append(td);
     }
-    tbody.append(tr);
+    (heading ? thead : tbody).append(tr);
   }
+  if (thead.childElementCount) table.append(thead);
   table.append(tbody);
-  return h('div', { class: 'de-tbl-wrap' }, table);
+  return table;
 }
 
-function viewNav(delta) {
-  const units = (docState && docState.units) || [];
-  const at = units.findIndex((u) => u.id === currentUnitId);
-  const target = units[at + delta];
-  if (at < 0 || !target) return null;
-  return h('button', {
-    type: 'button',
-    class: `de-view-nav ${delta < 0 ? 'up' : 'down'}`,
-    onclick: () => step(delta),
-  }, iconEl(delta < 0 ? 'left' : 'right'), delta < 0 ? T.viewBefore(target.label) : T.viewAfter(target.label));
+/** A paragraph's text, and what follows a page break inside it, as separate blocks. */
+function splitAtPageBreaks(look) {
+  const pieces = [[]];
+  for (const run of look.r || []) {
+    if (run.br === 'page') pieces.push([]); else pieces.at(-1).push(run);
+  }
+  return pieces;
 }
 
 function renderWordWorkspace() {
   const items = currentUnit.items || [];
-  const page = (pageLook() && pageLook().page) || DEFAULT_PAGE;
-  const desk = h('div', { class: 'de-desk' });
-  desk.style.setProperty('--page-w', `${page.w}px`);
-  // Margins shrink with the page when the sidebar is narrower than the paper.
-  const margin = (value, least) => `clamp(${least}px, ${(value / page.w * 100).toFixed(2)}%, ${Math.max(least, value)}px)`;
-  desk.style.setProperty('--page-ml', margin(page.ml, 18));
-  desk.style.setProperty('--page-mr', margin(page.mr, 18));
-  desk.style.setProperty('--page-mt', margin(page.mt, 22));
-  desk.style.setProperty('--page-mb', margin(page.mb, 22));
-  const before = viewNav(-1);
-  if (before) desk.append(before);
-  let sheet = h('div', { class: 'de-sheet' });
-  desk.append(sheet);
-  const newSheet = () => {
-    if (!sheet.childElementCount) return;
-    sheet = h('div', { class: 'de-sheet' });
-    desk.append(sheet);
-  };
-  if (!items.length) sheet.append(h('div', { class: 'de-empty-state', text: T.emptyWord }));
+  const top = workspaceEl.scrollTop;
+  const pages = pageDesk();
+  if (!items.length) {
+    pages.at(1);
+    pages.append(h('div', { class: 'de-empty-state', text: T.emptyWord }));
+  }
   let previous = null;
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
     const look = item.look || {};
-    if (look.pb) newSheet();
+    const page = pages.at(Number(item.id.slice(1)));
     if (look.cell) {
       const group = [item];
       while (i + 1 < items.length && items[i + 1].look && items[i + 1].look.cell && items[i + 1].look.cell.t === look.cell.t) group.push(items[++i]);
-      sheet.append(tableEl(group, look.cell.t));
+      pages.append(tableEl(group, look.cell.t, page));
       previous = null;
-      if (group.some((g) => g.look.se)) newSheet();
+      if (group.some((g) => g.look.se)) pages.endSection();
       continue;
     }
-    const el = paragraphEl(item, false);
-    // Contextual spacing: no space between paragraphs of the same style.
-    const style = paraStyleOf(look.p);
-    if (previous && style && style.cs && previous.look.p === look.p) {
-      el.style.paddingTop = '0';
-      previous.el.style.paddingBottom = '0';
-    }
-    sheet.append(el);
-    previous = { el, look };
-    const breaksAfter = look.se || (look.r || []).some((r) => r.br === 'page');
-    if (breaksAfter && i < items.length - 1) { newSheet(); previous = null; }
+    if (look.pb) pages.breakPage();
+    const pieces = item.editable ? [look.r] : splitAtPageBreaks(look);
+    pieces.forEach((runs, n) => {
+      if (n) {
+        pages.breakPage();
+        // Nothing after the break: the next paragraph starts the page.
+        if (n === pieces.length - 1 && !runs.length) return;
+      }
+      const el = paragraphEl(pieces.length > 1 ? { ...item, look: { ...look, r: runs, ...(n ? { l: undefined } : {}) } } : item, false, page);
+      const style = paraStyleOf(look.p);
+      // Word drops the space above a paragraph that starts a page.
+      if (n || pages.broken) el.style.marginTop = '0';
+      // Contextual spacing: no space between paragraphs of the same style.
+      if (previous && style && style.cs && previous.look.p === look.p) {
+        el.style.marginTop = '0';
+        previous.el.style.marginBottom = '0';
+      }
+      pages.append(el);
+      previous = { el, look };
+    });
+    if (look.se) pages.endSection();
   }
-  const after = viewNav(1);
-  if (after) desk.append(after);
-  workspaceEl.replaceChildren(desk);
+  pages.done();
+  showDesk(pages.desk, top);
 }
-
-// The page view sizes itself; nothing to grow by hand.
-function autoGrowAllWordInputs() {}
 
 // ---- ui/doc/render.js
 
@@ -6964,9 +7484,8 @@ function renderAll(opts) {
 function renderToolbar() {
   if (!active) return;
   const u = unitById(currentUnitId);
-  // A document that fits on one page view needs no section name.
-  const whole = isWord() && docState && docState.units && docState.units.length === 1;
-  const label = whole ? T.wholeDoc : (currentUnit && currentUnit.label) || (u && u.label) || '';
+  // Word names its paper and page count.
+  const label = isWord() ? paperLabel() : (currentUnit && currentUnit.label) || (u && u.label) || '';
   const dirtyCount = dirtyItemCount();
 
   const info = h('div', { class: 'de-toolbar-info' },
@@ -7000,6 +7519,14 @@ function renderToolbar() {
     }, iconEl('save'), saving ? T.saving : T.save));
   }
   toolbarEl.replaceChildren(info, actions);
+}
+
+function paperLabel() {
+  if (!pageCount || !pageParts.length) return T.wholeDoc;
+  let papers = new Set(pageParts.map((part) => paperName(part.page)));
+  // Pages of one size, some of them turned.
+  if (papers.size > 1) papers = new Set(pageParts.map(({ page }) => paperName({ w: Math.min(page.w, page.h), h: Math.max(page.w, page.h) })));
+  return T.pagesOn(papers.size === 1 ? [...papers][0] : T.mixedPaper, pageCount);
 }
 
 function renderBanners() {
@@ -7053,6 +7580,7 @@ function renderBanners() {
 }
 
 function renderWorkspaceLoading() {
+  clearPages();
   workspaceEl.replaceChildren(
     h('div', { class: 'de-loading', 'aria-busy': 'true' },
       h('div', { class: 'de-skel' }),
@@ -7064,6 +7592,7 @@ function renderWorkspaceLoading() {
 
 function renderWorkspace() {
   if (!currentUnit) {
+    clearPages();
     workspaceEl.replaceChildren();
     return;
   }
@@ -7201,6 +7730,9 @@ function fillAiScope(container) {
         }),
       ),
     );
+  } else if (isWord()) {
+    // Nothing to name: the composer says which pages a request is about.
+    container.replaceChildren();
   } else {
     container.replaceChildren(h('span', { text: T.noSelection(scopeText(askScopeId(), isExcel() ? excelAiRange() : currentRange)) }));
   }
@@ -7220,8 +7752,18 @@ function syncAiDraftHint() {
   if (msg) msg.textContent = T.draftHint(count);
 }
 
+/** What a request from the composer is about; follows the view while nothing is selected. */
+function composerTitle() {
+  if (!isWord()) return T.askTitle(scopeText(askScopeId(), excelAiRange()));
+  return composer.targetId ? T.askAi : T.askNear(scopeText(askScopeId()));
+}
+
+function syncComposerTitle() {
+  const title = composer && aiEl.querySelector('[data-role="ask-title"]');
+  if (title) title.textContent = composerTitle();
+}
+
 function renderComposer() {
-  const scope = scopeText(askScopeId(), isExcel() ? excelAiRange() : currentRange);
   const area = h('textarea', {
     class: 'de-ask-area',
     rows: '2',
@@ -7279,7 +7821,7 @@ function renderComposer() {
   requestAnimationFrame(() => autoGrow(area, 140));
 
   return h('div', { class: 'de-card is-focus' },
-    h('div', { class: 'de-card-head' }, iconEl('spark'), h('b', { text: T.askTitle(scope) })),
+    h('div', { class: 'de-card-head' }, iconEl('spark'), h('b', { 'data-role': 'ask-title', text: composerTitle() })),
     chip,
     draftHint,
     area,
@@ -7493,9 +8035,9 @@ async function open(record, options) {
   active = true;
   els.stage.hidden = true;
   els.empty.hidden = true;
-  els.zoomOut.hidden = true;
-  els.zoomFit.hidden = true;
-  els.zoomIn.hidden = true;
+  // Word pages zoom; a sheet does not.
+  const pages = (record.editor || record.kind) === 'word';
+  for (const el of [els.zoomOut, els.zoomFit, els.zoomIn]) el.hidden = !pages;
   if (editorPane) editorPane.hidden = true;
   undoBtn.hidden = false;
   // Downloading needs the whole file, which the sync channel does not carry.
@@ -7549,22 +8091,26 @@ async function open(record, options) {
     renderAll({ rebuildWorkspace: true });
   }
 
-  if (P.embed?.standalone && active && mine === openSeq) revealSection(targetUnit);
+  if (active && mine === openSeq) {
+    if (P.embed?.standalone) revealSection(targetUnit);
+    else if (switching || opts.slideId) revealSection(opts.slideId || docState.lastSectionId, true);
+  }
   schedulePoll();
 }
 
-// A Word page can contain several card sections. Loading the page alone would
-// leave every section after the first off screen.
-function revealSection(unitId) {
+// The whole Word document is loaded; bring the wanted section into view. `quiet` leaves the
+// selection alone.
+function revealSection(unitId, quiet) {
   const section = isWord() && currentUnit?.units?.find((u) => u.id === unitId);
   if (!section) return;
   const id = 'p' + section.start;
-  selectItem(id);
+  if (quiet && section.start <= 1) return;
+  if (!quiet) selectItem(id);
   workspaceEl.querySelector(`[data-item-id="${id}"]`)?.scrollIntoView({ block: 'start', inline: 'nearest' });
 }
 
 function cardLocation() {
-  return isWord() && selectedId ? sectionOf(selectedId) : currentUnitId;
+  return isWord() ? sectionOf(selectedId || visibleItemId()) : currentUnitId;
 }
 
 async function resumeCard(unitId) {
@@ -7613,6 +8159,7 @@ function close() {
   excelBarEl.hidden = true;
   sheetTabsEl.hidden = true;
   sheetTabsEl.replaceChildren();
+  clearPages();
   bannersEl.replaceChildren();
   workspaceEl.replaceChildren();
   aiEl.replaceChildren();
@@ -7644,6 +8191,8 @@ function chrome() {
   exportBtn.title = T.export;
   exportBtn.setAttribute('aria-label', T.export);
 
+  els.empty.hidden = true;
+  if (isWord()) { pageChrome(); return; }
   const units = (docState && docState.units) || [];
   const key = `${docIdOf() || ''}:${units.map((u) => `${u.id}=${u.label}`).join('|')}`;
   if (els.pageSelect.dataset.doc !== key) {
@@ -7657,17 +8206,31 @@ function chrome() {
   els.prev.disabled = loadingUnit || idx <= 0;
   els.next.disabled = loadingUnit || idx < 0 || idx >= units.length - 1;
   els.pageSelect.disabled = loadingUnit || units.length < 2;
-  els.empty.hidden = true;
+}
+
+/** The bottom bar's page list and arrows move between the pages of a Word document. */
+function pageChrome() {
+  const key = `${docIdOf() || ''}:pages:${pageCount}`;
+  if (els.pageSelect.dataset.doc !== key) {
+    els.pageSelect.dataset.doc = key;
+    els.pageSelect.replaceChildren(...Array.from({ length: pageCount }, (_, i) => h('option', { value: `page:${i}`, text: T.pageOf(i + 1, pageCount) })));
+  }
+  if (pageCount) els.pageSelect.value = `page:${Math.max(0, shownPage)}`;
+  els.prev.disabled = !pageCount || shownPage <= 0;
+  els.next.disabled = !pageCount || shownPage >= pageCount - 1;
+  els.pageSelect.disabled = pageCount < 2;
 }
 
 async function step(delta) {
   if (!active || !docState || !docState.units || !docState.units.length) return;
+  if (isWord()) { goToPage(Math.max(0, shownPage) + delta); return; }
   const idx = docState.units.findIndex((u) => u.id === currentUnitId);
   const next = docState.units[idx + delta];
   if (next) await navigateUnit(next.id, isExcel() ? sheetRanges.get(next.id) : undefined, { remember: true });
 }
 
 async function select(unitId) {
+  if (active && isWord() && String(unitId).startsWith('page:')) { goToPage(Number(unitId.slice(5))); return; }
   if (!active || !docState || !unitById(unitId)) return;
   await navigateUnit(unitId, isExcel() ? sheetRanges.get(unitId) : undefined, { remember: true });
 }
@@ -7737,6 +8300,10 @@ async function proposal(target) {
     await loadUnit(req.unitId, isExcel() ? (req.range || DEFAULT_RANGE) : undefined, { remember: true, focusId: req.targetId });
   } else {
     renderAll();
+    if (req && isWord()) {
+      if (req.targetId) selectItem(req.targetId, { scroll: true });
+      else revealSection(req.unitId, true);
+    }
   }
   schedulePoll();
 }
@@ -7757,7 +8324,7 @@ function locale() {
 }
 
 function relayout() {
-  if (active) autoGrowAllWordInputs();
+  if (active) layoutPages();
 }
 
 window.OfficeDocumentEditor = {
@@ -7779,6 +8346,7 @@ window.OfficeDocumentEditor = {
   proposal,
   locale,
   relayout,
+  zoomed: relayout,
 };
 syncLang();
 })();

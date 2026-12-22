@@ -1,19 +1,20 @@
 // Word: the page view. Paragraphs are drawn with the document's own formatting (styles, lists,
-// tables, images) on a page shaped like the file's, and their text is edited in place. The toolbar
+// tables, images) on pages of the file's own paper (word-pages.js), and their text is edited in place. The toolbar
 // changes bold, italic, underline, font and size of a selection; new paragraphs stay as they are.
 // Saving sends each edited paragraph's text with its runs; the file keeps every property of a run
 // that the user did not change (character styles, highlight, superscript, East Asian fonts).
 // Part of the Word and Excel editor: scripts/build.cjs joins ui/doc/*.js into one function, so
 // these files share their variables.
 
-// Fonts Word documents name that a Mac or Windows computer may lack, with a close local font.
+// Fonts Word documents name that a Mac or Windows computer may lack, with a close local font. The
+// "Office …" fonts (workspace.css) are local Latin letters scaled to the width of the missing ones.
 const FONT_FALLBACK = {
-  宋体: 'Songti SC', SimSun: 'Songti SC', 新宋体: 'Songti SC', NSimSun: 'Songti SC',
-  黑体: 'Heiti SC', SimHei: 'Heiti SC', 微软雅黑: 'PingFang SC', 'Microsoft YaHei': 'PingFang SC',
-  等线: 'PingFang SC', DengXian: 'PingFang SC', 楷体: 'Kaiti SC', KaiTi: 'Kaiti SC', 楷体_GB2312: 'Kaiti SC',
-  仿宋: 'STFangsong', FangSong: 'STFangsong', 仿宋_GB2312: 'STFangsong', 'Songti SC': 'SimSun', 'PingFang SC': 'Microsoft YaHei',
+  宋体: 'Office SimSun|Songti SC', SimSun: 'Office SimSun|Songti SC', 新宋体: 'Office SimSun|Songti SC', NSimSun: 'Office SimSun|Songti SC',
+  黑体: 'Office SimSun|Heiti SC', SimHei: 'Office SimSun|Heiti SC', 微软雅黑: 'Office YaHei|PingFang SC', 'Microsoft YaHei': 'Office YaHei|PingFang SC',
+  等线: 'Office DengXian|PingFang SC', DengXian: 'Office DengXian|PingFang SC', 楷体: 'Office SimSun|Kaiti SC', KaiTi: 'Office SimSun|Kaiti SC', 楷体_GB2312: 'Office SimSun|Kaiti SC',
+  仿宋: 'Office SimSun|STFangsong', FangSong: 'Office SimSun|STFangsong', 仿宋_GB2312: 'Office SimSun|STFangsong',
+  Calibri: 'Office Calibri', Cambria: 'Office Cambria', Aptos: 'Office Aptos', 'Songti SC': 'SimSun', 'PingFang SC': 'Microsoft YaHei',
 };
-const DEFAULT_PAGE = { w: 794, ml: 96, mr: 96, mt: 96, mb: 96 };
 const MAX_IMAGES = 40;
 const images = new Map(); // `${docId}:${version}:${id}` -> Promise<{ src?, unsupported? }>
 
@@ -217,7 +218,7 @@ function fontFamily(list) {
   const names = [];
   for (const name of String(list || '').split('|').filter(Boolean)) {
     names.push(name);
-    if (FONT_FALLBACK[name]) names.push(FONT_FALLBACK[name]);
+    if (FONT_FALLBACK[name]) names.push(...FONT_FALLBACK[name].split('|'));
   }
   return [...new Set(names)].map((n) => `"${n.replace(/["\\]/g, '')}"`)
     .concat(['-apple-system', 'BlinkMacSystemFont', '"PingFang SC"', '"Microsoft YaHei"', 'sans-serif']).join(', ');
@@ -243,8 +244,9 @@ function runCss(style) {
 }
 
 function styledSpan(text, style) {
-  const span = h('span', { text });
+  const span = h('span', { class: 'de-run', text });
   Object.assign(span.style, runCss(style));
+  span.runStyle = style;
   return span;
 }
 
@@ -335,12 +337,26 @@ async function loadMedia(docId, mediaId) {
   return { src: trim ? await trimMargins(src) : src };
 }
 
+/** A picture text does not wrap around takes no room: it sits at its offset from the paragraph. */
+function placeImage(el, at, pad) {
+  if (!at) {
+    if (pad) el.style.marginTop = `${pad}px`;
+    return;
+  }
+  el.classList.add('de-img-free');
+  el.style.left = at.px ? `calc(${at.x}px - var(--page-ml))` : `${at.x}px`;
+  // Measured from the page or its margin: such a picture belongs to a paragraph near the top.
+  el.style.top = at.py === 'page' ? `calc(${at.y}px - var(--page-mt))` : `${at.y}px`;
+  if (at.behind) el.style.zIndex = '-1';
+}
+
 /** An image of the document, loaded once per file version. Cross-device shared files show a placeholder. */
-function imageEl(token) {
+function imageEl(token, pad) {
   const hasSize = token.w > 0 && token.h > 0;
   const phW = token.w || 120;
   const phH = token.h || 80;
   const holder = h('span', { class: 'de-img-ph', title: T.image, contenteditable: 'false' });
+  placeImage(holder, token.at, pad);
   holder.style.width = `${phW}px`;
   holder.style.aspectRatio = `${phW} / ${phH}`;
   holder.append(h('span', { text: T.image }));
@@ -367,6 +383,7 @@ function imageEl(token) {
       img.style.width = `${token.w}px`;
       img.style.aspectRatio = `${token.w} / ${token.h}`;
     }
+    placeImage(img, token.at, pad);
     img.addEventListener('error', () => {
       if (img.isConnected) {
         holder.firstChild.textContent = T.image;
@@ -378,14 +395,21 @@ function imageEl(token) {
   return holder;
 }
 
-/** Fill a paragraph's text with its runs (from formatDrafts when formatted, else look.r). */
+/** Fill a paragraph's text with its runs and set its line height. */
 function fillRuns(host, item) {
+  drawRuns(host, item);
+  if (host.parentElement) paintLines(host.parentElement, item);
+}
+
+/** The runs come from formatDrafts when formatted, else look.r. */
+function drawRuns(host, item) {
   const look = item.look || {};
   host.replaceChildren();
   if (formatDrafts.has(item.id)) {
     for (const run of formatDrafts.get(item.id)) {
       if (run.text) host.append(styledSpan(run.text, run.style));
     }
+    spaceRuns(host);
     return;
   }
   const value = drafts.has(item.id) ? drafts.get(item.id) : item.value;
@@ -402,17 +426,25 @@ function fillRuns(host, item) {
     } else if (run.t !== undefined) host.append(styledSpan(run.t, runStyleOf(run.s)));
     else if (run.tab) {
       const tab = styledSpan('\u2003\u2003', runStyleOf(run.s));
-      tab.className = 'de-tab';
+      tab.classList.add('de-tab');
       host.append(tab);
     } else if (run.br) host.append(h('br'));
-    else if (run.img) host.append(imageEl(run));
+    else if (run.img) host.append(imageEl(run, linePad(run.h, look, host.parentElement)));
     else if (run.obj) host.append(h('span', { class: 'de-obj', text: T.object, contenteditable: 'false' }));
   }
   // A paragraph cut short for size shows its shortened end too.
   if (look.r.some((r) => r.n !== undefined) && at < value.length) host.append(document.createTextNode(value.slice(at)));
+  spaceRuns(host);
 }
 
-function paragraphCss(style, cell) {
+/** Space between Chinese and Latin text, also where one run ends and the next begins. */
+function spaceRuns(host) {
+  const text = (el) => (el && el.matches('.de-run') ? el.textContent : '');
+  const around = [...host.children].map((el) => [el, text(el), text(el.previousElementSibling), text(el.nextElementSibling)]);
+  for (const [el, own, before, after] of around) if (own) spaceText(el, own, before, after);
+}
+
+function paragraphCss(style, page) {
   const css = {};
   if (!style) return css;
   Object.assign(css, runCss(runStyleOf(style.m)));
@@ -423,19 +455,18 @@ function paragraphCss(style, cell) {
   if (style.il) css.marginLeft = `${style.il}px`;
   if (style.ir) css.marginRight = `${style.ir}px`;
   if (style.fi) css.textIndent = `${style.fi}px`;
-  if (style.lp) css.lineHeight = `${style.lp}px`;
-  else css.lineHeight = String(Math.round((style.lh || 1) * 1.2 * 100) / 100);
+  if (page.char) css.letterSpacing = `${page.char}px`;
+  if (!style.nw) { css.orphans = '2'; css.widows = '2'; }
   if (style.bg) css.backgroundColor = style.bg;
   for (const [side, b] of Object.entries(style.bd || {})) {
     const name = side[0].toUpperCase() + side.slice(1);
     css[`border${name}`] = `${b.w}pt solid ${b.c}`;
     css[`padding${name}`] = `${b.gap}pt`;
   }
-  if (cell) { delete css.marginLeft; delete css.marginRight; if (style.il) css.paddingLeft = `${Math.min(style.il, 24)}px`; }
   return css;
 }
 
-function paragraphEl(item, inCell) {
+function paragraphEl(item, inCell, page) {
   const look = item.look || {};
   const style = paraStyleOf(look.p);
   const writable = isWritable();
@@ -445,15 +476,20 @@ function paragraphEl(item, inCell) {
     'data-item-id': item.id,
     title: writable && !item.editable ? T.lockedPara : undefined,
   });
-  if (style && !inCell) {
-    if (style.sb) wrap.style.paddingTop = `${style.sb}px`;
-    if (style.sa) wrap.style.paddingBottom = `${style.sa}px`;
-  } else if (style && inCell && style.sa) wrap.style.paddingBottom = `${Math.min(style.sa, 6)}px`;
+  if (style) {
+    // Margins, not padding: neighbours share the larger one, and it goes away at a page break.
+    if (style.sb) wrap.style.marginTop = `${style.sb}px`;
+    if (style.sa) wrap.style.marginBottom = `${style.sa}px`;
+    if (style.kl) wrap.style.breakInside = 'avoid';
+    if (style.kn && !inCell) wrap.style.breakAfter = 'avoid';
+  }
   const para = h('div', { class: 'de-p' });
-  Object.assign(para.style, paragraphCss(style, inCell));
+  para.pageGeometry = page;
+  para.inCell = inCell;
+  Object.assign(para.style, paragraphCss(style, page));
   if (look.l) {
     const mark = styledSpan(look.l.t, runStyleOf(look.l.s));
-    mark.className = 'de-mark';
+    mark.classList.add('de-mark');
     mark.setAttribute('contenteditable', 'false');
     const hanging = style && style.fi < 0 ? -style.fi : 0;
     if (look.l.tab) mark.style.minWidth = hanging ? `${hanging}px` : '2em';
@@ -461,8 +497,8 @@ function paragraphEl(item, inCell) {
     para.append(mark);
   }
   const host = h('span', { class: 'de-t' });
-  fillRuns(host, item);
   para.append(host);
+  fillRuns(host, item);
   wrap.append(para);
 
   if (editable) {
@@ -870,6 +906,7 @@ function wireParagraph(host, item) {
       formatDrafts.set(item.id, nextRuns);
     }
     setDraft(item.id, value);
+    paintLines(host.parentElement, item);
     captureWordSelection();
     syncWordFormatBar();
   });
@@ -896,7 +933,7 @@ function wireParagraph(host, item) {
 }
 
 /** Paragraphs of consecutive cells of one table, laid out as that table. */
-function tableEl(group, tableIndex) {
+function tableEl(group, tableIndex, page) {
   const look = pageLook();
   const meta = (look && look.tables && look.tables[tableIndex]) || { cols: [] };
   const rows = new Map();
@@ -920,96 +957,95 @@ function tableEl(group, tableIndex) {
   if (meta.al === 'center') table.style.marginInline = 'auto';
   else if (meta.al === 'right') table.style.marginLeft = 'auto';
   const border = meta.b ? `${meta.b.w}pt solid ${meta.b.c}` : '';
+  const tablePad = meta.pad || [0, 7.2, 0, 7.2];
   const tbody = h('tbody');
+  const thead = h('thead');
+  let heading = true; // header rows are the ones the table starts with; Word repeats them on every page
   const opened = new Map(); // column -> td that a vertical merge continues
   for (const r of [...rows.keys()].sort((a, b) => a - b)) {
     const tr = h('tr');
+    const rule = ([...rows.get(r).values()].find(({ cell }) => cell.c === 0) || {}).cell || {};
+    if (rule.rh) tr.style.height = `${rule.rh}px`;
+    if (rule.rs) tr.style.breakInside = 'avoid';
+    heading = heading && Boolean(rule.hd);
     for (const c of [...rows.get(r).keys()].sort((a, b) => a - b)) {
       const { cell, items } = rows.get(r).get(c);
       const continued = cell.vm === 'c' && opened.get(c);
       if (continued) {
         continued.rowSpan += 1;
         // Text of a merged-away cell (usually none) stays editable in the cell it joins.
-        for (const item of items) if (item.value || !item.editable) continued.append(paragraphEl(item, true));
+        for (const item of items) if (item.value || !item.editable) continued.append(paragraphEl(item, true, page));
         continue;
       }
       const td = h('td');
+      td.style.padding = tablePad.map((side, i) => `${(cell.pad && cell.pad[i]) ?? side}px`).join(' ');
       if (cell.cs) td.colSpan = cell.cs;
       if (cell.bg) td.style.backgroundColor = cell.bg;
       if (cell.va) td.style.verticalAlign = cell.va === 'center' ? 'middle' : 'bottom';
       if (border) td.style.border = border;
       if (cell.vm === 'r') opened.set(c, td); else opened.delete(c);
-      for (const item of items) td.append(paragraphEl(item, true));
+      for (const item of items) td.append(paragraphEl(item, true, page));
       tr.append(td);
     }
-    tbody.append(tr);
+    (heading ? thead : tbody).append(tr);
   }
+  if (thead.childElementCount) table.append(thead);
   table.append(tbody);
-  return h('div', { class: 'de-tbl-wrap' }, table);
+  return table;
 }
 
-function viewNav(delta) {
-  const units = (docState && docState.units) || [];
-  const at = units.findIndex((u) => u.id === currentUnitId);
-  const target = units[at + delta];
-  if (at < 0 || !target) return null;
-  return h('button', {
-    type: 'button',
-    class: `de-view-nav ${delta < 0 ? 'up' : 'down'}`,
-    onclick: () => step(delta),
-  }, iconEl(delta < 0 ? 'left' : 'right'), delta < 0 ? T.viewBefore(target.label) : T.viewAfter(target.label));
+/** A paragraph's text, and what follows a page break inside it, as separate blocks. */
+function splitAtPageBreaks(look) {
+  const pieces = [[]];
+  for (const run of look.r || []) {
+    if (run.br === 'page') pieces.push([]); else pieces.at(-1).push(run);
+  }
+  return pieces;
 }
 
 function renderWordWorkspace() {
   const items = currentUnit.items || [];
-  const page = (pageLook() && pageLook().page) || DEFAULT_PAGE;
-  const desk = h('div', { class: 'de-desk' });
-  desk.style.setProperty('--page-w', `${page.w}px`);
-  // Margins shrink with the page when the sidebar is narrower than the paper.
-  const margin = (value, least) => `clamp(${least}px, ${(value / page.w * 100).toFixed(2)}%, ${Math.max(least, value)}px)`;
-  desk.style.setProperty('--page-ml', margin(page.ml, 18));
-  desk.style.setProperty('--page-mr', margin(page.mr, 18));
-  desk.style.setProperty('--page-mt', margin(page.mt, 22));
-  desk.style.setProperty('--page-mb', margin(page.mb, 22));
-  const before = viewNav(-1);
-  if (before) desk.append(before);
-  let sheet = h('div', { class: 'de-sheet' });
-  desk.append(sheet);
-  const newSheet = () => {
-    if (!sheet.childElementCount) return;
-    sheet = h('div', { class: 'de-sheet' });
-    desk.append(sheet);
-  };
-  if (!items.length) sheet.append(h('div', { class: 'de-empty-state', text: T.emptyWord }));
+  const top = workspaceEl.scrollTop;
+  const pages = pageDesk();
+  if (!items.length) {
+    pages.at(1);
+    pages.append(h('div', { class: 'de-empty-state', text: T.emptyWord }));
+  }
   let previous = null;
   for (let i = 0; i < items.length; i++) {
     const item = items[i];
     const look = item.look || {};
-    if (look.pb) newSheet();
+    const page = pages.at(Number(item.id.slice(1)));
     if (look.cell) {
       const group = [item];
       while (i + 1 < items.length && items[i + 1].look && items[i + 1].look.cell && items[i + 1].look.cell.t === look.cell.t) group.push(items[++i]);
-      sheet.append(tableEl(group, look.cell.t));
+      pages.append(tableEl(group, look.cell.t, page));
       previous = null;
-      if (group.some((g) => g.look.se)) newSheet();
+      if (group.some((g) => g.look.se)) pages.endSection();
       continue;
     }
-    const el = paragraphEl(item, false);
-    // Contextual spacing: no space between paragraphs of the same style.
-    const style = paraStyleOf(look.p);
-    if (previous && style && style.cs && previous.look.p === look.p) {
-      el.style.paddingTop = '0';
-      previous.el.style.paddingBottom = '0';
-    }
-    sheet.append(el);
-    previous = { el, look };
-    const breaksAfter = look.se || (look.r || []).some((r) => r.br === 'page');
-    if (breaksAfter && i < items.length - 1) { newSheet(); previous = null; }
+    if (look.pb) pages.breakPage();
+    const pieces = item.editable ? [look.r] : splitAtPageBreaks(look);
+    pieces.forEach((runs, n) => {
+      if (n) {
+        pages.breakPage();
+        // Nothing after the break: the next paragraph starts the page.
+        if (n === pieces.length - 1 && !runs.length) return;
+      }
+      const el = paragraphEl(pieces.length > 1 ? { ...item, look: { ...look, r: runs, ...(n ? { l: undefined } : {}) } } : item, false, page);
+      const style = paraStyleOf(look.p);
+      // Word drops the space above a paragraph that starts a page.
+      if (n || pages.broken) el.style.marginTop = '0';
+      // Contextual spacing: no space between paragraphs of the same style.
+      if (previous && style && style.cs && previous.look.p === look.p) {
+        el.style.marginTop = '0';
+        previous.el.style.marginBottom = '0';
+      }
+      pages.append(el);
+      previous = { el, look };
+    });
+    if (look.se) pages.endSection();
   }
-  const after = viewNav(1);
-  if (after) desk.append(after);
-  workspaceEl.replaceChildren(desk);
+  pages.done();
+  showDesk(pages.desk, top);
 }
-
-// The page view sizes itself; nothing to grow by hand.
-function autoGrowAllWordInputs() {}

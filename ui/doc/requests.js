@@ -37,7 +37,7 @@ async function sendAsk(custom) {
     const r = await P.ask('doc-ask', {
       docId: docIdOf(),
       // The AI works on one section: the one holding the paragraph (or a <=12x30 Excel range).
-      unitId: sectionOf(validTarget || selectedId || (currentUnit.items[0] && currentUnit.items[0].id)),
+      unitId: validTarget ? sectionOf(validTarget) : askScopeId(),
       ...(isExcel() ? { range: excelAiRange(validTarget || selectedId) } : {}),
       baseVersion: currentUnit.version,
       instruction,

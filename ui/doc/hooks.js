@@ -107,9 +107,9 @@ async function open(record, options) {
   active = true;
   els.stage.hidden = true;
   els.empty.hidden = true;
-  els.zoomOut.hidden = true;
-  els.zoomFit.hidden = true;
-  els.zoomIn.hidden = true;
+  // Word pages zoom; a sheet does not.
+  const pages = (record.editor || record.kind) === 'word';
+  for (const el of [els.zoomOut, els.zoomFit, els.zoomIn]) el.hidden = !pages;
   if (editorPane) editorPane.hidden = true;
   undoBtn.hidden = false;
   // Downloading needs the whole file, which the sync channel does not carry.
@@ -163,22 +163,26 @@ async function open(record, options) {
     renderAll({ rebuildWorkspace: true });
   }
 
-  if (P.embed?.standalone && active && mine === openSeq) revealSection(targetUnit);
+  if (active && mine === openSeq) {
+    if (P.embed?.standalone) revealSection(targetUnit);
+    else if (switching || opts.slideId) revealSection(opts.slideId || docState.lastSectionId, true);
+  }
   schedulePoll();
 }
 
-// A Word page can contain several card sections. Loading the page alone would
-// leave every section after the first off screen.
-function revealSection(unitId) {
+// The whole Word document is loaded; bring the wanted section into view. `quiet` leaves the
+// selection alone.
+function revealSection(unitId, quiet) {
   const section = isWord() && currentUnit?.units?.find((u) => u.id === unitId);
   if (!section) return;
   const id = 'p' + section.start;
-  selectItem(id);
+  if (quiet && section.start <= 1) return;
+  if (!quiet) selectItem(id);
   workspaceEl.querySelector(`[data-item-id="${id}"]`)?.scrollIntoView({ block: 'start', inline: 'nearest' });
 }
 
 function cardLocation() {
-  return isWord() && selectedId ? sectionOf(selectedId) : currentUnitId;
+  return isWord() ? sectionOf(selectedId || visibleItemId()) : currentUnitId;
 }
 
 async function resumeCard(unitId) {
@@ -227,6 +231,7 @@ function close() {
   excelBarEl.hidden = true;
   sheetTabsEl.hidden = true;
   sheetTabsEl.replaceChildren();
+  clearPages();
   bannersEl.replaceChildren();
   workspaceEl.replaceChildren();
   aiEl.replaceChildren();
@@ -258,6 +263,8 @@ function chrome() {
   exportBtn.title = T.export;
   exportBtn.setAttribute('aria-label', T.export);
 
+  els.empty.hidden = true;
+  if (isWord()) { pageChrome(); return; }
   const units = (docState && docState.units) || [];
   const key = `${docIdOf() || ''}:${units.map((u) => `${u.id}=${u.label}`).join('|')}`;
   if (els.pageSelect.dataset.doc !== key) {
@@ -271,17 +278,31 @@ function chrome() {
   els.prev.disabled = loadingUnit || idx <= 0;
   els.next.disabled = loadingUnit || idx < 0 || idx >= units.length - 1;
   els.pageSelect.disabled = loadingUnit || units.length < 2;
-  els.empty.hidden = true;
+}
+
+/** The bottom bar's page list and arrows move between the pages of a Word document. */
+function pageChrome() {
+  const key = `${docIdOf() || ''}:pages:${pageCount}`;
+  if (els.pageSelect.dataset.doc !== key) {
+    els.pageSelect.dataset.doc = key;
+    els.pageSelect.replaceChildren(...Array.from({ length: pageCount }, (_, i) => h('option', { value: `page:${i}`, text: T.pageOf(i + 1, pageCount) })));
+  }
+  if (pageCount) els.pageSelect.value = `page:${Math.max(0, shownPage)}`;
+  els.prev.disabled = !pageCount || shownPage <= 0;
+  els.next.disabled = !pageCount || shownPage >= pageCount - 1;
+  els.pageSelect.disabled = pageCount < 2;
 }
 
 async function step(delta) {
   if (!active || !docState || !docState.units || !docState.units.length) return;
+  if (isWord()) { goToPage(Math.max(0, shownPage) + delta); return; }
   const idx = docState.units.findIndex((u) => u.id === currentUnitId);
   const next = docState.units[idx + delta];
   if (next) await navigateUnit(next.id, isExcel() ? sheetRanges.get(next.id) : undefined, { remember: true });
 }
 
 async function select(unitId) {
+  if (active && isWord() && String(unitId).startsWith('page:')) { goToPage(Number(unitId.slice(5))); return; }
   if (!active || !docState || !unitById(unitId)) return;
   await navigateUnit(unitId, isExcel() ? sheetRanges.get(unitId) : undefined, { remember: true });
 }
@@ -351,6 +372,10 @@ async function proposal(target) {
     await loadUnit(req.unitId, isExcel() ? (req.range || DEFAULT_RANGE) : undefined, { remember: true, focusId: req.targetId });
   } else {
     renderAll();
+    if (req && isWord()) {
+      if (req.targetId) selectItem(req.targetId, { scroll: true });
+      else revealSection(req.unitId, true);
+    }
   }
   schedulePoll();
 }
@@ -371,7 +396,7 @@ function locale() {
 }
 
 function relayout() {
-  if (active) autoGrowAllWordInputs();
+  if (active) layoutPages();
 }
 
 window.OfficeDocumentEditor = {
@@ -393,5 +418,6 @@ window.OfficeDocumentEditor = {
   proposal,
   locale,
   relayout,
+  zoomed: relayout,
 };
 syncLang();
