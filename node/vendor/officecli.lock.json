@@ -1,9 +1,9 @@
 {
-  "version": "1.0.164",
+  "version": "1.0.166",
   "assets": {
-    "officecli-linux-x64": "5454cafbe0b923c20f2869e72ec8a01783f523e697e73726bf9f61b1a039fdcd",
-    "officecli-mac-arm64": "b4d2c7d9c331d898a9bc49e25e74d793862f24a8f863f9c5f4675e4c7592fce5",
-    "officecli-win-x64.exe": "fe24634f2472e95c7a23b98b0a0e9575e59620aa5661c5b3f0600c506972d102"
+    "officecli-linux-x64": "bb1ca1f22ea3b10be89a305e285f00e2469d2fe83b7f41a3fcd6625e26b44712",
+    "officecli-mac-arm64": "d5ab604d33670a299af6e72e473eaae9c3509bdf81b71782b6f3ca22eae3417b",
+    "officecli-win-x64.exe": "bb070c12e3b232d478232f1e701b897ceb9ef4bef1a2a606a79fcf58de0a8dbf"
   },
   "notices": {
     "LICENSE": "7e282402a5a6db33995fe638bb3fe79013f9884d8f7d15a42e481c1e86aadda1",
