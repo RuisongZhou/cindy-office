@@ -296,7 +296,8 @@ async function filePicker() {
   fs.mkdirSync(path.join(projA, 'sub'), { recursive: true });
   fs.mkdirSync(projB);
   const docs = await panel('panel: list Docs', { op: 'files', path: path.join(home, 'Docs') });
-  const lastFile = path.join(sandbox, 'home', 'Library', 'Caches', 'cindy-office-kit', 'file-list.json');
+  const cache = process.platform === 'darwin' ? path.join(home, 'Library', 'Caches') : path.join(home, '.cache');
+  const lastFile = path.join(cache, 'cindy-office-kit', 'file-list.json');
   check('remembered folder kept in a file', JSON.parse(fs.readFileSync(lastFile, 'utf8')).dir === docs.dir);
   front = null;
   const alone = await panel('panel: no task in front', { op: 'files' });
@@ -1204,6 +1205,15 @@ async function largeSlide() {
   }
 }
 
+function sandboxResidents() {
+  // Linux pgrep needs -a to include the file path. macOS prints it with -fl.
+  const flags = process.platform === 'linux' ? '-af' : '-fl';
+  const result = require('node:child_process').spawnSync('pgrep', [flags, '__resident-serve__'], { encoding: 'utf8' });
+  if (result.error) throw result.error;
+  if (result.status !== 0 && result.status !== 1) throw new Error('pgrep failed: ' + result.stderr);
+  return result.stdout.split('\n').filter((line) => line.includes(sandbox));
+}
+
 /** Slides drawn by OfficeCLI come from a copy that fixes what it draws unlike PowerPoint. */
 async function deckRenderCopy() {
   const rc = require(path.join(ROOT, 'node', 'lib', 'deck', 'render-copy.cjs'));
@@ -1263,8 +1273,7 @@ async function deckRenderCopy() {
   const { residentAllowed } = require(path.join(ROOT, 'node', 'lib', 'officecli.cjs'));
   check('speed: no resident for a file in the task folder', !residentAllowed(templ) && !residentAllowed(path.join(work, 'deck.pptx')));
   if (process.platform !== 'win32') {
-    const held = require('node:child_process').spawnSync('pgrep', ['-fl', '__resident-serve__'], { encoding: 'utf8' }).stdout
-      .split('\n').filter((line) => line.includes(sandbox));
+    const held = sandboxResidents();
     check('speed: the deck is drawn from a copy held in memory, the user\'s file is not held',
       held.length > 0 && held.every((line) => line.includes(`${path.sep}render-copies${path.sep}`) && !line.includes(work)), held);
   }
@@ -1359,8 +1368,7 @@ async function revealPackages() {
     });
     if (process.platform !== 'win32') {
       await new Promise((resolve) => setTimeout(resolve, 500));
-      const left = require('node:child_process').spawnSync('pgrep', ['-fl', '__resident-serve__'], { encoding: 'utf8' }).stdout
-        .split('\n').filter((line) => line.includes(sandbox));
+      const left = sandboxResidents();
       check('speed: no OfficeCLI resident is left once the worker exits', left.length === 0, left);
     }
     fs.rmSync(sandbox, { recursive: true, force: true });
