@@ -7,6 +7,7 @@ const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const crypto = require('node:crypto');
+const copies = require('../partner-copy.cjs');
 const zip = require('../zip.cjs');
 const content = require('./content.cjs');
 const util = require('../util.cjs');
@@ -14,7 +15,7 @@ const { lang, t } = require('../i18n.cjs');
 const { dirs, realpath, resolveInput, resolvePicked, verifyRecordedFile, verifyEditedTarget, currentRecordedFile,
   statRecordedPath, withRecordedFile, EXPORT_CHUNK, exportRecordedChunk } = require('../paths.cjs');
 const { housekeeping } = require('../ops/shared.cjs');
-const { withIndex, checkSession, sessionRecord, MAX_DOCS_PER_SESSION, OPENED } = require('../ops/preview.cjs');
+const { withIndex, checkSession, sessionRecord, OPENED } = require('../ops/preview.cjs');
 
 const kinds = { '.docx': 'word', '.xlsx': 'excel' };
 const queues = new Map();
@@ -67,12 +68,13 @@ function patchRecord(docId, patch) {
 async function reconcile(record, id, state) {
   const pending = state.pending;
   if (!pending) return state;
-  const { target, version, next } = pending;
-  verifyEditedTarget(record, target);
-  const published = statRecordedPath(target, record.name) && verifyRecordedFile(record, target);
+  const { target, version, next, partner } = pending;
+  const dest = { ...record, partner };
+  verifyEditedTarget(dest, target);
+  const published = statRecordedPath(target, record.name) && verifyRecordedFile(dest, target);
   if (published && await withRecordedFile(published, util.sha256Handle) === version) {
     const { stat } = published;
-    const patch = { editPath: target, editDisplay: path.relative(record.root, target), mtimeMs: stat.mtimeMs, size: stat.size };
+    const patch = { partner, editPath: target, editDisplay: copies.display(dest, target), mtimeMs: stat.mtimeMs, size: stat.size };
     await patchRecord(id, patch);
     Object.assign(record, patch);
     await putState(id, next);
@@ -105,13 +107,14 @@ async function access(params, run) {
   return serialize(record.path, async () => {
     const current = await withIndex((index) => ({ dirty: false, value: sessionRecord(index, params.docId, params.sessionId) }));
     currentRecordedFile(current);
-    if (params.access) requireTaskFolder(current, params.access);
+    if (params.access && !copies.privateAccess(current, params.access)) requireTaskFolder(current, params.access);
     const state = await reconcile(current, params.docId, await getState(params.docId));
     return run(current, state);
   });
 }
 
 function assertWritable(record, access) {
+  if (copies.privateAccess(record, access)) return;
   if (!access || typeof access.readOnly !== 'boolean' || access.sessionId !== record.sessionId) fail('PLAN_UNKNOWN', 'deckPlanUnknown');
   if (access.readOnly !== false) fail('READ_ONLY', 'deckReadOnly');
   requireTaskFolder(record, access);
@@ -163,14 +166,12 @@ async function open(params) {
     await withIndex((index) => {
       if (!existing) docId = Object.keys(index).find(id => index[id].sessionId === sessionId && index[id].path === source.path) || docId;
       index[docId] = { ...(index[docId] || record), ...(params.opened === true ? OPENED : {}), editor, lastUnitId: unitId, lastSectionId: params.unitId || record.lastSectionId || unitId, lastUsed: Date.now(), mtimeMs: file.stat.mtimeMs, size: file.stat.size };
-      const mine = Object.entries(index).filter(([, r]) => r.sessionId === sessionId).sort((a, b) => b[1].lastUsed - a[1].lastUsed);
-      for (const [id] of mine.slice(MAX_DOCS_PER_SESSION)) delete index[id];
     });
     let saveTo;
     if (params.includeSaveTarget) {
       try { saveTo = { name: path.basename(copyTarget(record, file)) }; } catch { /* The optional name is advisory. */ }
     }
-    return { docId, name: record.name, path: record.display, kind: editor, unitId, units: file.model.units, editing: record.editDisplay || null,
+    return { docId, name: record.name, path: record.display, kind: editor, unitId, units: file.model.units, editing: record.editDisplay || null, ...(record.partner ? { managed: true } : {}),
       ...(saveTo ? { saveTo } : {}) };
   });
 }
@@ -203,7 +204,7 @@ function state(params) {
     return {
       docId: params.docId, name: record.name, path: record.display, kind: record.editor,
       editing: file.file === record.editPath ? record.editDisplay : null,
-      saveTo: { name: path.basename(target), path: path.join(path.dirname(record.display), path.basename(target)), exists: file.file === record.editPath },
+      saveTo: { name: path.basename(target), path: record.partner ? record.editDisplay : path.join(path.dirname(record.display), path.basename(target)), exists: file.file === record.editPath },
       lastUnitId, ...(view ? { version: file.version, lastSectionId: record.lastSectionId || record.lastUnitId } : {}), units: view ? file.model.views : file.model.units, ...(view ? { sections: file.model.units } : {}),
       requests, undo: latest ? { id: latest.id, unitId: latest.unitId } : null,
     };
@@ -310,27 +311,28 @@ function changesFor(edits, model, maxEdits = 360, maxText = MAX_EDITS_TEXT) {
 }
 
 async function commit(record, params, old, next, file, bytes, snapshot) {
-  const dir = path.dirname(record.path);
-  const replacing = file.file === record.editPath;
-  const target = copyTarget(record, file);
+  const { target, partner } = await copies.plan(record, params.access, copyTarget(record, file), file);
+  const dir = path.dirname(target);
+  const replacing = file.file === target;
   verifyRecordedFile(record);
-  verifyEditedTarget(record, target);
+  verifyEditedTarget({ ...record, partner }, target);
   const version = hash(bytes);
   const temporary = path.join(dir, `.${path.basename(target)}.${util.randomId(6)}.tmp`);
   try {
-    await fsp.writeFile(temporary, bytes, { flag: 'wx', mode: file.stat.mode & 0o777 });
+    await fsp.writeFile(temporary, bytes, { flag: 'wx', mode: partner ? 0o600 : file.stat.mode & 0o777 });
     if (snapshot) {
       await fsp.mkdir(stateFolder(params.docId), { recursive: true, mode: 0o700 });
       await fsp.writeFile(undoFile(params.docId, snapshot), file.bytes, { flag: 'wx', mode: 0o600 });
     }
-    await putState(params.docId, { ...old, pending: { target, version, next, snapshot } });
+    await putState(params.docId, { ...old, pending: { target, partner, version, next, snapshot } });
     verifyRecordedFile(record);
     if (await withRecordedFile(verifyRecordedFile(record, file.file), util.sha256Handle) !== file.version) conflict();
+    if (partner) copies.checkBase(record, partner);
     if (replacing) await fsp.rename(temporary, target);
     else await fsp.link(temporary, target);
     const finalized = await reconcile(record, params.docId, await getState(params.docId));
     if (JSON.stringify(finalized) !== JSON.stringify(next)) conflict();
-    return { version, editing: path.relative(record.root, target) };
+    return { version, editing: record.editDisplay, undo: next.history.at(-1)?.id };
   } finally { await util.removeQuietly(temporary); }
 }
 
@@ -471,6 +473,7 @@ async function propose(params) {
     }
     if (file.version !== request.baseVersion) conflict();
     const changes = changesFor(params.edits, request.base);
+    if (request.targetId && changes.some(c => c.id !== request.targetId)) fail('INVALID_ARGS', 'editorInvalidEdit', request.targetId);
     if (!changes.length) fail('NO_CHANGE', 'proposalNoChange');
     request.status = 'proposed';
     request.proposal = { summary: (params.summary || '').trim().slice(0, 600), changes };
@@ -522,4 +525,7 @@ function exportChunk(params) {
   return access(params, (record) => exportRecordedChunk(record, params));
 }
 
-module.exports = { open, state, unit, save, undo, createRequest, markRequest, read, propose, resolve, exportChunk, media };
+function publish(params) {
+  return access(params, record => copies.publish(record, params.access, patch => patchRecord(params.docId, patch)));
+}
+module.exports = { publish, open, state, unit, save, undo, createRequest, markRequest, read, propose, resolve, exportChunk, media };

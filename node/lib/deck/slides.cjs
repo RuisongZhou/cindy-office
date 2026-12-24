@@ -13,7 +13,7 @@ const zip = require('../zip.cjs');
 const pptx = require('../pptx.cjs');
 const renderCopy = require('./render-copy.cjs');
 const { housekeeping, stageRenderSource, tryOfficePdf } = require('../ops/shared.cjs');
-const { withIndex, checkSession, sessionRecord, bindImageChunks, previewOfficeCliImage, warmAhead, MAX_DOCS_PER_SESSION, OPENED } = require('../ops/preview.cjs');
+const { withIndex, checkSession, sessionRecord, bindImageChunks, previewOfficeCliImage, warmAhead, OPENED } = require('../ops/preview.cjs');
 const { dirs, resolveInput, resolvePicked, currentRecordedFile, exportRecordedChunk } = require('../paths.cjs');
 const { t } = require('../i18n.cjs');
 const {
@@ -64,8 +64,6 @@ async function openDeck(params) {
       if (registered) docId = registered;
     }
     index[docId] = { ...(index[docId] || base), ...(params.opened === true ? OPENED : {}), readOnly: record.readOnly, lastUsed: Date.now(), ...(slide ? { lastSlideId: slide.slideId, lastPage: slide.page || 1 } : {}) };
-    const mine = Object.entries(index).filter(([, r]) => r.sessionId === sessionId).sort((a, b) => b[1].lastUsed - a[1].lastUsed);
-    for (const [id] of mine.slice(MAX_DOCS_PER_SESSION)) delete index[id];
   });
   // Start drawing the slides now (and Microsoft Office's export with them), before the sidebar asks.
   const shownPages = visible.filter((s) => s.page).length;
@@ -80,6 +78,7 @@ async function openDeck(params) {
     hiddenCount: deck.info.slides.filter((s) => s.hidden).length,
     slideId: slide ? slide.slideId : null, slide: slide ? slide.number : null,
     title: first ? first.title : '', editing: editingDisplay(record), readOnly: record.readOnly,
+    ...(record.partner ? { managed: true } : {}),
     ...(saveTo ? { saveTo } : {}),
   };
 }

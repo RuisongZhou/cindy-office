@@ -49,12 +49,7 @@ const MODEL_TOOLS = {
 MODEL_TOOLS.document_preview = async function (msg, args, ctx) {
   requireString(args, 'input');
   optional(args, 'page', 'integer');
-  let sessionId = ctx && ctx.sessionId;
-  if (!sessionId) {
-    const peek = await cindy.taskView({ peek: true });
-    if (peek && peek.ok) sessionId = peek.sessionId;
-  }
-  if (!sessionId) throw new ToolError('NO_TASK', t('noTask'));
+  const sessionId = localSource(ctx);
   const out = await callWorker(msg, 'office/preview-open', { input: args.input, page: args.page, ctx, sessionId });
   const p = out.result;
   const opened = await cindy.taskView({ sessionId });

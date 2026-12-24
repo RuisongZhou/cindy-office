@@ -2,10 +2,72 @@
 // Part of the Word and Excel editor: scripts/build.cjs joins ui/doc/*.js into one function, so
 // these files share their variables.
 
+// Keep the active input and selection in place while the other computer writes the file.
+let autoTimer, composing = false, autoWrite;
+function queuePartnerSave() {
+  clearTimeout(autoTimer);
+  if (!active || !isShared() || composing || !isWritable()) return;
+  const unit = currentUnit;
+  autoTimer = setTimeout(() => {
+    if (unit === currentUnit && !saving && !undoing && !loadingUnit && !modalOpenByUs &&
+        !externalChanged && !composing && dirtyItemCount()) saveEdits({ automatic: true });
+  }, 900);
+}
+root.addEventListener('compositionstart', () => { composing = true; clearTimeout(autoTimer); });
+root.addEventListener('compositionend', () => { composing = false; queuePartnerSave(); });
+
+async function savePartnerEdits(target, unit, edits) {
+  const sent = edits.map(edit => ({ edit, runs: isWord() && currentRunsOf(itemById(edit.id)), format: formatDrafts.get(edit.id) }));
+  saving = true;
+  renderToolbar(); P.renderChrome();
+  status(T.saving, false, null, 0);
+  try {
+    const result = await sendEdits(target, unit, edits);
+    if (!active || currentUnit !== unit || docIdOf() !== target.docId) return true;
+    unit.version = docState.version = result.version;
+    if (result.undo) docState.undo = { id: result.undo, unitId: unit.id };
+    docState.editing = result.editing;
+    if (docState.saveTo) docState.saveTo.exists = true;
+    for (const { edit, runs, format } of sent) {
+      const { id, value, style } = edit;
+      const item = itemById(id);
+      // Read before changing the baseline. The user may have typed the old value again.
+      const now = valueOf(id);
+      if (runs) item.savedRuns = runs;
+      if (style) item.savedStyle = { ...item.savedStyle, ...style };
+      if (isExcel() && item.look && item.value !== value) { delete item.look.d; delete item.look.r; }
+      item.value = value;
+      if (now === value) drafts.delete(id);
+      else drafts.set(id, now);
+      if (formatDrafts.get(id) === format) formatDrafts.delete(id);
+      if (cellStyleDrafts.get(id) === style) cellStyleDrafts.delete(id);
+    }
+    syncWorkspaceMarks(); syncAiDraftHint();
+    if (dirtyItemCount()) { queuePartnerSave(); status(T.unsaved(dirtyItemCount())); }
+    else status(T.saved(docState.saveTo?.name || result.editing));
+    return true;
+  } catch (error) {
+    clearTimeout(autoTimer);
+    if (currentUnit === unit) {
+      if (error.code === 'VERSION_CONFLICT') { externalChanged = true; renderBanners(); }
+      status(error.message || P.t.failed, true);
+    }
+    return false;
+  } finally {
+    saving = false;
+    autoWrite = null;
+    if (active) { renderToolbar(); P.renderChrome(); }
+  }
+}
+
 // ------------------------------------------------------------------ Draft protection
 async function confirmDiscardDrafts(options) {
+  if (autoWrite && !await autoWrite) return false;
   if (saving || undoing) return false;
   const opts = options || {};
+  if (autoTimer && isShared() && dirtyItemCount() && !externalChanged && !composing && opts.allowSave !== false && isWritable()) {
+    if (await saveEdits({ automatic: true })) return dirtyItemCount() === 0;
+  }
   const count = dirtyItemCount();
   if (count === 0) return true;
   const buttons = [];
@@ -173,32 +235,8 @@ async function loadUnit(unitId, range, opts) {
   }
 }
 
-/**
- * One save for all edits. A computer sharing the file may run an earlier version of this plugin,
- * which takes the edits of one page view at a time: those go one after the other.
- */
-async function sendEdits(target, unit, edits) {
-  if (!isWord() || !isShared()) return P.ask('doc-save', { ...target, baseVersion: unit.version, edits });
-  const number = (id) => Number(String(id).slice(1));
-  const batches = new Map();
-  for (const edit of edits) {
-    const view = docState.views.findLast((v) => number(v.id) <= number(edit.id)) || docState.views[0];
-    if (!batches.has(view.id)) batches.set(view.id, []);
-    batches.get(view.id).push(edit);
-  }
-  let result;
-  for (const [unitId, batch] of batches) {
-    result = await P.ask('doc-save', { ...target, unitId, baseVersion: unit.version, edits: batch });
-    // What is saved is no longer a draft, should a later part fail.
-    unit.version = result.version;
-    for (const edit of batch) {
-      const item = unit.items.find((it) => it.id === edit.id);
-      if (item) item.value = edit.value;
-      drafts.delete(edit.id);
-      formatDrafts.delete(edit.id);
-    }
-  }
-  return result;
+function sendEdits(target, unit, edits) {
+  return P.ask('doc-save', { ...target, baseVersion: unit.version, edits });
 }
 
 function saveEdits(options) {
@@ -214,7 +252,9 @@ async function writeEdits(options) {
     status(T.readOnly, true);
     return false;
   }
-  commitActiveCellEdit(false);
+  const background = opts.automatic && isShared();
+  clearTimeout(autoTimer); autoTimer = null;
+  if (!background) commitActiveCellEdit(false);
   const edits = [];
   for (const id of dirtyItems()) {
     const orig = itemById(id);
@@ -256,6 +296,7 @@ async function writeEdits(options) {
 
   const card = P.embed?.standalone;
   const target = { docId: docIdOf(), unitId: currentUnit.id, ...(isExcel() ? { range: currentUnit.range } : {}) };
+  if (background) return autoWrite = savePartnerEdits(target, currentUnit, edits);
   const original = currentUnit;
   let written = false;
   let reloadTurn;

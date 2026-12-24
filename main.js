@@ -196,43 +196,25 @@ const TEXT = {
     askDocBrief: (requestId) => `Use the Office plugin (office-kit) document_read_section with request_id "${requestId}", then document_propose_edit with the same request_id and edits as {id, value}. The user reviews and applies the proposal in the sidebar.`,
     askDocSelected: (targetId) => `The user selected ${targetId}.`,
     // device sync
-    syncNeedsLocalTask: 'Use this tool in a local project task.',
-    syncTaskReadOnly: 'The current task cannot write files.',
-    syncUnsupportedHost: 'This Cindy version does not support device sync.',
-    syncRequestFailed: 'The sync request did not complete. Read the current version before retrying.',
-    syncInvalidPacket: 'The sync request is invalid or exceeds the size limit.',
-    syncInvalidEdit: 'Saving requires a section, its version, and edits from a prior read.',
-    syncPreviewExpired: 'The slide preview has expired. Try again.',
-    syncInvalidPptRequest: 'Invalid PowerPoint sync request.',
-    syncInvalidDocRequest: 'Invalid Word or Excel sync request.',
-    syncGrantReadOnly: 'This file grant permits reading only.',
-    syncGrantNeedsRenewal: 'This share is now read-only because the source task is no longer confirmed writable. Share the file again on the source computer to restore editing.',
-    syncShareSuperseded: 'A newer share for this file is already available on the receiving device.',
-    syncSharePermissionChanged: 'The source task’s write permission changed while sharing. This share is read-only. Share the file again on the source computer to enable editing.',
-    syncWritePolicy: 'Write access follows the task state at sharing and any later task state observed by Office.',
-    syncPreviewTooLarge: 'The slide preview exceeds the transfer limit.',
-    syncGrantUnavailable: 'The file grant for this device is unavailable or has expired.',
-    syncPptTooLarge: 'The PowerPoint data exceeds the sync limit.',
-    syncGrantWordExcelOnly: 'This grant supports Word and Excel reads and saves only.',
-    syncSectionTooLarge: 'The section exceeds the sync limit. In Excel, request a smaller range.',
-    syncPeerUnavailable: 'The selected device is not available for sync.',
-    syncPptNeedsPeer: 'Select a receiving device for PowerPoint.',
-    syncTooManyGrants: 'Revoke an existing file grant before sharing another.',
-    syncLoopbackOtherTask: 'A loopback grant is only valid in its originating task.',
-    syncOffline: 'Device sync is offline. Make sure both computers are online.',
-    syncInboxUnavailable: 'Cannot read shares. Make sure both computers installed Office from the same source and have device sync enabled.',
-    syncRemotePptLocalOnly: 'Open Office 文件 on your computer.',
-    syncInvalidRemotePptRequest: 'Invalid shared file request.',
-    syncInvalidPreviewData: 'Invalid slide preview data.',
-    syncSavedToSourceCopy: 'Saved to a copy on the source device',
-    syncSourceEditedCopy: 'the edited copy on the source device',
-    syncOpenPptOnPeer: 'On the receiving computer, open Office Files (Office 文件) from the right sidebar’s + menu. You can also use the context menu on a local task where Office Files is available. Use the + menu for remote-device tasks, guests, archived tasks or restricted tasks. Shared files appear at the top.',
-    syncOpenLoopback: 'For a same-computer test, use office_sync_edit in the source task.',
-    syncStatusNote: 'The receiving computer needs Office installed from the same source, device sync enabled, and approval in Cindy. Use office_sync_share when the user asks to share with an approved device.',
-    syncShareTellUser: 'Tell the user the receiving computer, file, access mode, expiry, and how to open it. For editable shares, explain that changes go to an edited copy beside the original on the source computer and give the expected copy name if available.',
-    syncOtherComputer: 'Another computer',
-    syncShareExpired: 'Share expired. Share the file again from its source task.',
-    syncEditFailed: 'The edit did not complete. Check the source file or read the current version.',
+    syncNeedsLocalTask: "Open this document from its original task.",
+    syncStorage: "Draft storage unavailable. Keep this editor open.",
+    syncInvalidPacket: "Invalid Office collaboration request.",
+    syncSelectionPending: "A selection is already waiting on that computer.",
+    syncPendingDraft: "Recover or discard the pending local draft before editing. Reload to check its status.",
+    syncRequestFailed: "Result unknown. Check the document before retrying.",
+    syncPreviewFailed: "Preview unavailable. Reload to try again.",
+    syncTaskReadOnly: "Read-only task.",
+    syncGrantUnavailable: "This delivery is unavailable. Open the original conversation.",
+    syncTooManyGrants: "Too many pending deliveries.",
+    syncOffline: "Device offline.",
+    syncPeerUnavailable: "Check the remote control and plugin source on both computers.",
+    syncInboxUnavailable: "Check that both computers are online and use Office from the same source.",
+    syncEditFailed: "Check the document and its version in the original conversation.",
+    syncConflict: "Version changed. Compare your draft with the original card.",
+    syncSectionTooLarge: "Selection too large. Choose a smaller area.",
+    syncSourceEditedCopy: "Copy on source computer",
+    syncOtherComputer: "Other computer",
+    syncRemotePptLocalOnly: "Open Office Files locally.",
   },
   zh: {
     workerUnavailable: (detail) => `Office 后台进程无法运行：${detail || '没有响应'}。`,
@@ -294,43 +276,25 @@ const TEXT = {
     askDocBrief: (requestId) => `请用 Office 插件（office-kit）的 document_read_section 读取 request_id "${requestId}"，再用 document_propose_edit 提出同一 request_id 的修改。edits 列出 {id, value}。用户在侧栏审核应用。`,
     askDocSelected: (targetId) => `用户选中了 ${targetId}。`,
     // device sync
-    syncNeedsLocalTask: '请在本机项目任务中使用此工具。',
-    syncTaskReadOnly: '当前任务无法写入文件。',
-    syncUnsupportedHost: '当前 Cindy 不支持设备同步。',
-    syncRequestFailed: '设备同步请求未完成。请先读取当前版本再决定是否重试。',
-    syncInvalidPacket: '同步请求格式无效或超出大小限制。',
-    syncInvalidEdit: '保存需要读取得到的段落组或工作表、版本号和改动。',
-    syncPreviewExpired: '幻灯片预览已失效，请重试。',
-    syncInvalidPptRequest: 'PPT 同步请求参数无效。',
-    syncInvalidDocRequest: 'Word 或 Excel 同步请求参数无效。',
-    syncGrantReadOnly: '此文件授权仅允许读取。',
-    syncGrantNeedsRenewal: '无法继续确认源任务允许写入，此共享已转为只读。请在源电脑上重新共享文件以恢复编辑。',
-    syncShareSuperseded: '接收设备上已有此文件的更新共享。',
-    syncSharePermissionChanged: '共享期间源任务的写入权限发生变化，此共享仅供读取。请在源电脑重新共享以启用编辑。',
-    syncWritePolicy: '写权限以共享时刻及此后 Office 观察到的任务状态为准。',
-    syncPreviewTooLarge: '幻灯片预览超出传输限制。',
-    syncGrantUnavailable: '此设备的文件授权已过期或无效。',
-    syncPptTooLarge: 'PPT 内容超出同步大小限制。',
-    syncGrantWordExcelOnly: '此授权只能读取或保存 Word 和 Excel。',
-    syncSectionTooLarge: '内容超出同步大小限制。Excel 可缩小读取区域。',
-    syncPeerUnavailable: '此设备当前不在可用同步设备列表中。',
-    syncPptNeedsPeer: '请为 PPT 选择实际的接收设备。',
-    syncTooManyGrants: '当前文件授权过多，请撤销一项后再试。',
-    syncLoopbackOtherTask: '单机测试授权只在创建它的任务内有效。',
-    syncOffline: '设备同步尚未连接，请确认两台电脑在线。',
-    syncInboxUnavailable: '无法读取其他电脑的共享。请确认两台电脑安装了同一来源的 Office 插件，并启用设备同步。',
-    syncRemotePptLocalOnly: '请在本机打开「Office 文件」。',
-    syncInvalidRemotePptRequest: '共享文件请求参数无效。',
-    syncInvalidPreviewData: '幻灯片预览数据无效。',
-    syncSavedToSourceCopy: '已保存到源设备的副本',
-    syncSourceEditedCopy: '源设备的编辑副本',
-    syncOpenPptOnPeer: '在接收电脑上，从右侧栏「+」菜单打开「Office 文件」。接收电脑上的本机任务若有此右键入口，也可从那里打开。远程设备任务、访客、归档或受限任务请用「+」菜单。共享文件列在最上方。',
-    syncOpenLoopback: '单机测试请在源任务里使用 office_sync_edit。',
-    syncStatusNote: '接收电脑需安装同一来源的 Office 插件，启用设备同步，并在 Cindy 中获得批准。用户要求向已批准的设备共享时，请使用 office_sync_share。',
-    syncShareTellUser: '请告诉用户接收电脑、文件、权限模式、到期时间和打开方式。若可编辑，说明修改会写入源电脑上与原文件同目录的编辑副本，如有预计文件名也一并告知。',
-    syncOtherComputer: '另一台电脑',
-    syncShareExpired: '共享已过期，请在源任务重新共享。',
-    syncEditFailed: '文件操作未完成。请在文件所在电脑检查文件，或重新读取当前版本。',
+    syncNeedsLocalTask: "请从原任务打开文档。",
+    syncStorage: "草稿存储不可用，请保留当前页面。",
+    syncInvalidPacket: "Office 协作请求无效。",
+    syncSelectionPending: "同一电脑已有选区等待接收。",
+    syncPendingDraft: "有未确认的本机草稿，请刷新后先恢复或清除草稿。",
+    syncRequestFailed: "结果待核对，请先检查文件，避免重复提交。",
+    syncPreviewFailed: "预览加载失败，请刷新重试。",
+    syncTaskReadOnly: "当前任务只读。",
+    syncGrantUnavailable: "此协作已失效，请打开原对话。",
+    syncTooManyGrants: "待处理的交付过多。",
+    syncOffline: "设备离线。",
+    syncPeerUnavailable: "请检查远控状态和两端插件来源。",
+    syncInboxUnavailable: "请确认两台电脑在线、远控已打开且 Office 插件来源一致。",
+    syncEditFailed: "请在原对话检查文件和版本。",
+    syncConflict: "版本已变化，请在原卡片对照草稿。",
+    syncSectionTooLarge: "内容过大，请缩小选区。",
+    syncSourceEditedCopy: "源电脑的编辑副本",
+    syncOtherComputer: "其他电脑",
+    syncRemotePptLocalOnly: "请在当前电脑打开 Office 文件。",
   },
 };
 
@@ -404,12 +368,7 @@ const MODEL_TOOLS = {
 MODEL_TOOLS.document_preview = async function (msg, args, ctx) {
   requireString(args, 'input');
   optional(args, 'page', 'integer');
-  let sessionId = ctx && ctx.sessionId;
-  if (!sessionId) {
-    const peek = await cindy.taskView({ peek: true });
-    if (peek && peek.ok) sessionId = peek.sessionId;
-  }
-  if (!sessionId) throw new ToolError('NO_TASK', t('noTask'));
+  const sessionId = localSource(ctx);
   const out = await callWorker(msg, 'office/preview-open', { input: args.input, page: args.page, ctx, sessionId });
   const p = out.result;
   const opened = await cindy.taskView({ sessionId });
@@ -497,10 +456,13 @@ MODEL_TOOLS.document_reference = async function (msg, args) {
 // ------------------------------------------------------------ presentation editor
 
 async function taskSession(ctx) {
-  if (ctx && ctx.sessionId) return ctx.sessionId;
-  const peek = await cindy.taskView({ peek: true });
-  if (peek && peek.ok && peek.sessionId) return peek.sessionId;
-  throw new ToolError('NO_TASK', t('noTask'));
+  return localSource(ctx);
+}
+
+async function syncOpenedCopy(ctx, doc, ppt) {
+  if (!doc.managed || ctx.readOnly !== false) return;
+  const result = await worker('office/publish-copy', { sessionId: ctx.sessionId, docId: doc.docId, access: ctx, ppt });
+  if (result.published) { doc.editing = result.editing; delete doc.managed; }
 }
 
 MODEL_TOOLS.presentation_open = async function (msg, args, ctx) {
@@ -509,9 +471,10 @@ MODEL_TOOLS.presentation_open = async function (msg, args, ctx) {
   const sessionId = await taskSession(ctx);
   const out = await callWorker(msg, 'deck/open', { input: args.input, slide: args.slide, ctx, sessionId });
   const d = out.result;
+  await syncOpenedCopy(ctx, d, true);
   navigate(sessionId, { docId: d.docId, slideId: d.slideId });
   const forModel = {
-    input: d.path, slideCount: d.slideCount, ...(d.hiddenCount ? { hiddenSlides: d.hiddenCount } : {}),
+    ...await offerDocument(ctx, args.delivery_device, d, 'ppt'), input: d.path, slideCount: d.slideCount, ...(d.hiddenCount ? { hiddenSlides: d.hiddenCount } : {}),
     ...(d.editing ? { editedCopy: d.editing } : {}), note: t('openNote'),
   };
   // The editor card (ui/editor.html) reads the deck from _meta; the AI sees content only.
@@ -525,6 +488,8 @@ MODEL_TOOLS.presentation_open = async function (msg, args, ctx) {
 };
 
 MODEL_TOOLS.presentation_read_slide = async function (msg, args, ctx) {
+  const remote = await partnerTool(ctx, args, true, false);
+  if (remote) return remote;
   optional(args, 'request_id', 'string');
   optional(args, 'input', 'string');
   optional(args, 'slide', 'integer');
@@ -549,6 +514,8 @@ MODEL_TOOLS.presentation_read_slide = async function (msg, args, ctx) {
 };
 
 MODEL_TOOLS.presentation_propose_slide_edit = async function (msg, args, ctx) {
+  const remote = await partnerTool(ctx, args, true, true);
+  if (remote) return remote;
   optional(args, 'request_id', 'string');
   optional(args, 'input', 'string');
   optional(args, 'slide', 'integer');
@@ -576,9 +543,10 @@ MODEL_TOOLS.document_open = async function (msg, args, ctx) {
   optional(args, 'unit_id', 'string');
   const sessionId = await taskSession(ctx);
   const { result: document } = await callWorker(msg, 'doc/open', { input: args.input, unitId: args.unit_id, ctx, sessionId });
+  await syncOpenedCopy(ctx, document, false);
   navigate(sessionId, { docId: document.docId, slideId: document.unitId, editor: document.kind });
   const forModel = {
-    input: document.path, kind: document.kind, unitId: document.unitId, units: document.units,
+    ...await offerDocument(ctx, args.delivery_device, document, document.kind), input: document.path, kind: document.kind, unitId: document.unitId, units: document.units,
     ...(document.editing ? { editedCopy: document.editing } : {}),
     note: t('documentOpenNote'),
   };
@@ -601,10 +569,14 @@ async function documentToolParams(args, ctx) {
 }
 
 MODEL_TOOLS.document_read_section = async function (msg, args, ctx) {
+  const remote = await partnerTool(ctx, args, false, false);
+  if (remote) return remote;
   return callWorker(msg, 'doc/read', await documentToolParams(args, ctx));
 };
 
 MODEL_TOOLS.document_propose_edit = async function (msg, args, ctx) {
+  const remote = await partnerTool(ctx, args, false, true);
+  if (remote) return remote;
   optional(args, 'base_version', 'string');
   optional(args, 'summary', 'string');
   optional(args, 'edits', 'array');
@@ -634,12 +606,12 @@ async function askDocument(m) {
   const text = t('askDocVisible', where, request.instruction);
   const brief = t('askDocBrief', request.requestId);
   const context = [brief, request.targetId && t('askDocSelected', request.targetId)].filter(Boolean).join('\n');
-  const sent = await deliverRequest(m.session, { text, brief, context }, `office-kit:${request.requestId}`);
-  const delivery = sent.ok ? sent.delivery : 'manual';
+  const sent = await deliverRequest(m.session, { text, brief, context }, `office-kit:${request.requestId}`, m.expectedTarget);
+  const delivery = sent.ok ? sent.delivery : sent.uncertain ? 'uncertain' : 'manual';
   await documentWorker('request-mark', { ...m, requestId: request.requestId, delivery }).catch(() => {});
   return {
     request: { ...request, delivery }, sent: sent.ok,
-    ...(sent.ok ? {} : { fallback: { reason: sent.message, code: sent.code, text: `${text}\n\n${brief}` } }),
+    ...(sent.ok || sent.uncertain ? {} : { fallback: { reason: sent.message, code: sent.code, text: `${text}\n\n${brief}` } }),
   };
 }
 
@@ -702,10 +674,11 @@ function requestMessage(created) {
 }
 
 /** Add the request to the task's own conversation (the same task, or the companion's main chat). */
-async function deliverRequest(sessionId, message, requestKey) {
+async function deliverRequest(sessionId, message, requestKey, expected) {
   if (!cindy.targets || typeof cindy.targets.send !== 'function') return { ok: false, code: 'UNSUPPORTED', message: t('sendUnavailable') };
   try {
     const target = await cindy.targets.resolve({ session: sessionId });
+    if (expected && (target.kind !== expected.kind || target.id !== expected.id)) throw syncError('TARGET_UNAVAILABLE', 'sendUnavailable');
     let useContext = false;
     try {
       const caps = await cindy.tasks.capabilities();
@@ -714,26 +687,32 @@ async function deliverRequest(sessionId, message, requestKey) {
     const res = await cindy.targets.send(Object.assign({
       target: { kind: target.kind, id: target.id }, requestKey, delivery: 'queue',
     }, useContext ? { text: message.text, context: message.context } : { text: `${message.text}\n\n${message.brief}` }));
+    if (res?.taskId && res.taskId !== sessionId) return { ok: false, code: 'TARGET_CHANGED', uncertain: true };
     return { ok: true, delivery: (res && res.delivery) || 'queue', target: target.kind };
   } catch (error) {
+    if (error?.code === 'DELIVERY_UNCERTAIN') return { ok: false, code: error.code, uncertain: true };
     return { ok: false, code: (error && error.code) || 'SEND_FAILED', message: (error && error.message) || t('sendUnavailable') };
   }
 }
 
-async function askAi(m) {
-  const created = await worker('deck/request', {
+async function createSlideRequest(m) {
+  return worker('deck/request', {
     sessionId: m.session, docId: m.docId, slideId: m.slideId, baseVersion: m.baseVersion,
     instruction: m.instruction, selection: m.selection, replaces: m.replaces,
   }, m.reqId);
+}
+
+async function askAi(m) {
+  const created = await createSlideRequest(m);
   const message = requestMessage(created);
-  const sent = await deliverRequest(m.session, message, `office-kit:${created.request.requestId}`);
+  const sent = await deliverRequest(m.session, message, `office-kit:${created.request.requestId}`, m.expectedTarget);
   await worker('deck/request-mark', {
-    sessionId: m.session, docId: m.docId, requestId: created.request.requestId, delivery: sent.ok ? sent.delivery : 'manual',
+    sessionId: m.session, docId: m.docId, requestId: created.request.requestId, delivery: sent.ok ? sent.delivery : sent.uncertain ? 'uncertain' : 'manual',
   }, m.reqId).catch(() => {});
   return {
-    request: Object.assign({}, created.request, { delivery: sent.ok ? sent.delivery : 'manual' }),
+    request: Object.assign({}, created.request, { delivery: sent.ok ? sent.delivery : sent.uncertain ? 'uncertain' : 'manual' }),
     sent: sent.ok,
-    ...(sent.ok ? {} : { fallback: { reason: sent.message, code: sent.code, text: `${message.text}\n\n${message.brief}` } }),
+    ...(sent.ok || sent.uncertain ? {} : { fallback: { reason: sent.message, code: sent.code, text: `${message.text}\n\n${message.brief}` } }),
   };
 }
 
@@ -774,6 +753,7 @@ async function requestProgress(sessionId, r) {
   if (cindy.targets && typeof cindy.targets.get === 'function') {
     try { receipt = await cindy.targets.get({ requestKey: `office-kit:${r.requestId}` }); } catch { receipt = null; }
   }
+  if (r.delivery === 'uncertain' && (!receipt?.found || receipt.status === 'pending' || receipt.taskId && receipt.taskId !== sessionId)) return { phase: 'uncertain' };
   const sentAt = r.createdAt || 0;
   if (receipt && receipt.found) {
     if (receipt.status === 'cancelled') return { phase: 'withdrawn' };
@@ -809,596 +789,748 @@ async function cancelRequest(m, type = 'deck') {
 
 // ---- logic/device-sync.js
 
-// Experimental Office device sync: a file grant for another computer of the same account, the
-// packets it may send (read / save Word and Excel, PowerPoint slides) and the Office 文件
-// sidebar that edits shared files on the receiving computer. Part of main.js (see core.js).
-
-// A short-lived lease binds one host-approved file to one peer. Files and paths
-// are resolved locally when the lease is issued, never from an incoming packet.
-const SYNC_PROTOCOL = 'office-edit/1';
-const SYNC_MAX_BYTES = 48 * 1024;
-const SYNC_LEASE_MS = 15 * 60 * 1000;
-const SYNC_EXPIRED_DISPLAY_MS = 10 * 60 * 1000;
-const SYNC_INBOX_TIMEOUT_MS = 10000;
-const SYNC_MAX_LEASES = 20;
-const SYNC_LOOPBACK = 'loopback';
-const SYNC_TICKET = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/;
+// Office collaboration. Only the receiving host can identify the authenticated peer.
+// A delivery references a document, never a filesystem path or a durable write permission.
+const SYNC_PROTOCOL = 'office-edit/2';
 const SYNC_DEVICE = /^[a-f0-9]{64}$/;
-const PPT_SLIDE = /^\d{1,10}$/;
-const PPT_CHUNK_SIZE = 24 * 1024;
-const PPT_IMAGE_LIMIT = 850 * 1024;
-const PPT_GRANT_STORAGE_KEY = 'office-kit:shared-ppt:v1';
-const PPT_SYNC_METHODS = {
-  'deck-state': 'deck/state', 'deck-slide': 'deck/slide', page: 'office/preview-page',
-  check: 'office/preview-check', 'deck-save': 'deck/save', 'deck-undo': 'deck/undo',
-};
-// Word and Excel in the Office 文件 sidebar. The older read / save actions stay for the AI tool.
-const DOC_SYNC_METHODS = {
-  'doc-state': 'doc/state', 'doc-unit': 'doc/unit', 'doc-save': 'doc/save', 'doc-undo': 'doc/undo',
-};
-const SHARED_KINDS = new Set(['ppt', 'doc']);
-const DOC_UNIT = /^[A-Za-z0-9_.:-]{1,32}$/;
-const DOC_RANGE = /^[A-Za-z0-9:$]{1,32}$/;
-const DOC_UNDO = /^[a-f0-9]{20}$/;
-const syncLeases = new Map();
-const expiredSyncShares = new Map();
-const receivedSyncShares = new Map();
-let syncInboxRequest = null;
+const SYNC_ID = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/;
+const SYNC_MAX_BYTES = 48 * 1024;
+const OFFER_MS = 120000;
 const syncContexts = new Map();
-const MAX_SYNC_CONTEXTS = 256;
-let syncBlockSequence = 0;
-let syncShareSequence = 0;
-try {
-  const stored = JSON.parse(localStorage.getItem(PPT_GRANT_STORAGE_KEY) || '[]');
-  for (const [id, lease] of stored) {
-    if (syncLeases.size >= SYNC_MAX_LEASES) break;
-    if (SHARED_KINDS.has(lease?.kind) && lease.expiresAt > Date.now() && SYNC_TICKET.test(id) && SYNC_DEVICE.test(lease.peer)) {
-      // A restarted logic page has not observed the source task for these grants.
-      syncLeases.set(id, { ...lease, shareSequence: 0, writable: false, writeRevoked: lease.writable === true || lease.writeRevoked === true, images: new Map() });
+const recoveredDrafts = new WeakSet();
+const invitations = new Map();
+const incoming = new Map();
+const selections = new Map();
+
+// /kv is scoped to the installed instance and survives a change of WebView origin.
+// Keep only a random file identifier there. Document data can exceed its 64 KiB limit.
+const office = { protocol: SYNC_PROTOCOL, deliveries: {}, routes: {}, receipts: {}, inbox: {}, hidden: {} };
+let officeStore, loadingOffice;
+let officeWrites = Promise.resolve();
+async function loadOffice() {
+  const response = await fetch('/kv');
+  if (!response.ok) throw new Error();
+  const settings = await response.json();
+  officeStore = settings.officeCollaboration;
+  if (!officeStore) return;
+  if (!SYNC_ID.test(officeStore)) throw new Error();
+  let text = '';
+  for (;;) {
+    const part = await worker('office/collaboration-store', { store: officeStore, op: 'read', offset: text.length });
+    if (part.empty) return;
+    text += part.chunk;
+    if (part.end) break;
+  }
+  const state = JSON.parse(text);
+  if (state.protocol !== SYNC_PROTOCOL) throw new Error();
+  Object.assign(office, state);
+  for (const entry of Object.values(office.inbox)) if (entry.draft) recoveredDrafts.add(entry.draft);
+}
+function officeReady() {
+  return loadingOffice ||= loadOffice().catch(() => {
+    loadingOffice = null;
+    throw new ToolError('STORAGE_FAILED', t('syncStorage'));
+  });
+}
+// Snapshot just the changed entries. Failed keys are retried with their latest value.
+const failedKeys = new Map();
+function persistOffice(...keys) {
+  const snapshot = ([table,key]) => [table, key, office[table][key] ?? null];
+  const frozen = JSON.stringify(keys.map(snapshot));
+  const write = officeWrites.then(async () => {
+    const pending = new Map(failedKeys);
+    for (const pair of keys) pending.delete(pair.join(':'));
+    const text = pending.size ? JSON.stringify([...pending.values()].map(snapshot).concat(JSON.parse(frozen))) : frozen;
+    if (!officeStore) {
+      const response = await fetch('/kv');
+      if (!response.ok) throw new Error();
+      const settings = await response.json();
+      const id = crypto.randomUUID();
+      const saved = await fetch('/kv', { method: 'PUT', body: JSON.stringify({ ...settings, officeCollaboration: id }) });
+      if (!saved.ok) throw new Error();
+      officeStore = id;
     }
-  }
-} catch { /* The plugin may start with an empty or unavailable browser store. */ }
-
-function syncError(code, key) { return new ToolError(code, t(key)); }
-function syncFits(data) {
-  return new TextEncoder().encode(JSON.stringify(data)).byteLength <= SYNC_MAX_BYTES;
+    const size = 100000;
+    for (let offset = 0; offset < text.length; offset += size) {
+      await worker('office/collaboration-store', { store: officeStore, op: 'write', offset,
+        chunk: text.slice(offset, offset + size), end: offset + size >= text.length });
+    }
+    failedKeys.clear();
+  });
+  officeWrites = write.catch(() => {
+    for (const pair of keys) failedKeys.set(pair.join(':'), pair);
+  });
+  return write.catch(() => { throw new ToolError('STORAGE_FAILED', t('syncStorage')); });
 }
-function persistPptGrants() {
-  const stored = [];
-  for (const [id, lease] of syncLeases) {
-    if (!SHARED_KINDS.has(lease.kind)) continue;
-    const { images, ...grant } = lease;
-    stored.push([id, grant]);
-  }
-  localStorage.setItem(PPT_GRANT_STORAGE_KEY, JSON.stringify(stored));
+const syncError = (code, key = 'syncInvalidPacket') => new ToolError(code, t(key));
+function ensure(test, code = 'INVALID_SYNC_PACKET', key) {
+  if (!test) throw syncError(code, key);
 }
-function activeLeases() {
-  const now = Date.now();
-  for (const [id, share] of expiredSyncShares) {
-    if (now >= share.expiresAt + SYNC_EXPIRED_DISPLAY_MS) expiredSyncShares.delete(id);
-  }
-  for (const [id, lease] of syncLeases) {
-    if (now < lease.expiresAt) continue;
-    syncLeases.delete(id);
-    if (lease.peer === SYNC_LOOPBACK || now >= lease.expiresAt + SYNC_EXPIRED_DISPLAY_MS) continue;
-    // Keep display metadata only. This map never provides an access context or an image grant.
-    expiredSyncShares.set(id, { peer: lease.peer, ...shareSummary(id, lease, true, true) });
-    if (expiredSyncShares.size > SYNC_MAX_LEASES * 2) expiredSyncShares.delete(expiredSyncShares.keys().next().value);
-  }
-  return syncLeases;
-}
-
-function syncCanWrite(ctx, workdir) {
-  return ctx?.local === true && ctx.readOnly === false && !ctx.archived && !!workdir && ctx.workdir === workdir;
-}
-
-function revokeSyncWrite(lease) {
-  lease.writable = false;
-  lease.writeRevoked = true;
-  try { persistPptGrants(); } catch { /* Restored grants are read-only even if this write fails. */ }
-}
-
 function observeSyncContext(ctx) {
   if (!ctx?.sessionId) return;
-  const previous = syncContexts.get(ctx.sessionId);
-  const blockedAt = !previous || !syncCanWrite(ctx, previous.workdir) ? ++syncBlockSequence : previous.blockedAt;
   syncContexts.delete(ctx.sessionId);
-  syncContexts.set(ctx.sessionId, { ...ctx, blockedAt, observedAt: Date.now() });
-  if (syncContexts.size > MAX_SYNC_CONTEXTS) syncContexts.delete(syncContexts.keys().next().value);
-  for (const lease of activeLeases().values()) {
-    if (lease.sessionId === ctx.sessionId) currentSyncWriteAccess(lease);
+  syncContexts.set(ctx.sessionId, ctx);
+  if (syncContexts.size > 256) syncContexts.delete(syncContexts.keys().next().value);
+}
+function localSource(ctx) {
+  ensure(ctx?.sessionId && ctx.local && ctx.workdir && !ctx.archived, 'NO_LOCAL_TASK', 'syncNeedsLocalTask');
+  return ctx.sessionId;
+}
+function cleanTransient(map) {
+  for (const [key, item] of map) if (item.until <= Date.now()) map.delete(key);
+}
+function offer(map, id, data) {
+  cleanTransient(map);
+  ensure(map.size < 64, 'SYNC_LIMIT', 'syncTooManyGrants');
+  map.set(id, { ...data, until: Date.now() + OFFER_MS });
+}
+function getOffer(map, id, peer) {
+  cleanTransient(map);
+  const found = map.get(id);
+  ensure(found && (!peer || found.peer === peer), 'SYNC_UNAVAILABLE', 'syncGrantUnavailable');
+  return found;
+}
+async function officePeers() {
+  const [status, listing] = await Promise.all([cindy.deviceSync({ op: 'status' }), cindy.host.call('cindy_helper', 'host_devices', {})]);
+  ensure(status?.ok && status.online !== false, 'SYNC_OFFLINE', 'syncOffline');
+  let directory;
+  try { directory = JSON.parse(listing.content.find(x => x.type === 'text').text); } catch { /* fail closed */ }
+  ensure(directory?.crossDeviceAvailable && !directory.partial && !directory.stale && Array.isArray(directory.devices), 'SYNC_DIRECTORY', 'syncInboxUnavailable');
+  const allowed = new Set(directory.devices.filter(d => d.available && d.online && !d.local).map(d => d.deviceId));
+  return status.peers.filter(p => SYNC_DEVICE.test(p.deviceId) && allowed.has(p.deviceId)).map(p => ({
+    maxBytes: Number.isSafeInteger(status.maxBytes) ? Math.min(SYNC_MAX_BYTES, status.maxBytes - 1024) : SYNC_MAX_BYTES,
+    deviceId: p.deviceId, deviceName: cleanSyncDeviceName(p.deviceName, t('syncOtherComputer')),
+  }));
+}
+async function checkPeer(peer) {
+  ensure(SYNC_DEVICE.test(peer));
+  const device = (await officePeers()).find(d => d.deviceId === peer);
+  ensure(device, 'SYNC_PEER_UNAVAILABLE', 'syncPeerUnavailable');
+  return device;
+}
+async function originalTarget(session) {
+  const target = await cindy.targets.resolve({ session });
+  ensure(['task', 'bot'].includes(target?.kind) && target.id, 'TARGET_UNAVAILABLE', 'sendUnavailable');
+  return { kind: target.kind, id: target.id, label: cleanSyncDeviceName(target.label, '') };
+}
+async function verifyTarget(record) {
+  const target = await originalTarget(record.session);
+  ensure(target.kind === record.target.kind && target.id === record.target.id, 'TARGET_UNAVAILABLE', 'sendUnavailable');
+  if (record.docId) {
+    const { identity } = await worker('office/delivery-identity', { docId: record.docId, sessionId: record.session });
+    ensure(identity && identity === record.identity, 'VERSION_CONFLICT', 'syncConflict');
   }
+  ensure(!syncContexts.get(record.session)?.archived, 'TARGET_UNAVAILABLE', 'sendUnavailable');
 }
-
-function currentSyncWriteAccess(lease) {
-  const latest = syncContexts.get(lease.sessionId);
-  if (lease.writable && (!latest || Date.now() >= lease.expiresAt || Date.now() - latest.observedAt >= SYNC_LEASE_MS ||
-      latest.blockedAt !== lease.blockedAt || !syncCanWrite(latest, lease.access.workdir))) revokeSyncWrite(lease);
-  return lease.writable ? latest : null;
+function attachable(record) {
+  const ctx = syncContexts.get(record.session);
+  return ctx?.local && !ctx.archived && ctx.readOnly === false;
 }
-
-function syncWriteAccess(lease) {
-  const access = currentSyncWriteAccess(lease);
-  if (!access) throw syncError('READ_ONLY', lease.writeRevoked ? 'syncGrantNeedsRenewal' : 'syncGrantReadOnly');
-  return access;
+function requireDelivery(peer, id) {
+  const record = SYNC_ID.test(id) && office.deliveries[id];
+  ensure(record && record.peer === peer, 'SYNC_UNAVAILABLE', 'syncGrantUnavailable');
+  return record;
 }
-
-function syncShareWrite(ctx, args, started) {
-  const requested = args.writable === true;
-  const latest = syncContexts.get(ctx.sessionId);
-  const changedDuringShare = requested && (started?.blockedAt !== latest?.blockedAt || !latest);
-  const writable = requested && !changedDuringShare && Date.now() - latest.observedAt < SYNC_LEASE_MS &&
-    syncCanWrite(ctx, ctx.workdir) && syncCanWrite(latest, ctx.workdir);
-  return { writable, writeRevoked: requested && !writable, blockedAt: started?.blockedAt, changedDuringShare };
+// Stop rejects queued work and waits for any in-flight commit and receipt.
+const closing = new Map(), writes = new Map();
+function trackWrite(id, run) {
+  ensure(!closing.has(id), 'SYNC_UNAVAILABLE', 'syncGrantUnavailable');
+  const previous = writes.get(id) || Promise.resolve();
+  const next = previous.then(() => {
+    ensure(!closing.has(id), 'SYNC_UNAVAILABLE', 'syncGrantUnavailable');
+    return run();
+  });
+  const tail = next.catch(() => {});
+  writes.set(id, tail);
+  return next.finally(() => { if (writes.get(id) === tail) writes.delete(id); });
 }
-
-function syncShareNote(args, { writable, writeRevoked, changedDuringShare }) {
-  const notes = args.peer === SYNC_LOOPBACK ? [] : [t('syncOpenPptOnPeer')];
-  if (writable) notes.push(t('syncWritePolicy'));
-  if (writeRevoked) notes.push(t(changedDuringShare ? 'syncSharePermissionChanged' : 'syncGrantNeedsRenewal'));
-  if (args.peer !== SYNC_LOOPBACK) notes.push(t('syncShareTellUser'));
-  return notes.length ? { note: notes.join(' ') } : {};
-}
-
-function syncShareDetails(args, receiver, writable, expiresAt, savesTo) {
-  return {
-    ...(receiver ? { receiver } : {}),
-    mode: writable ? 'editable' : 'read-only',
-    expiresInMinutes: Math.max(0, Math.ceil((expiresAt - Date.now()) / 60000)),
-    ...(writable && savesTo ? { savesTo } : {}),
-    howToOpen: t(args.peer === SYNC_LOOPBACK ? 'syncOpenLoopback' : 'syncOpenPptOnPeer'),
-  };
-}
-
-function syncContext(ctx, write) {
-  if (!ctx?.sessionId || !ctx.workdir || ctx.local !== true) {
-    throw syncError('NO_LOCAL_TASK', 'syncNeedsLocalTask');
-  }
-  if (write && !syncCanWrite(ctx, ctx.workdir)) {
-    throw syncError('READ_ONLY', 'syncTaskReadOnly');
-  }
-}
-function requireSync() {
-  if (typeof cindy.deviceSync !== 'function') throw syncError('SYNC_UNAVAILABLE', 'syncUnsupportedHost');
-}
-function syncResponse(reply) {
-  if (!reply?.ok) throw syncError(reply?.code || reply?.errorCode || 'SYNC_FAILED', 'syncRequestFailed');
-  return reply.data;
-}
-function validateSyncPacket(data) {
-  if (!data || data.protocol !== SYNC_PROTOCOL ||
-      (!['read', 'save', 'page-chunk', 'result-chunk'].includes(data.action) && !Object.hasOwn(PPT_SYNC_METHODS, data.action) &&
-       !Object.hasOwn(DOC_SYNC_METHODS, data.action)) ||
-      typeof data.share !== 'string' || !SYNC_TICKET.test(data.share) || !syncFits(data)) {
-    throw syncError('INVALID_SYNC_PACKET', 'syncInvalidPacket');
-  }
-  if (data.action === 'save' &&
-      (!/^[a-f0-9]{64}$/.test(data.baseVersion || '') || typeof data.unitId !== 'string' ||
-       !Array.isArray(data.edits) || !data.edits.length)) {
-    throw syncError('INVALID_SYNC_EDIT', 'syncInvalidEdit');
-  }
-}
-
-function pptChunk(lease, imageId, offset) {
-  const data = lease.images.get(imageId);
-  if (!data || !Number.isSafeInteger(offset) || offset < 0 || offset >= data.length || offset % PPT_CHUNK_SIZE) {
-    throw syncError('SYNC_PREVIEW_EXPIRED', 'syncPreviewExpired');
-  }
-  const chunk = data.slice(offset, offset + PPT_CHUNK_SIZE);
-  const next = offset + chunk.length;
-  if (next === data.length) lease.images.delete(imageId);
-  return { chunk, next: next < data.length ? next : null };
-}
-
-async function servePptSync(lease, data) {
-  const { action, share, slideId, baseVersion, changes, page, undoId } = data;
-  if (action === 'page-chunk') return pptChunk(lease, data.imageId, data.offset);
-  if (!Object.hasOwn(PPT_SYNC_METHODS, action) ||
-      (['deck-slide', 'deck-save'].includes(action) && (typeof slideId !== 'string' || !PPT_SLIDE.test(slideId))) ||
-      (action === 'deck-save' && (!/^[a-f0-9]{16}$/.test(baseVersion || '') || !Array.isArray(changes) || !changes.length)) ||
-      (action === 'deck-undo' && !/^[a-f0-9]{16}$/.test(undoId || '')) ||
-      (action === 'page' && (!Number.isSafeInteger(page) || page < 1))) {
-    throw syncError('INVALID_SYNC_PACKET', 'syncInvalidPptRequest');
-  }
-  const { docId, sessionId } = lease;
-  const access = action === 'deck-save' || action === 'deck-undo' ? syncWriteAccess(lease) : lease.access;
-  const reply = await worker(PPT_SYNC_METHODS[action], { docId, sessionId, access, slideId, page, baseVersion, changes, undoId });
-  if (action === 'deck-state') {
-    const writable = Boolean(currentSyncWriteAccess(lease));
-    return {
-      ...pick(reply, ['name', 'lastSlideId', 'slides', 'size']), docId: share, path: reply.name,
-      editing: reply.editing ? t('syncSavedToSourceCopy') : null,
-      readOnly: !writable, remote: true, requests: [], history: [],
-      undo: writable && reply.undo ? pick(reply.undo, ['id', 'slideId']) : null,
-    };
-  }
-  if (action === 'deck-save') return { ...pick(reply, ['slideId', 'version']), editing: reply.editing ? t('syncSourceEditedCopy') : null };
-  if (action !== 'page') return reply;
-  const { image } = reply;
-  if (!image?.data || image.data.length > PPT_IMAGE_LIMIT) throw syncError('SYNC_RESULT_TOO_LARGE', 'syncPreviewTooLarge');
-  if (lease.images.size >= 8) lease.images.delete(lease.images.keys().next().value);
-  const imageId = crypto.randomUUID();
-  lease.images.set(imageId, image.data);
-  return { ...pick(reply, ['name', 'kind', 'family', 'pageCount', 'page', 'modifiedAt', 'renderer']),
-    docId: share, path: reply.name, image: { ...pick(image, ['mimeType', 'width', 'height']), imageId, ...pptChunk(lease, imageId, 0) } };
-}
-
-async function serveDocSync(lease, data) {
-  const { action, unitId, range, baseVersion, edits, undoId } = data;
-  if ((action !== 'doc-state' && action !== 'doc-undo' && (typeof unitId !== 'string' || !DOC_UNIT.test(unitId))) ||
-      (range !== undefined && (typeof range !== 'string' || !DOC_RANGE.test(range))) ||
-      (action === 'doc-save' && (!/^[a-f0-9]{64}$/.test(baseVersion || '') || !Array.isArray(edits) || !edits.length)) ||
-      (action === 'doc-undo' && !DOC_UNDO.test(undoId || ''))) {
-    throw syncError('INVALID_SYNC_PACKET', 'syncInvalidDocRequest');
-  }
-  const { docId, sessionId } = lease;
-  const access = action === 'doc-save' || action === 'doc-undo' ? syncWriteAccess(lease) : lease.access;
-  // The receiving sidebar shows page views with their formatting, like a local file.
-  const view = action !== 'doc-undo';
-  let reply = await worker(DOC_SYNC_METHODS[action], { docId, sessionId, access, unitId, range, baseVersion, edits, undoId,
-    ...(view ? { view: true } : {}), ...(action === 'doc-unit' ? { look: true } : {}) });
-  if (data.chunked !== true && action === 'doc-unit' && reply.kind === 'excel' && !range && !syncFits(reply)) {
-    // A wide auto-fitted sheet did not fit in one sync packet: fall back to the default A1:J20 window.
-    reply = await worker(DOC_SYNC_METHODS[action], { docId, sessionId, access, unitId, range: 'A1:J20', look: true });
-  }
-  if (data.chunked !== true && action === 'doc-unit' && reply.look && !syncFits(reply)) {
-    // Too much to send with the formatting: send the text alone.
-    delete reply.look;
-    for (const item of reply.items || []) delete item.look;
-  }
-  if (action === 'doc-state') {
-    const writable = Boolean(currentSyncWriteAccess(lease));
-    return {
-      ...pick(reply, ['name', 'kind', 'lastUnitId', 'units', 'sections']), docId: data.share, path: reply.name,
-      editing: reply.editing ? t('syncSavedToSourceCopy') : null,
-      readOnly: !writable, remote: true, shared: true, requests: [],
-      undo: writable && reply.undo?.id ? pick(reply.undo, ['id', 'unitId']) : null,
-    };
-  }
-  if (action === 'doc-save') return { version: reply.version, editing: reply.editing ? t('syncSourceEditedCopy') : null };
-  if (action === 'doc-undo') return { ...pick(reply, ['unitId', 'range', 'version']), editing: reply.editing ? t('syncSourceEditedCopy') : null };
-  return reply;
-}
-
-/** The folder of a shared file on this computer, as the task shows it ("" for the task folder). */
-function folderOf(display) {
-  return relativeSyncPath(display)?.split('/').slice(0, -1).join('/').slice(0, 200);
-}
-
-function shareSummary(ticket, lease, all, expired = false) {
-  const folder = all ? relativeSyncPath(lease.folder)?.slice(0, 200) : undefined;
-  return {
-    ticket, name: lease.name, expiresAt: lease.expiresAt, readOnly: expired || !currentSyncWriteAccess(lease),
-    ...(all ? { kind: lease.kind === 'ppt' ? 'ppt' : lease.editor } : {}),
-    ...(folder !== undefined ? { folder } : {}),
-    ...(expired ? { expired: true } : {}),
-  };
-}
-
-/** Shares this computer grants to `peer`; `all` adds Word and Excel for receivers that can edit them. */
-function sharedWith(peer, all) {
-  const shares = [...activeLeases()].filter(([, lease]) => lease.peer === peer && (lease.kind === 'ppt' || (all && lease.kind === 'doc')))
-    .map(([ticket, lease]) => shareSummary(ticket, lease, all));
-  if (all) {
-    const expired = [...expiredSyncShares.values()].filter((share) => share.peer === peer).sort((a, b) => b.expiresAt - a.expiresAt);
-    for (const { peer: _peer, ...share } of expired) {
-      if (!syncFits({ ok: true, result: [...shares, share] })) break;
-      shares.push(share);
+function removeDelivery(id) {
+  if (closing.has(id)) return closing.get(id);
+  const stop = (async () => {
+    await writes.get(id);
+    const record = office.deliveries[id];
+    if (!record) return;
+    const receipts = Object.entries(office.receipts).filter(([, r]) => r.ticket === id);
+    delete office.deliveries[id];
+    for (const [key] of receipts) delete office.receipts[key];
+    try { await persistOffice(['deliveries', id], ...receipts.map(([key]) => ['receipts', key])); }
+    catch (error) {
+      office.deliveries[id] = record;
+      Object.assign(office.receipts, Object.fromEntries(receipts));
+      throw error;
     }
-  }
-  return shares;
+    await worker('office/delivery-identity', { docId: record.docId, sessionId: record.session, unpin: id }).catch(() => {});
+  })().finally(() => closing.delete(id));
+  closing.set(id, stop);
+  return stop;
 }
-
-// Only the receiver opts into chunked *reads*. Keep the worker's response immutable
-// across requests, in memory only, scoped to the grant and its authenticated peer.
-const CHUNKED_READS = new Set(['doc-unit', 'doc-state', 'deck-state', 'deck-slide']);
-const RESULT_CHARS = 14 * 1024; // JSON inside JSON, up to three UTF-8 bytes per code unit
-const RESULT_LIMIT = 1000000; // worker line limit
-const resultCache = new WeakMap();
-
-function resultChunk(lease, resultId, offset) {
-  const cache = resultCache.get(lease);
-  const entry = cache?.get(resultId);
-  if (!entry || entry.expiresAt <= Date.now() || !Number.isSafeInteger(offset) ||
-      offset < 0 || offset >= entry.json.length || offset % RESULT_CHARS) {
-    throw syncError('INVALID_SYNC_PACKET', 'syncInvalidPacket');
-  }
-  const chunk = entry.json.slice(offset, offset + RESULT_CHARS);
-  const next = offset + chunk.length;
-  if (next === entry.json.length) cache.delete(resultId);
-  return { resultId, offset, chunk, next: next < entry.json.length ? next : null };
+async function announce(ctx, peer, data) {
+  const session = localSource(ctx);
+  await checkPeer(peer);
+  if (data.docId) data.identity = (await worker('office/delivery-identity', { sessionId: session, docId: data.docId })).identity;
+  const target = await originalTarget(session);
+  const offerId = crypto.randomUUID();
+  offer(invitations, offerId, { ...data, session, target, peer });
+  await exchange(peer, 'announce', { offerId, purpose: data.purpose });
+  return { offerId, deliveryStatus: 'offered' };
 }
-
-function fitReadResult(lease, data, result) {
-  if (syncFits(result)) return result;
-  const json = JSON.stringify(result);
-  if (!CHUNKED_READS.has(data.action) || data.chunked !== true || json.length > RESULT_LIMIT) {
-    throw syncError('SYNC_RESULT_TOO_LARGE', lease.kind === 'ppt' ? 'syncPptTooLarge' : 'syncSectionTooLarge');
-  }
-  const cache = resultCache.get(lease) || new Map();
-  if (cache.size >= 2) cache.delete(cache.keys().next().value);
-  const id = crypto.randomUUID();
-  cache.set(id, { json, expiresAt: Date.now() + 120000 });
-  resultCache.set(lease, cache);
-  return resultChunk(lease, id, 0);
+async function offerDocument(ctx, peer, doc, kind) {
+  if (!peer) return {};
+  try { return await announce(ctx, peer, { docId: doc.docId, name: doc.name, kind, purpose: 'deliver' }); }
+  catch (error) { return { deliveryStatus: 'unavailable', deliveryError: error.code || 'SYNC_UNAVAILABLE', deliveryHint: t('syncInboxUnavailable') }; }
 }
-
-async function receiveResult(first, ask) {
-  const { resultId } = first;
-  let part = first;
-  let json = '';
-  const invalid = () => syncError('INVALID_SYNC_PACKET', 'syncInvalidPacket');
-  if (typeof resultId !== 'string' || !SYNC_TICKET.test(resultId)) throw invalid();
-  for (;;) {
-    if (part?.resultId !== resultId || part.offset !== json.length || typeof part.chunk !== 'string' ||
-        !part.chunk.length || part.chunk.length > RESULT_CHARS || json.length + part.chunk.length > RESULT_LIMIT) throw invalid();
-    json += part.chunk;
-    if (part.next === null) break;
-    if (part.next !== json.length || part.chunk.length !== RESULT_CHARS) throw invalid();
-    part = await ask('result-chunk', { resultId, offset: json.length });
-  }
-  try { return JSON.parse(json); } catch { throw invalid(); }
+function summary(ticket, record) {
+  return { ticket, name: record.name, kind: record.kind, target: record.target.label,
+    readOnly: !attachable(record), updated: record.updated };
 }
-
-async function serveSyncPacket(peer, data) {
-  if (data?.protocol === SYNC_PROTOCOL && ['ppt-inbox', 'inbox'].includes(data.action) && Object.keys(data).length === 2) {
-    return sharedWith(peer, data.action === 'inbox');
+async function claimDocument(peer, id) {
+  const item = getOffer(invitations, id, peer);
+  ensure(item.purpose === 'deliver');
+  await verifyTarget(item);
+  if (item.deliveryId) {
+    requireDelivery(peer, item.deliveryId);
+    return { deliveryId: item.deliveryId };
   }
-  validateSyncPacket(data);
-  const lease = activeLeases().get(data.share);
-  if (!lease && expiredSyncShares.get(data.share)?.peer === peer) throw syncError('SYNC_SHARE_EXPIRED', 'syncShareExpired');
-  if (!lease || lease.peer !== peer) throw syncError('SYNC_SHARE_UNAVAILABLE', 'syncGrantUnavailable');
-  if (data.action === 'result-chunk') return resultChunk(lease, data.resultId, data.offset);
-  if (lease.kind === 'ppt' || Object.hasOwn(DOC_SYNC_METHODS, data.action)) {
-    const result = await (lease.kind === 'ppt' ? servePptSync(lease, data) : serveDocSync(lease, data));
-    if (CHUNKED_READS.has(data.action) && activeLeases().get(data.share) !== lease) {
-      throw syncError('SYNC_SHARE_UNAVAILABLE', 'syncGrantUnavailable');
-    }
-    return fitReadResult(lease, data, result);
+  const { docId, session, target, kind, name } = item;
+  const existing = Object.entries(office.deliveries).find(([, r]) => r.peer === peer && r.session === session && r.docId === docId);
+  ensure(existing || Object.keys(office.deliveries).length < 64, 'SYNC_LIMIT', 'syncTooManyGrants');
+  if (existing && existing[1].identity !== item.identity) await removeDelivery(existing[0]);
+  const deliveryId = existing?.[1].identity === item.identity ? existing[0] : crypto.randomUUID();
+  ensure(!closing.has(deliveryId), 'SYNC_UNAVAILABLE', 'syncGrantUnavailable');
+  if (existing && deliveryId === existing[0]) {
+    item.deliveryId = deliveryId;
+    return { deliveryId };
   }
-  if (!['read', 'save'].includes(data.action)) throw syncError('INVALID_SYNC_PACKET', 'syncGrantWordExcelOnly');
-  const { docId, sessionId } = lease;
-  const access = data.action === 'save' ? syncWriteAccess(lease) : lease.access;
-  const request = pick(data, ['unitId', 'range', 'baseVersion', 'edits']);
-  const reply = await worker(data.action === 'read' ? 'doc/unit' : 'doc/save', { ...request, docId, sessionId, access });
-  const result = data.action === 'read' ? reply : { version: reply.version, savedToCopy: Boolean(reply.editing) };
-  if (!syncFits(result)) throw syncError('SYNC_RESULT_TOO_LARGE', 'syncSectionTooLarge');
-  return result;
+  await worker('office/delivery-identity', { docId, sessionId: session, pin: deliveryId, expected: item.identity });
+  office.deliveries[deliveryId] = { peer, docId, session, target, kind, name, identity: item.identity, updated: Date.now() };
+  try { await persistOffice(['deliveries', deliveryId]); } catch (e) {
+    delete office.deliveries[deliveryId];
+    await worker('office/delivery-identity', { docId, sessionId: session, unpin: deliveryId }).catch(() => {});
+    throw e;
+  }
+  item.deliveryId = deliveryId;
+  return { deliveryId };
 }
-
-async function requestSync(peer, packet, retryBusy = false) {
-  requireSync();
-  let response = await cindy.deviceSync({ op: 'request', peer, data: packet });
-  for (let attempt = 0; retryBusy && !response?.ok && ['SYNC_CONNECTING', 'SYNC_BUSY'].includes(response?.errorCode) && attempt < 4; attempt++) {
-    await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
-    response = await cindy.deviceSync({ op: 'request', peer, data: packet });
+MODEL_TOOLS.office_receive = async function (_msg, args, ctx) {
+  await officeReady();
+  // This entry is for sessionless remote calls only. The matching offer came over Device Sync.
+  ensure(!ctx?.sessionId && SYNC_ID.test(args.offerId));
+  const request = getOffer(incoming, args.offerId);
+  await checkPeer(request.peer);
+  if (args.action === 'selected' && request.purpose === 'select') {
+    const linked = linkedSelection(request.peer, args.offerId);
+    if (linked) return { result: { selectionRef: linked[1].ref } };
+    const chosen = getOffer(selections, request.peer);
+    ensure(!chosen.offerId || chosen.offerId === args.offerId);
+    chosen.offerId = args.offerId;
+    return { result: { selectionRef: chosen.ref } };
   }
-  const reply = syncResponse(response);
-  if (!reply?.ok) throw new ToolError(reply?.code || 'SYNC_FAILED', reply?.message || t('failed'));
-  return reply.result;
-}
-
-MODEL_TOOLS.office_sync_status = async function () {
-  requireSync();
-  const result = await cindy.deviceSync({ op: 'status' });
-  if (!result?.ok) syncResponse(result);
-  const peers = Array.isArray(result.peers) ? result.peers.map((peer) => ({
-    ...peer, deviceName: cleanSyncDeviceName(peer?.deviceName, t('syncOtherComputer')),
-  })) : result.peers;
-  return { result: { ...result, peers, note: t('syncStatusNote') } };
+  ensure(args.action === 'claim' && request.purpose === 'deliver');
+  const { deliveryId } = await exchange(request.peer, 'claim', { offerId: args.offerId });
+  ensure(SYNC_ID.test(deliveryId));
+  ensure(!office.inbox[deliveryId] || office.inbox[deliveryId].peer === request.peer);
+  office.inbox[deliveryId] ||= { peer: request.peer };
+  delete office.hidden[deliveryId];
+  await persistOffice(['inbox', deliveryId], ['hidden', deliveryId]);
+  remotePanel.postMessage({ to: 'page', type: 'deliveries-changed' });
+  return { result: { deliveryId, deliveryStatus: 'received' } };
+};
+MODEL_TOOLS.office_delivery_status = async function (_msg, args, ctx) {
+  await officeReady();
+  const session = localSource(ctx);
+  const item = args.offerId && getOffer(invitations, args.offerId);
+  if (item) ensure(item.session === session);
+  const deliveryId = item ? item.deliveryId : args.deliveryId;
+  if (item && !deliveryId) return { result: { deliveryStatus: 'offered' } };
+  const record = SYNC_ID.test(deliveryId) && office.deliveries[deliveryId];
+  ensure(record?.session === session, 'SYNC_UNAVAILABLE', 'syncGrantUnavailable');
+  const receipt = args.opId && office.receipts[args.opId];
+  const sync = await syncPartnerCopy(ctx, record.docId);
+  return { result: { deliveryId, deliveryStatus: 'claimed', updated: record.updated, ...sync,
+    ...(args.opId ? { operation: receipt?.ticket === deliveryId ? receipt.state : 'unknown' } : {}) } };
+};
+MODEL_TOOLS.office_delivery_stop = async function (_msg, args, ctx) {
+  await officeReady();
+  const session = localSource(ctx);
+  const record = SYNC_ID.test(args.deliveryId) && office.deliveries[args.deliveryId];
+  if (record?.session === session) await removeDelivery(args.deliveryId);
+  return { result: { stopped: !office.deliveries[args.deliveryId] } };
 };
 
-MODEL_TOOLS.office_sync_share = async function (msg, args, ctx) {
-  requireString(args, 'input');
-  requireString(args, 'peer');
-  optional(args, 'writable', 'boolean');
-  syncContext(ctx, false);
-  const started = syncContexts.get(ctx.sessionId);
-  const shareSequence = ++syncShareSequence;
-  let receiver;
-  if (args.peer !== SYNC_LOOPBACK) {
-    requireSync();
-    const status = await cindy.deviceSync({ op: 'status' });
-    if (!status?.ok) syncResponse(status);
-    const peer = status.peers?.find((device) => device.deviceId === args.peer);
-    if (!peer) throw syncError('SYNC_PEER_UNAVAILABLE', 'syncPeerUnavailable');
-    receiver = cleanSyncDeviceName(peer.deviceName, t('syncOtherComputer'));
+// The panel saves a complete Office document. Workspace publication requires fresh task access.
+const READS = new Set(['doc-state','doc-unit','doc-media','deck-state','deck-slide','page','check','image-chunk','deck-proposal-preview']);
+const WRITES = new Set(['doc-save','doc-undo','doc-resolve','deck-save','deck-undo','deck-resolve']);
+const REQUESTS = new Set(['doc-ask','deck-ask','doc-cancel','deck-cancel']);
+async function syncPartnerCopy(ctx, docId) {
+  await officeReady();
+  cleanTransient(invitations);
+  const match = r => r.session === ctx.sessionId && r.docId === docId;
+  const record = Object.values(office.deliveries).find(match);
+  if (!record) return { linked: [...invitations.values()].some(match) };
+  const ref = { sessionId: ctx.sessionId, docId };
+  const { identity, managed } = await worker('office/delivery-identity', ref);
+  if (!managed) return { linked: true };
+  if (ctx.readOnly !== false || !ctx.local || ctx.archived) return { linked: true, managed: true };
+  ensure(record.identity === identity, 'VERSION_CONFLICT', 'syncConflict');
+  return { linked: true, ...await worker('office/publish-copy', { ...ref, access: ctx, ppt: record.kind === 'ppt' }) };
+}
+function describeDraft(id, d) {
+  const f = d.fields;
+  const items = f.edits || f.changes || [];
+  return { opId: id, op: d.op, action: f.action, at: d.at, state: d.state,
+    location: f.range || f.slideId || f.unitId,
+    count: items.length, preview: d.preview || items.slice(0, 6).map(i => String(i.id || i.shapeId) + ' → ' + String(i.value ?? i.paragraphs?.join(' ')).slice(0, 180)).join('\n') };
+}
+async function finishReceipt(id, ticket, state, result, fingerprint = office.receipts[id]?.fingerprint) {
+  office.receipts[id] = { ticket, state, result, fingerprint, at: Date.now() };
+  const changes = [['receipts', id]];
+  if (state === 'saved') changes.push(['deliveries', ticket]);
+  for (const key of Object.keys(office.receipts).slice(0, -256)) {
+    if (office.receipts[key].state === 'started' && Date.now() - office.receipts[key].at < OFFER_MS) continue;
+    delete office.receipts[key];
+    changes.push(['receipts', key]);
   }
-  const ppt = /\.pptx$/i.test(args.input);
-  if (ppt && args.peer === SYNC_LOOPBACK) throw syncError('INVALID_SYNC_PACKET', 'syncPptNeedsPeer');
-  const { result: doc } = await callWorker(msg, ppt ? 'deck/open' : 'doc/open', {
-    input: args.input, sessionId: ctx.sessionId, ctx, includeSaveTarget: args.writable === true,
-  });
-  const kind = ppt ? 'ppt' : 'doc';
-  const leases = activeLeases();
-  // Opening the same source concurrently may return two index records. Use the normalized
-  // path returned by the worker as well as the record ID to recognize the same file.
-  const existing = [...leases].find(([, lease]) => lease.kind === kind && lease.peer === args.peer && lease.sessionId === ctx.sessionId &&
-    (lease.docId === doc.docId || (lease.file === doc.path && lease.access.workdir === ctx.workdir)));
-  const result = { name: doc.name, kind: ppt ? 'ppt' : doc.kind, ...(!ppt ? { units: doc.units } : {}) };
-  if (existing && existing[1].shareSequence > shareSequence) {
-    // No lease was allocated by the old call. The worker's open record is a shared task
-    // cache entry, not lease-owned state, and may also be in use by an editor.
-    const [id, lease] = existing;
-    const writable = Boolean(currentSyncWriteAccess(lease));
-    return { result: { ...result, share_id: id, expiresAt: lease.expiresAt,
-      writable, ...syncShareDetails(args, receiver, writable, lease.expiresAt, lease.savesTo),
-      note: [t('syncShareSuperseded'), syncShareNote(args, { writable }).note].filter(Boolean).join(' ') } };
+  await persistOffice(...changes);
+}
+async function runOnce(id, ticket, payload, perform, state = 'accepted') {
+  ensure(SYNC_ID.test(id));
+  const bytes = new TextEncoder().encode(JSON.stringify(payload));
+  const fingerprint = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)), n => n.toString(16).padStart(2, '0')).join('');
+  const receipt = office.receipts[id];
+  if (receipt) {
+    ensure(receipt.ticket === ticket && receipt.fingerprint === fingerprint);
+    if (receipt.state === 'conflict') throw syncError('VERSION_CONFLICT', 'syncConflict');
+    ensure(receipt.state === 'accepted' || receipt.state === 'saved', 'SYNC_RESULT_UNKNOWN', 'syncRequestFailed');
+    return receipt.result;
   }
-  if (!existing && leases.size >= SYNC_MAX_LEASES) throw syncError('SYNC_LIMIT', 'syncTooManyGrants');
-
-  const grant = syncShareWrite(ctx, args, started);
-  const savesTo = grant.writable && doc.saveTo?.name;
-  const id = crypto.randomUUID();
-  const expiresAt = Date.now() + SYNC_LEASE_MS;
-  if (existing) leases.delete(existing[0]);
-  leases.set(id, { kind, ...(ppt ? { images: new Map() } : { editor: doc.kind }), peer: args.peer, name: doc.name,
-    folder: folderOf(doc.path), file: doc.path, shareSequence, ...grant, docId: doc.docId,
-    sessionId: ctx.sessionId, access: ctx, expiresAt, ...(savesTo ? { savesTo } : {}) });
-  try { persistPptGrants(); } catch (error) {
-    leases.delete(id);
-    if (existing) leases.set(...existing);
+  await finishReceipt(id, ticket, 'started', {}, fingerprint);
+  let result;
+  try { result = await perform(); }
+  catch (error) {
+    if (error.code === 'VERSION_CONFLICT') await finishReceipt(id, ticket, 'conflict', {});
+    else if (['READ_ONLY','INVALID_ARGS','REQUEST_CLOSED'].includes(error.code)) { delete office.receipts[id]; await persistOffice(['receipts', id]); }
     throw error;
   }
-  return { result: { ...result, share_id: id, expiresAt, writable: grant.writable,
-    ...syncShareDetails(args, receiver, grant.writable, expiresAt, savesTo), ...syncShareNote(args, grant) } };
-};
-
-MODEL_TOOLS.office_sync_revoke = async function (_msg, args, ctx) {
-  requireString(args, 'share_id');
-  syncContext(ctx, false);
-  const lease = activeLeases().get(args.share_id);
-  if (lease?.sessionId !== ctx.sessionId) return { result: { revoked: false } };
-  syncLeases.delete(args.share_id);
-  if (SHARED_KINDS.has(lease.kind)) {
-    try { persistPptGrants(); } catch (error) { syncLeases.set(args.share_id, lease); throw error; }
-  }
-  return { result: { revoked: true } };
-};
-
-MODEL_TOOLS.office_sync_edit = async function (_msg, args, ctx) {
-  requireString(args, 'peer');
-  requireString(args, 'share_id');
-  syncContext(ctx, args.action === 'save');
-  const packet = { protocol: SYNC_PROTOCOL, action: args.action, share: args.share_id,
-    unitId: args.unit_id, range: args.range, baseVersion: args.base_version, edits: args.edits };
-  validateSyncPacket(packet);
-  if (args.peer === SYNC_LOOPBACK) {
-    const lease = activeLeases().get(args.share_id);
-    if (lease?.sessionId !== ctx.sessionId) throw syncError('SYNC_SHARE_UNAVAILABLE', 'syncLoopbackOtherTask');
-    return { result: await serveSyncPacket(SYNC_LOOPBACK, packet) };
-  }
-  return { result: await requestSync(args.peer, packet) };
-};
-
-async function replyToSyncPacket(msg) {
-  if (typeof msg.requestId !== 'string' || typeof msg.peer !== 'string' || msg.peer === SYNC_LOOPBACK) return;
-  let response;
-  try {
-    response = { ok: true, result: await serveSyncPacket(msg.peer, msg.data) };
-  } catch (error) {
-    // File errors from the worker may contain an absolute path. Only grant and
-    // protocol errors have user-facing details on the other device.
-    const code = error instanceof ToolError ? error.code : 'SYNC_FAILED';
-    const message = code.startsWith('SYNC_') || code.startsWith('INVALID_SYNC_') || code === 'READ_ONLY'
-      ? error.message : t('syncEditFailed');
-    response = { ok: false, code, message };
-  }
-  await cindy.deviceSync({ op: 'reply', requestId: msg.requestId, data: response });
+  await finishReceipt(id, ticket, state, result);
+  return result;
 }
-
-async function requestSyncInbox(peer) {
-  let timer;
-  let timedOut = false;
-  const timeout = new Promise((_, reject) => {
-    timer = setTimeout(() => {
-      timedOut = true;
-      reject(syncError('SYNC_INBOX_TIMEOUT', 'syncInboxUnavailable'));
-    }, SYNC_INBOX_TIMEOUT_MS);
-  });
-  const ask = (action) => requestSync(peer, { protocol: SYNC_PROTOCOL, action }, true);
-  try {
-    // PowerPoint-only senders reject this exact packet with INVALID_SYNC_PACKET.
-    const inbox = ask('inbox').catch((error) => {
-      if (!timedOut && error.code === 'INVALID_SYNC_PACKET') return ask('ppt-inbox');
-      throw error;
-    });
-    return await Promise.race([inbox, timeout]);
-  } finally {
-    clearTimeout(timer);
+async function collaborationAction(peer, packet) {
+  const { action: op, ticket, opId } = packet;
+  const record = requireDelivery(peer, ticket);
+  if (op === 'stop') { await removeDelivery(ticket); return {}; }
+  await verifyTarget(record);
+  ensure(office.deliveries[ticket] === record);
+  if (op === 'receipt') {
+    const receipt = SYNC_ID.test(opId) && office.receipts[opId];
+    if (!receipt) return { state: 'missing' };
+    ensure(receipt.ticket === ticket);
+    return receipt;
   }
-}
-
-async function remotePptInbox() {
-  requireSync();
-  const status = await cindy.deviceSync({ op: 'status' });
-  if (!status?.ok) syncResponse(status);
-  if (status.online === false) throw syncError('SYNC_OFFLINE', 'syncOffline');
-  const peers = (status.peers || []).filter((peer) => SYNC_DEVICE.test(peer?.deviceId));
-  const approved = new Set(peers.map((peer) => peer.deviceId));
-  for (const peer of receivedSyncShares.keys()) if (!approved.has(peer)) receivedSyncShares.delete(peer);
-  const results = await Promise.all(peers.map(async (peer) => {
-    const shares = await requestSyncInbox(peer.deviceId).catch(() => null);
-    const now = Date.now();
-    const device = cleanSyncDeviceName(peer.deviceName, t('syncOtherComputer'));
-    const previous = (receivedSyncShares.get(peer.deviceId) || [])
-      .filter((share) => share.expiresAt + SYNC_EXPIRED_DISPLAY_MS > now);
-    if (!Array.isArray(shares)) {
-      const docs = previous.map((share) => {
-        const expired = share.expired || share.expiresAt <= now;
-        return { ...share, device, path: `${share.name} · ${device}`, stale: true,
-          expired, readOnly: expired || share.readOnly, editable: !expired };
-      });
-      receivedSyncShares.set(peer.deviceId, docs);
-      return { docs, failedPeer: peer.deviceId };
-    }
-    const received = shares.filter((share) => SYNC_TICKET.test(share?.ticket || '') && typeof share.name === 'string' &&
-      Number.isFinite(share.expiresAt) && share.expiresAt + SYNC_EXPIRED_DISPLAY_MS > now &&
-      [undefined, 'ppt', 'word', 'excel'].includes(share.kind)).map((share) => {
-      const folder = relativeSyncPath(share.folder)?.slice(0, 200);
-      const expired = share.expired === true || share.expiresAt <= now;
-      return {
-        docId: share.ticket, name: share.name, path: `${share.name} · ${device}`,
-        peer: peer.deviceId, expiresAt: share.expiresAt, device,
-        expired, readOnly: expired || share.readOnly !== false,
-        ...(folder !== undefined ? { folder } : {}),
-        ...(share.kind === 'word' || share.kind === 'excel' ? { kind: share.kind, editor: share.kind } : {}),
-      };
-    });
-    const listed = new Set(received.map((share) => share.docId));
-    // Older senders remove a ticket at expiry. Keep already seen items for the same brief display window.
-    for (const share of previous) {
-      if (!listed.has(share.docId) && share.expiresAt <= now) {
-        received.push({ ...share, device, path: `${share.name} · ${device}`, expired: true, readOnly: true, stale: false });
-      }
-    }
-    const docs = received.map((share) => ({ ...share, editable: !share.expired }));
-    receivedSyncShares.set(peer.deviceId, docs);
-    return { docs };
-  }));
-  const docs = results.flatMap((entry) => entry.docs).sort((a, b) => b.expiresAt - a.expiresAt);
-  const failedPeers = results.map((entry) => entry.failedPeer).filter(Boolean);
-  return { docs, current: docs.find((doc) => !doc.expired)?.docId ?? null, refreshFailed: failedPeers.length > 0, failedPeers };
-}
-
-async function remotePptOperation(args) {
-  const { op, ticket, sourceDeviceId } = args;
-  if (op === 'state') {
-    if (!syncInboxRequest) syncInboxRequest = remotePptInbox().finally(() => { syncInboxRequest = null; });
-    return syncInboxRequest;
+  ensure(READS.has(op) || WRITES.has(op) || REQUESTS.has(op));
+  const ppt = record.kind === 'ppt';
+  ensure(ppt ? !op.startsWith('doc-') : !op.startsWith('deck-'));
+  const fields = pick(packet.fields || {}, UI_FIELDS.filter(k => k !== 'path' && k !== 'docId'));
+  const access = syncContexts.get(record.session);
+  const m = { ...fields, docId: record.docId, session: record.session, access, expectedTarget: record.target, reqId: 'sync:' + token() };
+  if (WRITES.has(op)) {
+    return trackWrite(ticket, () => runOnce(opId, ticket, [op, fields], async () => {
+      ensure(office.deliveries[ticket] === record && attachable(record), 'READ_ONLY', 'syncTaskReadOnly');
+      if (op.endsWith('-save')) ensure(typeof fields.baseVersion === 'string' && fields.baseVersion && Array.isArray(fields.edits || fields.changes));
+      if (op.endsWith('-undo')) ensure(typeof fields.undoId === 'string' && fields.undoId.length);
+      if (op.endsWith('-resolve')) ensure(['apply','discard'].includes(fields.action) && typeof fields.requestId === 'string');
+      // Never grant a Device Sync packet access to the working directory.
+      const data = await UI_OPS[op]({ ...m, access: { sessionId: record.session, partnerCopy: record.identity } });
+      record.updated = Date.now();
+      return { ...pick(data, ['version','slideId','slideNumber','unitId','range','undo','status']), editing: t('syncSourceEditedCopy') };
+    }, 'saved'));
   }
-  if (!SYNC_TICKET.test(ticket || '') || !SYNC_DEVICE.test(sourceDeviceId || '') ||
-      (!Object.hasOwn(PPT_SYNC_METHODS, op) && !Object.hasOwn(DOC_SYNC_METHODS, op))) {
-    throw syncError('INVALID_SYNC_PACKET', 'syncInvalidRemotePptRequest');
+  if (REQUESTS.has(op)) {
+    ensure(attachable(record), 'READ_ONLY', 'syncTaskReadOnly');
+    return trackWrite(ticket, () => runOnce(opId, ticket, [op, fields], async () => {
+      ensure(office.deliveries[ticket] === record && attachable(record));
+      const reply = await UI_OPS[op](m);
+      if (!reply.sent && reply.fallback) delete reply.fallback.reason;
+      return reply;
+    }));
   }
-  const listed = receivedSyncShares.get(sourceDeviceId)?.find((share) => share.docId === ticket);
-  if (listed && (listed.expired || listed.expiresAt <= Date.now())) throw syncError('SYNC_SHARE_EXPIRED', 'syncShareExpired');
-  const ask = (action, fields) => {
-    const packet = { protocol: SYNC_PROTOCOL, action, share: ticket, ...(CHUNKED_READS.has(action) ? { chunked: true } : {}), ...fields };
-    validateSyncPacket(packet);
-    return requestSync(sourceDeviceId, packet, true);
-  };
-  const reply = await ask(op, pick(args, ['slideId', 'baseVersion', 'changes', 'page', 'undoId', 'unitId', 'range', 'edits']));
-  if (CHUNKED_READS.has(op) && reply?.resultId !== undefined) return receiveResult(reply, ask);
-  if (op === 'page') {
-    const { imageId, chunk, next, ...meta } = reply.image;
-    let data = '';
-    let part = { chunk, next };
-    for (;;) {
-      if (typeof part.chunk !== 'string' || !part.chunk.length || part.chunk.length > PPT_CHUNK_SIZE ||
-          data.length + part.chunk.length > PPT_IMAGE_LIMIT) throw syncError('INVALID_SYNC_PACKET', 'syncInvalidPreviewData');
-      data += part.chunk;
-      if (part.next === null) break;
-      if (part.next !== data.length || part.chunk.length !== PPT_CHUNK_SIZE) throw syncError('INVALID_SYNC_PACKET', 'syncInvalidPreviewData');
-      part = await ask('page-chunk', { imageId, offset: part.next });
-    }
-    reply.image = { ...meta, data };
+  if (op.endsWith('-state')) {
+    const state = await stateWithProgress(m, ppt ? 'deck' : 'doc');
+    return { ...pick(state, ['name','kind','lastUnitId','lastSlideId','units','sections','slides','size','version','undo','requests']),
+      docId: ticket, path: record.name, editing: state.editing ? t('syncSourceEditedCopy') : null,
+      copyName: state.saveTo?.name, remote: true, shared: true, history: [], panelAi: true, readOnly: !attachable(record) };
   }
+  if (ppt && op === 'page') m.partnerSlide = true;
+  const reply = await UI_OPS[op](m);
+  if (reply.image?.chunks) reply.image.chunks.docId = ticket;
+  if (op === 'page' || op === 'check') return { ...pick(reply, ['name','kind','family','pageCount','page','modifiedAt','renderer','image','revision','exists','changed','updated']), docId: ticket };
   return reply;
 }
 
+// Reverse handoff: the owner creates a real, versioned request from a UI selection.
+// The partner receives only the selected snapshot and may submit a proposal, never a save.
+const ROUTE_TTL = 30 * 24 * 3600 * 1000;
+function linkedSelection(peer, offerId) {
+  return Object.entries(office.routes).find(([, r]) => r.owner && r.peer === peer &&
+    r.offerId === offerId && Date.now() < r.at + OFFER_MS);
+}
+async function saveRoute(id, route) {
+  const changes = [['routes', id]];
+  for (const [key, item] of Object.entries(office.routes)) {
+    if (key !== id && item.at && Date.now() - item.at >= ROUTE_TTL) {
+      changes.push(['routes', key]);
+      delete office.routes[key];
+    }
+  }
+  const previous = office.routes[id];
+  office.routes[id] = { ...route, at: Date.now() };
+  try { await persistOffice(...changes); }
+  catch (error) {
+    if (previous) office.routes[id] = previous;
+    else delete office.routes[id];
+    throw error;
+  }
+}
+async function selectForPartner(peer, op, m) {
+  ensure(m.session === PANEL_SESSION && ['doc-ask','deck-ask'].includes(op));
+  await checkPeer(peer);
+  cleanTransient(selections);
+  ensure(!selections.has(peer), 'SELECTION_PENDING', 'syncSelectionPending');
+  const ppt = op === 'deck-ask';
+  const created = ppt ? await createSlideRequest(m) : await documentWorker('request', m);
+  const requestId = created.request.requestId;
+  offer(selections, peer, { ref: crypto.randomUUID(), requestId, docId: m.docId, ppt });
+  return { request: created.request, sent: true, selected: true };
+}
+MODEL_TOOLS.office_attach_selection = async function (_msg, args, ctx) {
+  await officeReady();
+  const session = localSource(ctx);
+  if (args.action === 'prepare') return { result: await announce(ctx, args.ownerDevice, { purpose: 'select' }) };
+  const item = getOffer(invitations, args.offerId);
+  ensure(args.action === 'claim' && item.session === session && item.purpose === 'select' && SYNC_ID.test(args.selectionRef));
+  await verifyTarget(item);
+  const result = await exchange(item.peer, 'attach', { offerId: args.offerId, selectionRef: args.selectionRef });
+  ensure(/^[a-f0-9]{24}$/.test(result.request_id));
+  await saveRoute(result.request_id, { session, peer: item.peer, ppt: result.ppt, ref: args.selectionRef, target: item.target });
+  return { result };
+};
+async function selectedOperation(peer, packet) {
+  const { requestId, ref, action, fields } = packet;
+  ensure(/^[a-f0-9]{24}$/.test(requestId));
+  const route = office.routes[requestId];
+  ensure(route?.owner && route.peer === peer && route.ref === ref);
+  const { owner } = await worker('office/panel-owner', { docId: route.docId, panelSession: PANEL_SESSION });
+  ensure(owner === PANEL_SESSION);
+  const ctx = { sessionId: owner, workdir: (await worker('office/home', {})).dir, local: true };
+  const params = { sessionId: owner, requestId, ctx };
+  const out = await worker(route.ppt ? 'deck/read' : 'doc/read', params);
+  ensure(out.request?.status === 'waiting' && !out.request.conflict && (!route.ppt || out.slide.version === out.request.baseVersion), 'VERSION_CONFLICT', 'syncEditFailed');
+  if (action === 'snapshot') {
+    delete out.request.previous;
+    if (route.ppt) {
+      const id = out.request.selection?.shapeId;
+      return { request: out.request, slide: { ...out.slide, shapes: out.slide.shapes.filter(s => !id || s.id === id) } };
+    }
+    const id = out.request.targetId;
+    return { request: out.request, unit: { ...out.unit, items: out.unit.items.filter(i => !id || i.id === id) } };
+  }
+  return runOnce(packet.opId, ref, [requestId, action, fields], async () => {
+    const id = route.ppt ? out.request.selection?.shapeId : out.request.targetId;
+    const edits = route.ppt ? fields.changes : fields.edits;
+    ensure(Array.isArray(edits) && (!id || edits.every(e => (route.ppt ? e.shape_id : e.id) === id && e.shapeId === undefined)));
+    await worker(route.ppt ? 'deck/propose' : 'doc/propose', { ...params, ...pick(fields, ['edits','changes','summary']) });
+    return { request_id: requestId, status: 'waiting for the user' };
+  });
+}
+async function partnerTool(ctx, args, ppt, proposal) {
+  const id = args.request_id;
+  if (!id) return null;
+  ensure(!args.input && /^[a-f0-9]{24}$/.test(id));
+  await officeReady();
+  const route = office.routes[id];
+  if (!route) return null;
+  ensure(!route.owner && route.session === localSource(ctx) && route.ppt === ppt);
+  await verifyTarget(route);
+  const result = await exchange(route.peer, proposal ? 'proposal' : 'snapshot', {
+    requestId: id, ref: route.ref, opId: crypto.randomUUID(), fields: pick(args, ['edits','changes','summary']),
+  });
+  if (ppt && result.slide) result.slide = { slide_id: result.slide.slideId, number: result.slide.number, version: result.slide.version,
+    shapes: result.slide.shapes.map(s => ({ shape_id: s.id, editable: s.editable, paragraphs: s.paragraphs.map(p => p.text) })) };
+  return { result };
+}
+
+async function dispatchSync(peer, data) {
+  await officeReady();
+  const { action, offerId } = data;
+  if (action === 'announce') {
+    ensure(SYNC_ID.test(offerId) && ['deliver','select'].includes(data.purpose));
+    ensure(!incoming.has(offerId) || incoming.get(offerId).peer === peer);
+    offer(incoming, offerId, { peer, purpose: data.purpose });
+    return {};
+  }
+  if (action === 'claim') return claimDocument(peer, offerId);
+  if (action === 'attach') {
+    ensure(SYNC_ID.test(offerId) && SYNC_ID.test(data.selectionRef));
+    const linked = linkedSelection(peer, offerId);
+    if (linked) {
+      ensure(linked[1].ref === data.selectionRef);
+      return { request_id: linked[0], ppt: linked[1].ppt };
+    }
+    const chosen = getOffer(selections, peer);
+    ensure(chosen.offerId === offerId && chosen.ref === data.selectionRef && SYNC_ID.test(offerId));
+    const { requestId, ref, docId, ppt } = chosen;
+    await saveRoute(requestId, { owner: true, peer, docId, ref, ppt, offerId });
+    selections.delete(peer);
+    return { request_id: requestId, ppt };
+  }
+  if (action === 'snapshot' || action === 'proposal') return selectedOperation(peer, data);
+  if (action === 'inbox') {
+    const docs = [];
+    for (const [ticket, record] of Object.entries(office.deliveries)) {
+      if (record.peer !== peer || !Array.isArray(data.tickets) || !data.tickets.includes(ticket)) continue;
+      try { await verifyTarget(record); } catch { continue; }
+      if (record === office.deliveries[ticket]) docs.push(summary(ticket, record));
+    }
+    return docs;
+  }
+  return collaborationAction(peer, data);
+}
+
+// Chunks cross the pipe as JSON strings. Bound both directions and isolate concurrent peers.
+const buffers = new Map();
+const byteCount = data => new TextEncoder().encode(JSON.stringify(data)).length;
+const MAX_JSON = 1500000;
+// Reserve space for metadata and measure the JSON-escaped UTF-8 payload. A base64
+// image can use nearly the whole packet. Mixed text may require smaller slices.
+function splitWire(text, limit) {
+  const budget = limit - 512;
+  ensure(budget >= 1024 && text.length <= MAX_JSON, 'SYNC_RESULT_TOO_LARGE', 'syncSectionTooLarge');
+  const parts = [];
+  for (let offset = 0; offset < text.length;) {
+    let n = Math.min(text.length - offset, budget - 2);
+    let chunk = text.slice(offset, offset + n);
+    while (byteCount(chunk) > budget) {
+      n = Math.max(1, Math.floor(n * budget / byteCount(chunk) * 0.98));
+      chunk = text.slice(offset, offset + n);
+    }
+    parts.push(chunk);
+    offset += n;
+  }
+  return parts;
+}
+function partOf(transfer, entry, index) {
+  const chunk = entry.parts[index];
+  ensure(Number.isSafeInteger(index) && typeof chunk === 'string');
+  entry.parts[index] = null;
+  if (!--entry.remaining) buffers.delete(transfer);
+  return { transfer, chunk, index, count: entry.parts.length, length: entry.length };
+}
+async function serveSyncPacket(peer, data) {
+  ensure(data?.protocol === SYNC_PROTOCOL && byteCount(data) <= SYNC_MAX_BYTES);
+  const { action, transfer, offset, chunk } = data;
+  cleanTransient(buffers);
+  if (action === 'chunk') {
+    const entry = getOffer(buffers, transfer, peer);
+    ensure(entry.parts);
+    // Reuse checks only within one immutable response. The live delivery and
+    // archive/stop flags are checked for every part, including parallel reads.
+    if (Date.now() >= entry.checkAt) {
+      entry.checking ||= (async () => {
+        await checkPeer(peer);
+        if (entry.record) await verifyTarget(entry.record);
+        entry.checkAt = Date.now() + 500;
+      })().finally(() => { entry.checking = null; });
+      await entry.checking;
+    }
+    if (entry.ticket) ensure(requireDelivery(peer, entry.ticket) === entry.record &&
+      !closing.has(entry.ticket) && !syncContexts.get(entry.record.session)?.archived);
+    return partOf(transfer, entry, data.index);
+  }
+  const device = await checkPeer(peer);
+  ensure(byteCount(data) <= device.maxBytes);
+  if (action === 'upload') {
+    ensure(SYNC_ID.test(transfer) && typeof chunk === 'string' && chunk.length && chunk.length <= device.maxBytes);
+    if (offset === 0 && !buffers.has(transfer)) offer(buffers, transfer, { peer, text: '' });
+    const entry = getOffer(buffers, transfer, peer);
+    ensure(!entry.parts && offset === entry.text.length && offset + chunk.length <= MAX_JSON);
+    entry.text += chunk;
+    if (!data.end) return {};
+    buffers.delete(transfer);
+    data = JSON.parse(entry.text);
+    ensure(data.protocol === SYNC_PROTOCOL && !['chunk','upload'].includes(data.action));
+  }
+  const out = await dispatchSync(peer, data);
+  // A stop may finish immediately after the commit. Return its definitive
+  // acknowledgement so the receiver won't retain a draft for a successful save.
+  if (data.ticket && data.action !== 'stop' && !WRITES.has(data.action)) requireDelivery(peer, data.ticket);
+  if (byteCount({ ok: true, result: out }) <= device.maxBytes) return out;
+  const text = JSON.stringify(out);
+  const parts = splitWire(text, device.maxBytes);
+  const id = crypto.randomUUID();
+  offer(buffers, id, { peer, ticket: data.ticket, record: office.deliveries[data.ticket],
+    parts, length: text.length, remaining: parts.length, checkAt: Date.now() + 500 });
+  return partOf(id, buffers.get(id), 0);
+}
+async function replyToSyncPacket(msg) {
+  if (typeof msg.requestId !== 'string' || !SYNC_DEVICE.test(msg.peer)) return;
+  let data;
+  try { data = { ok: true, result: await serveSyncPacket(msg.peer, msg.data) }; }
+  catch (err) {
+    const code = err instanceof ToolError ? err.code : 'SYNC_FAILED';
+    const reason = code === 'READ_ONLY' ? 'syncTaskReadOnly' : code === 'VERSION_CONFLICT' ? 'syncConflict' : 'syncEditFailed';
+    data = { ok: false, code, message: code.startsWith('SYNC_') ? err.message : t(reason) };
+  }
+  await cindy.deviceSync({ op: 'reply', requestId: msg.requestId, data });
+}
+// Schedule packets instead of entire transfers so queued saves can overtake images.
+const packetQueue = [[], [], []];
+let activePackets = 0;
+async function requestPacket(peer, data, priority) {
+  if (activePackets >= 2) await new Promise(resolve => packetQueue[priority].push(resolve));
+  else activePackets++;
+  try { return await cindy.deviceSync({ op: 'request', peer, data }); }
+  finally {
+    const queue = packetQueue.find(q => q.length);
+    if (queue) queue.shift()(); else activePackets--;
+  }
+}
+async function exchange(peer, action, fields = {}) {
+  const { maxBytes } = await checkPeer(peer);
+  const priority = WRITES.has(action) || action === 'receipt' || action === 'stop' ? 0 :
+    ['page','image-chunk','doc-media','deck-proposal-preview'].includes(action) ? 2 : 1;
+  const send = async body => {
+    const data = { ...body, protocol: SYNC_PROTOCOL };
+    ensure(byteCount(data) <= maxBytes);
+    let reply;
+    for (let i = 0; i <= 3; i++) {
+      reply = await requestPacket(peer, data, priority);
+      if (reply?.ok || !['SYNC_BUSY','SYNC_CONNECTING'].includes(reply?.errorCode)) break;
+      await new Promise(resolve => setTimeout(resolve, 250 * (i + 1)));
+    }
+    ensure(reply?.ok, reply?.errorCode || 'SYNC_FAILED', 'syncRequestFailed');
+    if (!reply.data?.ok) throw new ToolError(reply.data?.code || 'SYNC_FAILED', reply.data?.message || t('syncRequestFailed'));
+    return reply.data.result;
+  };
+  const packet = { ...fields, action, protocol: SYNC_PROTOCOL };
+  let result;
+  if (byteCount(packet) <= maxBytes) result = await send(packet);
+  else {
+    const text = JSON.stringify(packet), transfer = crypto.randomUUID();
+    let offset = 0;
+    for (const chunk of splitWire(text, maxBytes)) {
+      result = await send({ action: 'upload', transfer, offset, chunk, end: offset + chunk.length === text.length });
+      offset += chunk.length;
+    }
+  }
+  if (!result?.transfer) return result;
+  const { transfer, count, length } = result;
+  ensure(SYNC_ID.test(transfer) && Number.isSafeInteger(count) && count >= 2 && count <= 10000 &&
+    Number.isSafeInteger(length) && length > 0 && length <= MAX_JSON);
+  const chunks = [];
+  let received = 0;
+  function accept(part, index) {
+    ensure(part?.transfer === transfer && part.index === index && part.count === count && part.length === length &&
+      typeof part.chunk === 'string' && part.chunk.length && part.chunk.length <= maxBytes);
+    received += part.chunk.length;
+    ensure(received <= length);
+    chunks[index] = part.chunk;
+  }
+  accept(result, 0);
+  for (let index = 1; index < count; index += 2) {
+    const load = async i => accept(await send({ action: 'chunk', transfer, index: i }), i);
+    await Promise.all([load(index), index + 1 < count && load(index + 1)]);
+  }
+  ensure(received === length);
+  return JSON.parse(chunks.join(''));
+}
+async function partnerInbox() {
+  const peers = await officePeers();
+  const online = new Set(peers.map(p => p.deviceId));
+  const docs = [], failedPeers = [...new Set(Object.entries(office.inbox)
+    .filter(([id, entry]) => !office.hidden[id] && !online.has(entry.peer)).map(([, entry]) => entry.peer))];
+  await Promise.all(peers.map(async ({ deviceId: peer, deviceName: device }) => {
+    const tickets = Object.keys(office.inbox).filter(id => office.inbox[id].peer === peer && !office.hidden[id]);
+    if (!tickets.length) return;
+    let items;
+    try { items = await exchange(peer, 'inbox', { tickets }); }
+    catch { failedPeers.push(peer); return; }
+    for (const item of items) {
+      if (!tickets.includes(item.ticket)) continue;
+      docs.push({ docId: item.ticket, peer, device, name: item.name, path: item.name + ' · ' + device,
+        ...(item.kind !== 'ppt' ? { kind: item.kind, editor: item.kind } : {}), editable: true,
+        readOnly: item.readOnly, updated: item.updated, target: item.target });
+    }
+  }));
+  docs.sort((a,b) => b.updated - a.updated);
+  return { docs, current: docs[0]?.docId || null, failedPeers, refreshFailed: !!failedPeers.length };
+}
+async function remotePptOperation(args) {
+  await officeReady();
+  const { op, ticket, sourceDeviceId: peer } = args;
+  if (op === 'state') return partnerInbox();
+  if (op === 'peers') return { devices: await officePeers() };
+  ensure(SYNC_ID.test(ticket) && office.inbox[ticket]?.peer === peer);
+  if (op === 'hide') { office.hidden[ticket] = true; await persistOffice(['hidden', ticket]); return {}; }
+  if (op === 'stop') {
+    ensure(!office.inbox[ticket].draft, 'DRAFT_PENDING', 'syncPendingDraft');
+    await exchange(peer, 'stop', { ticket });
+    delete office.inbox[ticket]; delete office.hidden[ticket];
+    await persistOffice(['inbox', ticket], ['hidden', ticket]);
+    return {};
+  }
+  const inbox = office.inbox[ticket];
+  const draft = inbox.draft;
+  if (op === 'retry-draft' || op === 'discard-draft') {
+    ensure(draft && args.opId === draft.opId);
+    if (op === 'discard-draft') { delete inbox.draft; await persistOffice(['inbox', ticket]); return {}; }
+    return remotePptOperation({ ...draft.fields, op: draft.op, ticket, sourceDeviceId: peer });
+  }
+  ensure(READS.has(op) || WRITES.has(op) || REQUESTS.has(op));
+  const fields = pick(args, UI_FIELDS.filter(k => k !== 'path' && k !== 'docId'));
+  const same = draft && draft.op === op && JSON.stringify(draft.fields) === JSON.stringify(fields);
+  const opId = same ? draft.opId : crypto.randomUUID();
+  const saving = op.endsWith('-save');
+  if (draft && !same && WRITES.has(op)) {
+    // A successful write may have lost its reply. A conflict may be retried
+    // with the same edits on a base the user has reviewed. Never drop other input.
+    const receipt = await exchange(peer, 'receipt', { ticket, opId: draft.opId });
+    const rebased = receipt.state === 'conflict' && draft.op === op &&
+      JSON.stringify({ ...draft.fields, baseVersion: fields.baseVersion }) === JSON.stringify(fields);
+    ensure(inbox.draft === draft && (receipt.state === 'saved' || rebased), 'DRAFT_PENDING', 'syncPendingDraft');
+  }
+  if (saving && !same) {
+    inbox.draft = { op, opId, fields, at: Date.now() };
+    try { await persistOffice(['inbox', ticket]); } catch (error) { inbox.draft = draft; throw error; }
+  }
+  // Keep resolve's action distinct from the transport action.
+  let result;
+  try { result = await exchange(peer, op, { ticket, opId, fields }); }
+  catch (e) {
+    if (op === 'page' || op === 'image-chunk') throw syncError(e.code || 'SYNC_FAILED', 'syncPreviewFailed');
+    if (READS.has(op) || !['SYNC_RESULT_UNKNOWN','SYNC_TIMEOUT','SYNC_FAILED','TIMEOUT','SYNC_DISCONNECTED'].includes(e.code)) throw e;
+    const receipt = await exchange(peer, 'receipt', { ticket, opId }).catch(() => null);
+    if (!receipt || !['saved','accepted'].includes(receipt.state)) throw e;
+    result = receipt.result;
+  }
+  // Remove the recovery copy only once the owner confirms the save.
+  if (saving && inbox.draft?.opId === opId) { delete inbox.draft; await persistOffice(['inbox', ticket]); }
+  if (op.endsWith('-state') && result.copyName) {
+    const name = (await checkPeer(peer)).deviceName + ' · Office · ' + result.copyName;
+    result.saveTo = { name, path: name, remote: true, exists: Boolean(result.editing) };
+    if (draft) {
+      const receipt = await exchange(peer, 'receipt', { ticket, opId: draft.opId });
+      if (inbox.draft === draft) {
+        if (['saved','accepted','discarded'].includes(receipt.state)) { delete inbox.draft; await persistOffice(['inbox', ticket]); }
+        else {
+          result.saveTo.draft = { ...describeDraft(draft.opId, draft), retry: receipt.state === 'missing' && !result.readOnly };
+          // A reopened editor must resolve an offline save before accepting a new one.
+          if (recoveredDrafts.has(draft)) result.readOnly = true;
+        }
+      }
+    }
+  }
+  return result;
+}
 MODEL_TOOLS.office_remote_ppt_ui = async function (_msg, args, ctx) {
-  // The global panel calls without a task; the editor tab calls from a task on this computer.
   if (ctx?.sessionId && ctx.local !== true) throw syncError('INVALID_SYNC_PACKET', 'syncRemotePptLocalOnly');
   return uiData(await remotePptOperation(args));
 };
@@ -1443,6 +1575,7 @@ const PAGE_OPS = {
   // chunked: a slide too large for one reply comes back as { chunks } and the page fetches it
   // with image-chunk, then draws the SVG itself (no external browser).
   page: (m) => worker('office/preview-page', Object.assign({ sessionId: m.session, docId: m.docId, page: m.page, chunked: true },
+    m.partnerSlide === true ? { partnerSlide: true } : {},
     m.refresh === true ? { refresh: true } : {}, m.remember === false ? { remember: false } : {}), m.reqId),
   check: (m) => worker('office/preview-check', { sessionId: m.session, docId: m.docId, revision: m.revision }, m.reqId),
   forget: (m) => worker('office/preview-forget', { sessionId: m.session, docId: m.docId }, m.reqId),
@@ -1792,7 +1925,7 @@ async function panelOperation(args) {
   if (task) {
     if (args.docId !== undefined) await worker('office/panel-owner', { docId: args.docId, panelSession: PANEL_SESSION, task });
   } else if (typeof args.docId === 'string') {
-    session = PANEL_ASK.has(op) ? await panelTaskFor(args.docId)
+    session = PANEL_ASK.has(op) && !args.partnerDevice ? await panelTaskFor(args.docId)
       : (await worker('office/panel-owner', { docId: args.docId, panelSession: PANEL_SESSION })).owner;
   }
   const access = { sessionId: session, workdir: home.dir, local: true, readOnly: false };
@@ -1808,6 +1941,10 @@ async function panelOperation(args) {
     return { docs: editable, current: editable.length ? editable[0].docId : null };
   }
   if (op === 'open-file' && task) return openPicked(m, { opened: true });
+  if (args.partnerDevice && PANEL_ASK.has(op)) {
+    ensure(!task);
+    return selectForPartner(args.partnerDevice, op, m);
+  }
   const data = await UI_OPS[op](m);
   if (op === 'open-file') {
     const merged = await worker('office/panel-merge', { docId: data.docId, panelSession: PANEL_SESSION }, m.reqId);
@@ -1865,6 +2002,10 @@ async function onOpenFile(msg) {
  */
 MODEL_TOOLS.presentation_ui = async function (msg, args, ctx) {
   requireString(args, 'op');
+  if (args.op === 'delivery-sync') {
+    localSource(ctx);
+    return uiData(await syncPartnerCopy(ctx, args.docId));
+  }
   const handler = Object.hasOwn(UI_OPS, args.op) && UI_OPS[args.op];
   if (!handler) throw new ToolError('INVALID_ARGS', t('unknownRequest'));
   if (!ctx || !ctx.sessionId) throw new ToolError('NO_SESSION', t('noSession'));

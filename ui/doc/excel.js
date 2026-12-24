@@ -150,7 +150,7 @@ function effectiveExcelStyle(item) {
   const baseFont = (sheetLook() && sheetLook().font) || {};
   const cellStyle = item && item.look ? excelStyleOf(item.look.s) : null;
   const draft = item && cellStyleDrafts.get(item.id);
-  const out = { ...baseFont, ...(cellStyle || {}) };
+  const out = { ...baseFont, ...(cellStyle || {}), ...item?.savedStyle };
   if (draft) {
     if (draft.b !== undefined) out.b = draft.b ? 1 : 0;
     if (draft.i !== undefined) out.i = draft.i ? 1 : 0;
@@ -396,6 +396,7 @@ function applyExcelFormat(kind, val) {
   }
 
   P.embed?.changed?.();
+  queuePartnerSave();
   cellStyleDrafts.set(item.id, next);
   const td = root.querySelector(`.de-cell[data-item-id="${CSS.escape(item.id)}"]`);
   if (td) {

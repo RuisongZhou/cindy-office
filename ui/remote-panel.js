@@ -13,7 +13,7 @@
   embed.signal = lifetime.signal;
   window.addEventListener('pagehide', () => lifetime.abort(), { once: true });
   let locale = 'en';
-  const expired = () => new Error(locale === 'zh' ? '共享已过期，请从源任务重新共享。' : 'Share expired. Share the file again from its source task.');
+  const expired = () => new Error(locale === 'zh' ? '暂时无法访问，请打开原对话。' : 'Open the original conversation to check this document.');
   const remote = window.createRemotePptTransport(
     (args, progress) => preview.channelRequest('remote', { args }, progress, args.op === 'state'
       ? { timeout: 20000, signal: lifetime.signal } : undefined), expired, () => preview.doc?.docId);
@@ -29,11 +29,16 @@
         if (op === 'state' && data.current) embed.transport.initial ||= { docId: data.current };
         return data;
       }
+      if (op === 'peers') return preview.channelRequest('remote', { args: { op } });
       if (op === 'shared') return remote('state', {}, onProgress);
       if (remote.has(fields.docId)) return remote(op, fields, onProgress);
       if (op === 'state') {
         const own = await local('state', fields, onProgress);
         return { ...own, docs: [...own.docs, ...remote.openableFiles()] };
+      }
+      if (op === 'doc-ask' || op === 'deck-ask') {
+        const partnerDevice = window.officeCollaboration?.partner(fields.docId);
+        if (partnerDevice) fields = { ...fields, partnerDevice };
       }
       return local(op, fields, onProgress);
     },

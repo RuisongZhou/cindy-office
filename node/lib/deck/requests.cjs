@@ -31,6 +31,7 @@ function cleanSelection(selection, model) {
   if (!selection || typeof selection !== 'object') return null;
   const shapeId = selection.shapeId !== undefined ? String(selection.shapeId) : null;
   const shape = shapeId ? model.shapes.find((s) => s.id === shapeId) : null;
+  if (shapeId && !shape) throw new OfficeError('INVALID_ARGS', t('shapeNotFound', shapeId));
   const text = typeof selection.text === 'string' ? selection.text.slice(0, MAX_SELECTION) : '';
   if (!shape && !text) return null;
   return { shapeId: shape ? shape.id : null, shapeName: shape ? shape.name : null, text: text || null };
@@ -144,6 +145,8 @@ async function propose(params) {
       }),
     };
     const changes = cleanChanges(params.changes, baseModel);
+    const selected = request.selection?.shapeId;
+    if (selected && changes.some(c => c.shapeId !== selected)) throw new OfficeError('INVALID_ARGS', t('shapeNotFound', selected));
     const effective = changes.filter((c) => {
       const before = baseModel.shapes.find((s) => s.id === c.shapeId).paragraphs.map((p) => p.text);
       return before.length !== c.paragraphs.length || before.some((p, i) => p !== c.paragraphs[i]);

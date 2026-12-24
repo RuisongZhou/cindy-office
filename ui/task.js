@@ -82,6 +82,7 @@
     const m = event.data;
     if (!m || m.to !== 'page') return;
     const entry = m.reqId ? pending.get(m.reqId) : null;
+    if (m.type === 'deliveries-changed') { window.OfficeFileBrowser?.loadShared(); return; }
     if (m.type === 'ack') { if (entry) entry.acked = true; return; }
     if (m.type === 'progress') { if (entry && entry.onProgress) entry.onProgress(m.message); return; }
     if (m.type === 'result') {
@@ -182,12 +183,13 @@
     const line = $('saveTo');
     if (!line) return;
     line.hidden = !saveInfo;
-    if (!saveInfo) return;
+    if (!saveInfo) { window.officeCollaboration?.show(null); return; }
     const name = $('saveToName');
     name.textContent = t.saveTo(saveInfo.saveTo.name);
-    name.title = saveInfo.saveTo.exists ? saveInfo.saveTo.path : t.saveToNew(saveInfo.saveTo.path);
+    name.title = saveInfo.saveTo.remote ? (lang === 'zh' ? '自动保存到来源电脑的 Office 副本。原任务可写时同步到原文件旁。' : 'Autosaved in Office on the source computer. Synced beside the original when the source task allows writes.') : saveInfo.saveTo.exists ? saveInfo.saveTo.path : t.saveToNew(saveInfo.saveTo.path);
     const button = $('saveToReveal');
-    if (embed?.standalone) button.hidden = !embed.local;
+    button.hidden = Boolean(saveInfo.saveTo.remote || (embed?.standalone && !embed.local));
+    window.officeCollaboration?.show(info);
     const label = $('saveToRevealLabel');
     if (label) label.textContent = t.reveal;
     else button.textContent = t.reveal;

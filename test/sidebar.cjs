@@ -9,7 +9,7 @@ const { chromium } = require('playwright-core');
 const zip = require('../node/lib/zip.cjs');
 const openFrame = require('./app-frame.cjs');
 
-module.exports = async ({ source, receiver, share, session, work, intercept }) => {
+module.exports = async ({ source, receiver, share, session, work, intercept, forward }) => {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
   const errors = [];
   let id = 0;
@@ -73,7 +73,7 @@ module.exports = async ({ source, receiver, share, session, work, intercept }) =
             await unsupported.page().close();
           }
           if (remote && ppt) {
-            intercept(req => req.data.action === 'page' && req.data.page === 1 ? { ok: false, errorCode: 'SYNC_OFFLINE' } : null);
+            intercept(req => req.data.action === 'page' && req.data.fields?.page === 1 ? { ok: false, errorCode: 'SYNC_OFFLINE' } : null);
           }
           if (remote) await page.locator(`[data-share-id="${ticket}"]`).click();
           const text = (remote ? 'MBP' : 'Mini') + 'Test' + ++id;
@@ -132,6 +132,53 @@ module.exports = async ({ source, receiver, share, session, work, intercept }) =
           for (let i = 0; i < 100 && contains(); i++) await new Promise(resolve => setTimeout(resolve, 30));
           assert(!contains(), 'undo persisted');
           assert.deepEqual(fs.readFileSync(path.join(work, input)), original);
+          if (remote) {
+            const op = ppt ? 'deck-save' : 'doc-save';
+            const inputField = page.locator(ppt ? '.sbody' : word ? '[data-item-id=p3] .de-t' : '.de-cell-editor').first();
+            if (ppt) await page.locator('.box:not(.locked)').first().click();
+            if (!ppt && !word) await page.locator('td[data-item-id=A2]').dblclick();
+            const before = fs.readFileSync(copy);
+            let release, writes = 0;
+            const hold = new Promise(done => { release = done; });
+            intercept(req => {
+              if (req.data.action !== op) return;
+              writes++;
+              return hold.then(() => forward(req));
+            });
+            const waitWrites = async n => {
+              for (let i = 0; i < 100 && writes < n; i++) await page.waitForTimeout(60);
+              assert.equal(writes, n);
+            };
+            try {
+              await inputField.focus();
+              await inputField.evaluate(el => el.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true })));
+              await inputField.fill('输入中');
+              await page.waitForTimeout(1100);
+              assert.equal(writes, 0, 'no incomplete IME input');
+              await inputField.evaluate(el => el.dispatchEvent(new CompositionEvent('compositionend', { bubbles: true })));
+              await inputField.fill('AutoFirst');
+              await waitWrites(1);
+              await inputField.fill('AutoSecond');
+              release();
+              await waitWrites(2);
+              await page.waitForFunction(() => !document.querySelector('.is-dirty') && !document.querySelector('.de-dirty-pill') &&
+                (!document.querySelector('.sbody') || document.querySelector('#dialog [data-cancel]:enabled')?.innerText === '完成'));
+              assert(await inputField.evaluate(el => document.activeElement === el), 'typing focus preserved');
+              assert(before.equals(fs.readFileSync(copy)), 'no write to task directory without a source call');
+            } finally { release(); intercept(undefined); }
+            if (ppt) await page.locator('#dialog [data-cancel]').click();
+            else if (!word) await inputField.press('Enter');
+            const sync = await invoke('presentation_ui', { op: 'delivery-sync', docId });
+            assert(sync.structuredContent.published);
+            assert(zip.parse(fs.readFileSync(copy)).some(e => e.name.endsWith('.xml') && zip.inflate(e).includes('AutoSecond')));
+            for (let i=0; i<2; i++) {
+              await page.locator('#undo:enabled').click();
+              await page.waitForTimeout(350);
+            }
+            await page.locator('#undo:disabled').waitFor();
+            assert.deepEqual(fs.readFileSync(path.join(work, input)), original);
+            console.log('ok   autosave during continued typing, IME, focus, undo', input);
+          }
           if (!ppt) await conflictTest({ page, remote, word, invoke, docId, receiver });
           if (word && !remote) {
             const writes = () => page.evaluate(() => calls.filter(c => c.op === 'doc-save').length);
@@ -282,7 +329,7 @@ async function conflictTest({ page, remote, word, invoke, docId, receiver }) {
   const other = word ? 'p4' : 'A3';
   await tool('doc-save', { baseVersion: model.version, edits: [{ id: other, value: external }] });
   if (remote) {
-    // On an otherwise safe retry, an older peer cannot prove the location.
+    // On an otherwise safe retry, an incomplete response cannot prove the location.
     const reply = receiver.panelReply;
     const key = word ? 'paragraphCount' : 'sheets';
     let stripped = false;
@@ -294,7 +341,7 @@ async function conflictTest({ page, remote, word, invoke, docId, receiver }) {
       return reply(msg);
     };
     try { await checkCopy(); } finally { receiver.panelReply = reply; }
-    assert(stripped, 'simulated old peer missing ' + key);
+    assert(stripped, 'simulated response missing ' + key);
     console.log('ok   P3 shared panel without', key, 'keeps draft');
   }
   await keep();

@@ -17,6 +17,7 @@ const fsp = require('node:fs/promises');
 const path = require('node:path');
 const util = require('../util.cjs');
 const { OfficeError } = util;
+const copies = require('../partner-copy.cjs');
 const zip = require('../zip.cjs');
 const pptx = require('../pptx.cjs');
 const { withIndex, checkSession, sessionRecord } = require('../ops/preview.cjs');
@@ -110,7 +111,7 @@ function editingDisplay(record) {
 /** Where saves go, for the sidebar: { name, path } of the edited copy (to be) written. */
 function saveTarget(record) {
   const target = copyTarget(record);
-  return { name: path.basename(target), path: path.join(path.dirname(record.display), path.basename(target)), exists: util.isFile(target) };
+  return { name: path.basename(target), path: record.partner ? record.editDisplay : path.join(path.dirname(record.display), path.basename(target)), exists: util.isFile(target) };
 }
 
 /** Where saved changes go: the existing edited copy, or a new free name next to the original. */
@@ -131,6 +132,7 @@ function newCopyTarget(record) {
  * the deck was opened. Plan mode or a read-only task refuses; so does a call without that state.
  */
 function assertWritable(record, access) {
+  if (copies.privateAccess(record, access)) return;
   if (!access || typeof access.readOnly !== 'boolean' || access.sessionId !== record.sessionId) {
     throw new OfficeError('PLAN_UNKNOWN', t('deckPlanUnknown'), t('deckPlanUnknownHint'));
   }
@@ -143,11 +145,13 @@ function assertWritable(record, access) {
 /** Publish the deck's edited copy. Returns the record patch. */
 async function writeCopy(record, deck, buffer, access) {
   assertWritable(record, access);
-  const dir = path.dirname(deck.original.path);
+  const dest = await copies.plan(record, access, copyTarget(record), deck);
+  const dir = path.dirname(dest.target);
   const assertUnchanged = () => {
     const root = realpath(record.root);
-    const parent = realpath(dir);
-    if (!root || parent !== dir || !isInside(parent, root)) {
+    const parent = realpath(path.dirname(record.path));
+    if (dest.partner) copies.checkBase(record, dest.partner);
+    if (!root || parent !== path.dirname(record.path) || !isInside(parent, root)) {
       throw new OfficeError('PATH_NOT_ALLOWED', t('recordPathChanged', record.name));
     }
     const original = verifyRecordedFile(record);
@@ -158,17 +162,18 @@ async function writeCopy(record, deck, buffer, access) {
   };
   assertUnchanged();
   const staging = path.join(dir, `.${record.name}.${util.randomId(6)}.tmp`);
-  const replacing = deck.file === record.editPath;
-  let target = replacing ? deck.file : newCopyTarget(record);
+  const replacing = deck.file === dest.target;
+  let target = dest.target;
+  const output = { ...record, partner: dest.partner };
   try {
-    await fsp.writeFile(staging, buffer, { flag: 'wx', mode: deck.original.stat.mode & 0o777 });
+    await fsp.writeFile(staging, buffer, { flag: 'wx', mode: dest.partner ? 0o600 : deck.original.stat.mode & 0o777 });
     if (replacing) {
       assertUnchanged();
       await fsp.rename(staging, target);
     } else {
       for (let attempt = 0; ; attempt++) {
         assertUnchanged();
-        verifyEditedTarget(record, target);
+        verifyEditedTarget(output, target);
         try {
           try { await fsp.link(staging, target); }
           catch (error) {
@@ -181,13 +186,13 @@ async function writeCopy(record, deck, buffer, access) {
         catch (error) {
           if (error instanceof OfficeError) throw error;
           if (error.code !== 'EEXIST') throw new OfficeError('SAVE_COPY_UNAVAILABLE', t('saveCopyUnavailable'));
-          if (attempt >= 15) throw new OfficeError('OUTPUT_EXISTS', t('editedCopyBusy'));
+          if (dest.partner || attempt >= 15) throw new OfficeError('OUTPUT_EXISTS', t('editedCopyBusy'));
           target = newCopyTarget(record);
         }
       }
     }
-    const { stat } = verifyRecordedFile(record, target);
-    return { editPath: target, editDisplay: path.relative(record.root, target), mtimeMs: stat.mtimeMs, size: stat.size };
+    const { stat } = verifyRecordedFile(output, target);
+    return { partner: dest.partner, editPath: target, editDisplay: copies.display(output, target), mtimeMs: stat.mtimeMs, size: stat.size };
   } finally { await util.removeQuietly(staging); }
 }
 
@@ -273,7 +278,10 @@ async function writeSlide(record, deck, slide, changes, meta) {
   return { version: entry.after, entry };
 }
 
-module.exports = {
+function publish(params) {
+  return serial(params.sessionId, params.docId, record => copies.publish(record, params.access, patch => updateRecord(params.docId, patch)));
+}
+module.exports = { publish,
   readState, writeState, undoFile, serial, recordFor, followReadOnly, updateRecord, loadDeck, editingDisplay,
   copyTarget, saveTarget, assertWritable, writeCopy, requestView, cleanChanges, writeSlide,
 };

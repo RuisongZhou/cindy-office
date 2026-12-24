@@ -17,15 +17,13 @@
       retry: 'Retry', clearFilter: 'Clear filter', info: 'About this panel',
       open: 'Open', up: 'Up one folder', home: 'Home', task: 'Task', desktop: 'Desktop', documents: 'Documents', downloads: 'Downloads', reload: 'Refresh',
       panelNote: 'Not part of a task. Edit by hand, or ask the AI: a new task is started for that file and its proposal shows up here for you to review.',
-      sharedTitle: 'Shared from other computers',
-      sharedEmpty: 'File on another computer? Ask the AI in the source task to share it with this computer.',
+      sharedTitle: 'Partner documents',
+      sharedEmpty: 'Partner documents appear here. You can also open the Office card in the conversation.',
       readOnly: 'Read-only',
       editable: 'Editable', otherComputer: 'Another computer',
-      shareExpired: 'Share expired. Share the file again from its source task.',
-      shareUnavailable: 'This share is no longer available. Ask the source task to share the file again.',
+      shareExpired: 'Source computer unavailable.', shareUnavailable: 'Open the original conversation to check this document.',
       shareStale: 'Could not refresh right now',
       from: (device, folder) => `from ${device}${folder ? ` · in ${folder}` : folder === '' ? ' · in its task folder' : ''}`,
-      minutesLeft: (minutes) => `${minutes} min left`,
       reveal: 'Show in folder', openFolder: 'Open this folder in the file manager',
       truncated: (n) => `Showing the first ${n} items of this folder.`,
       fellBack: 'The last folder is gone; showing your home folder.',
@@ -51,15 +49,13 @@
       retry: '重试', clearFilter: '清除筛选', info: '关于此面板',
       open: '已打开', up: '上一级', home: '用户目录', task: '任务目录', desktop: '桌面', documents: '文稿', downloads: '下载', reload: '刷新',
       panelNote: '这里不属于任何任务，可以手动编辑；也可以直接请 AI 修改，插件会为这个文件新建一个任务，AI 的修改建议回到这里由你确认。',
-      sharedTitle: '其他电脑共享来的',
-      sharedEmpty: '文件在另一台电脑上？让源任务里的 AI 把文件共享给这台电脑。',
+      sharedTitle: '伙伴文档',
+      sharedEmpty: '伙伴交付的文档会出现在这里。也可以打开原对话的 Office 卡片。',
       readOnly: '只读',
       editable: '可编辑', otherComputer: '另一台电脑',
-      shareExpired: '共享已过期，请在源任务重新共享。',
-      shareUnavailable: '此共享已不可用，请在源任务重新共享。',
+      shareExpired: '暂时无法连接源电脑。', shareUnavailable: '暂时无法访问，请打开原对话。',
       shareStale: '暂时无法刷新',
       from: (device, folder) => `来自 ${device}${folder ? ` · 位于 ${folder}` : folder === '' ? ' · 位于任务目录' : ''}`,
-      minutesLeft: (minutes) => `还剩 ${minutes} 分钟`,
       reveal: '打开所在目录', openFolder: '打开此文件夹',
       truncated: (n) => `只显示这个文件夹的前 ${n} 项。`,
       fellBack: '上次的文件夹已不存在，已回到用户目录。',
@@ -413,7 +409,7 @@
     const available = shared.map((doc) => ({ doc, ...window.describeOfficeShare(doc, now) })).filter((item) => item.visible);
     const matches = available.filter(({ doc }) => (filterKind === 'all' || filterKind === (doc.editor || 'ppt')) &&
       words.every((word) => doc.name.toLowerCase().includes(word)));
-    const key = JSON.stringify([P.lang, available.length > 0, opening, P.doc?.docId, matches]);
+    const key = JSON.stringify([P.lang, available.length > 0, sharedFailures, opening, P.doc?.docId, matches]);
     if (section === lastSharedSection && key === lastSharedKey) return;
     lastSharedSection = section;
     lastSharedKey = key;
@@ -421,19 +417,19 @@
 
     if (!available.length) {
       if (inTask()) return section.replaceChildren();
-      section.replaceChildren(h('div', { class: 'fb-shared-empty' }, svg(SHARE_DEV), h('span', { text: t.sharedEmpty })));
+      section.replaceChildren(h('div', { class: 'fb-shared-empty' }, svg(SHARE_DEV), h('span', { text: sharedFailures ? t.shareStale : t.sharedEmpty })));
       return;
     }
     if (!matches.length) {
       section.replaceChildren();
       return;
     }
-    const rows = matches.map(({ doc, expired, minutes, mode }) => {
+    const rows = matches.map(({ doc, expired, mode }) => {
       const kind = doc.editor || 'ppt';
       const isCurrent = !expired && P.doc?.docId === doc.docId;
       const isOpening = opening === doc.docId;
       const source = t.from(cleanSyncDeviceName(doc.device, t.otherComputer), relativeSyncPath(doc.folder));
-      const sub = [source, expired ? t.shareExpired : t.minutesLeft(minutes), doc.stale ? t.shareStale : ''].filter(Boolean).join(' · ');
+      const sub = [source, doc.target, doc.updated ? new Date(doc.updated).toLocaleString(P.lang === 'zh' ? 'zh-CN' : 'en') : '', doc.stale ? t.shareStale : ''].filter(Boolean).join(' · ');
       return h('button', {
         class: `fb-row${isCurrent ? ' current' : ''}${isOpening ? ' is-opening' : ''}${expired ? ' expired' : ''}${doc.stale ? ' stale' : ''}`,
         type: 'button', role: 'listitem', title: sub, 'data-share-id': doc.docId,
@@ -770,7 +766,7 @@
   }, { once: true });
 
   window.OfficeFileBrowser = {
-    open, close, isOpen,
+    open, close, isOpen, loadShared,
     backToFiles: open,
     backToFile: close,
     /** Called by task.js once the page knows what it is (and on locale updates). */

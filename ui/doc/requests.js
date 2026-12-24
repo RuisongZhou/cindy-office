@@ -26,6 +26,7 @@ async function sendAsk(custom) {
   if (!active || !currentUnit || asking) return;
   const instruction = String((custom ? custom.instruction : composer && composer.text) || '').trim();
   if (!instruction) return;
+  if (dirtyItemCount() && !await saveEdits()) return;
   const targetId = custom ? (custom.targetId || null) : (composer && composer.targetId) || null;
   const validTarget = targetId && itemById(targetId) && itemById(targetId).editable ? targetId : null;
 
@@ -46,10 +47,12 @@ async function sendAsk(custom) {
     if (!valid()) return;
     if (!custom) composer = null;
     status('');
+    if (r.selected) status(P.lang === 'zh' ? '选区已准备好，请在目标伙伴对话说「修改我选好的内容」。' : 'Ask your partner to edit the selected content in their conversation.', false, null, 0);
     if (!r.sent && r.fallback) {
       fallbacks.set(r.request.requestId, { text: r.fallback.text, reason: r.fallback.reason });
       copyText(r.fallback.text);
     }
+    pollStep = 0;
     focusRequestId = r.request.requestId;
     await loadState();
     if (!valid()) return;
@@ -88,7 +91,7 @@ async function cancelRequest(r) {
 }
 
 async function resolveRequest(r, action) {
-  if (resolvingIds.has(r.requestId)) return;
+  if (resolvingIds.has(r.requestId) || saving) return;
   if (action === 'apply') {
     if (!isWritable()) {
       status(T.readOnly, true);
@@ -106,12 +109,19 @@ async function resolveRequest(r, action) {
   }
   const valid = P.guardEdit();
   const unchanged = P.guardEdit(true);
+  const applying = action === 'apply' && isShared();
+  if (applying) root.inert = true;
+  let saved;
   resolvingIds.add(r.requestId);
   renderAiDock();
   if (action === 'apply') status(T.applying, false, null, 0);
   try {
     await P.ask('doc-resolve', { docId: docIdOf(), requestId: r.requestId, action });
     if (!valid()) return;
+    if (applying) {
+      saved = T.saved(docState.saveTo?.name || docState.name);
+      status(saved);
+    }
     fallbacks.delete(r.requestId);
     await loadState();
     if (!valid()) return;
@@ -126,7 +136,7 @@ async function resolveRequest(r, action) {
       const targetRange = isExcel() ? (rangeContains(currentRange, r.range) ? currentRange : (r.range || currentRange)) : undefined;
       await loadUnit(r.unitId, targetRange, { remember: true });
       if (!valid()) return;
-      status(T.applied(scopeText(r.unitId, r.range)), false, docState && docState.undo ? { label: T.undo, run: undo } : null);
+      status(saved || T.applied(scopeText(r.unitId, r.range)), false, docState && docState.undo ? { label: T.undo, run: undo } : null);
     } else {
       renderAll();
       status(T.discarded);
@@ -136,8 +146,9 @@ async function resolveRequest(r, action) {
     await loadState().catch(() => {});
     if (!valid()) return;
     renderAll();
-    status((error && error.message) || P.t.failed, true);
+    status(saved ? saved + ' · ' + T.reloadFailed : (error && error.message) || P.t.failed, true);
   } finally {
+    if (applying) root.inert = false;
     resolvingIds.delete(r.requestId);
     if (active) renderAiDock();
   }
@@ -189,11 +200,12 @@ function stateSignature(s) {
   ]);
 }
 
+let pollStep = 0;
 function schedulePoll() {
   clearTimeout(pollTimer);
   if (!active || P.embed?.editing === false || !docState || document.visibilityState !== 'visible' ||
       !(docState.requests || []).some((r) => r.status === 'waiting' && !isStuckPhase(phaseOf(r)))) return;
-  pollTimer = setTimeout(pollNow, 4000);
+  pollTimer = setTimeout(pollNow, [2000, 5000, 10000][Math.min(2, pollStep++)]);
 }
 
 async function pollNow() {

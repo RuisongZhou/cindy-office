@@ -229,3 +229,7 @@ html:has(body.is-fullscreen.can-expand){height:100%!important}
 .shape-conflict .latest-text{white-space:pre-wrap;overflow-wrap:anywhere;max-height:18vh;overflow:auto}
 .dialog.wide:has(.shape-conflict){max-height:95vh;overflow:auto}
 body.is-fullscreen.can-expand #slides .slide:last-child{min-height:60vh}
+
+.office-collaboration:not([hidden]) {display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:12px; color:var(--muted); padding:5px 10px; max-height:9em; overflow:auto; overflow-wrap:anywhere}
+.office-collaboration button,.office-collaboration select {font:inherit; max-width:100%; padding:3px 7px; border:1px solid var(--line); border-radius:6px; color:var(--fg); background:var(--bg); cursor:pointer}
+body.browsing .office-collaboration, body.inline .office-collaboration {display:none!important}

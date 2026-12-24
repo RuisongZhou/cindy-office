@@ -13,7 +13,7 @@ const formats = require('../formats.cjs');
 const engines = require('../engines.cjs');
 const officecli = require('../officecli.cjs');
 const pdf = require('../pdf.cjs');
-const { dirs, realpath, resolveInput, homeDisplay, currentRecordedFile } = require('../paths.cjs');
+const { dirs, realpath, resolveInput, homeDir, homeDisplay, currentRecordedFile, verifyRecordedFile } = require('../paths.cjs');
 const { t } = require('../i18n.cjs');
 const { housekeeping, stageRenderSource, tryOfficePdf, pageLabels, PREVIEW_LONG_SIDE, MAX_PREVIEW_BASE64 } = require('./shared.cjs');
 const renderCopy = require('../deck/render-copy.cjs');
@@ -40,25 +40,42 @@ const OFFICE_PREVIEW_VARIANTS = [
   ...PREVIEW_VARIANTS,
 ];
 
-function previewIndexFile() {
-  return path.join(dirs().cache, 'previews.json');
+// Keep deliveries and unpublished copies outside the preview LRU. Both sections
+// move together in one atomic rename when a document changes categories.
+const retained = r => !!r.partner || !!r.deliveryIds?.length;
+async function readIndex(file) {
+  try {
+    const data = JSON.parse(await fsp.readFile(file, 'utf8'));
+    if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('Invalid document index');
+    return data;
+  } catch (e) { if (e.code !== 'ENOENT') throw e; }
 }
-
 let indexQueue = Promise.resolve();
-/** Read-modify-write of the preview index, one at a time. */
 function withIndex(update) {
   const next = indexQueue.then(async () => {
-    let index = {};
-    try { index = JSON.parse(await fsp.readFile(previewIndexFile(), 'utf8')); } catch { /* first use */ }
-    if (!index || typeof index !== 'object' || Array.isArray(index)) index = {};
+    const dir = path.join(homeDir(), '.cindy-office-kit', 'documents');
+    const file = path.join(dir, 'index.json');
+    const data = await readIndex(file);
+    const index = data ? { ...data.recent, ...data.active } : await readIndex(path.join(dirs().cache, 'previews.json')) || {};
     const result = await update(index);
-    if (result && result.dirty === false) return result.value;
-    const entries = Object.entries(index).sort((a, b) => b[1].lastUsed - a[1].lastUsed).slice(0, 300);
-    await fsp.mkdir(dirs().cache, { recursive: true });
-    const tmp = `${previewIndexFile()}.${util.randomId(4)}.tmp`;
-    await fsp.writeFile(tmp, JSON.stringify(Object.fromEntries(entries)));
-    await fsp.rename(tmp, previewIndexFile());
-    return result ? result.value : undefined;
+    if (result?.dirty === false) return result.value;
+    const active = {}, recent = {}, counts = new Map();
+    let total = 0;
+    for (const [id, r] of Object.entries(index).sort((a,b) => b[1].lastUsed - a[1].lastUsed)) {
+      if (retained(r)) { active[id] = r; continue; }
+      const n = counts.get(r.sessionId) || 0;
+      if (total >= 300 || n >= MAX_DOCS_PER_SESSION) continue;
+      recent[id] = r;
+      counts.set(r.sessionId, n + 1);
+      total++;
+    }
+    await fsp.mkdir(dir, { recursive: true, mode: 0o700 });
+    const tmp = file + '.' + util.randomId(4) + '.tmp';
+    try {
+      await fsp.writeFile(tmp, JSON.stringify({ active, recent }), { flag: 'wx', mode: 0o600 });
+      await fsp.rename(tmp, file);
+    } finally { await util.removeQuietly(tmp); }
+    return result?.value;
   });
   indexQueue = next.catch(() => {});
   return next;
@@ -307,7 +324,9 @@ async function renderRecord(record, page, tick, withImage, options = {}) {
   const verified = currentRecordedFile(record);
   const { path: real, stat } = verified;
   const source = await stageRenderSource(verified, record.family, record.display);
-  const pdfDoc = await tryOfficePdf(eng, source, 'render', tick);
+  // A partner thumbnail must fit in a device request even when PowerPoint is waiting for input.
+  const useSvg = options.partnerSlide && source.family === 'impress' && formats.isModernOffice(source.path) && await officecli.detect();
+  const pdfDoc = useSvg ? { fallback: true } : await tryOfficePdf(eng, source, 'render', tick);
   if (pdfDoc.fallback) {
     // A deck is counted from the copy its slides are drawn from (held in memory by OfficeCLI).
     const counted = source.family === 'impress' && formats.isModernOffice(source.path) ? await renderCopy.renderCopy(source.path) : source.path;
@@ -421,8 +440,6 @@ async function previewOpen(params, tick) {
     void showEditor; // a preview was asked for: the sidebar tab leaves the editor
     const renderedCurrent = current.editPath === base.editPath;
     index[docId] = { ...current, readOnly: params.ctx?.readOnly !== false, lastPage: view.page, lastUsed: Date.now(), ...(renderedCurrent ? stat : {}) };
-    const mine = Object.entries(index).filter(([, r]) => r.sessionId === sessionId).sort((a, b) => b[1].lastUsed - a[1].lastUsed);
-    for (const [id] of mine.slice(MAX_DOCS_PER_SESSION)) delete index[id];
   });
   delete view.image;
   return { result: { docId, ...view } };
@@ -444,9 +461,10 @@ async function previewPage(params, tick) {
   const sessionId = checkSession(params.sessionId);
   const record = await withIndex((index) => ({ dirty: false, value: sessionRecord(index, params.docId, sessionId) }));
   const changed = await fileChanged(record);
-  const { view, stat } = await renderRecord(record, params.page, tick, true, { chunked: params.chunked === true });
+  const options = { chunked: params.chunked === true, partnerSlide: params.partnerSlide === true };
+  const { view, stat } = await renderRecord(record, params.page, tick, true, options);
   view.image = bindImageChunks(view.image, params);
-  warmAhead(record, view.page, view.pageCount);
+  warmAhead(record, view.page, view.pageCount, options);
   if (params.remember !== false) {
     await withIndex((index) => {
       if (!index[params.docId]) return { dirty: false };
@@ -487,8 +505,8 @@ function fileRevision(stat) {
 async function previewForget(params) {
   const sessionId = checkSession(params.sessionId);
   await withIndex((index) => {
-    sessionRecord(index, params.docId, sessionId);
-    delete index[params.docId];
+    const record = sessionRecord(index, params.docId, sessionId);
+    if (!retained(record)) delete index[params.docId];
   });
   return previewState(params);
 }
@@ -565,8 +583,26 @@ async function panelAdopt(params) {
   });
 }
 
+// A persistent delivery is valid only for the indexed source file. Never accept a path from a peer.
+async function deliveryIdentity({ docId, sessionId, pin, unpin, expected }) {
+  return withIndex((index) => {
+    const record = sessionRecord(index, docId, checkSession(sessionId));
+    if (unpin) {
+      record.deliveryIds = (record.deliveryIds || []).filter(id => id !== unpin);
+      return { value: { result: {} } };
+    }
+    const identity = require('../partner-copy.cjs').identity(record);
+    if (pin) {
+      if (expected !== identity) throw new OfficeError('VERSION_CONFLICT', t('editorVersionConflict'));
+      record.deliveryIds = [...new Set([...(record.deliveryIds || []), pin])];
+      return { value: { result: { identity } } };
+    }
+    return { dirty: false, value: { result: { identity, managed: !!record.partner } } };
+  });
+}
+
 module.exports = {
-  previewOpen, previewState, previewPage, previewCheck, previewForget, imageChunk, revealSave, panelDocs, panelOwner, panelMerge, panelAdopt,
+  deliveryIdentity, previewOpen, previewState, previewPage, previewCheck, previewForget, imageChunk, revealSave, panelDocs, panelOwner, panelMerge, panelAdopt,
   // shared with the presentation, Word and Excel editors
-  withIndex, checkSession, sessionRecord, previewImage, previewOfficeCliImage, bindImageChunks, docSummary, warmAhead, MAX_DOCS_PER_SESSION, OPENED,
+  withIndex, checkSession, sessionRecord, previewImage, previewOfficeCliImage, bindImageChunks, docSummary, warmAhead, OPENED,
 };

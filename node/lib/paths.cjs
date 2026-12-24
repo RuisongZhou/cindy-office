@@ -35,7 +35,7 @@ function isInside(child, parent) {
 
 /** Recheck canonical paths from the index before using them. Only mention the original name in errors. */
 function verifyRecordedFile(record, file = record.path) {
-  const root = realpath(record.root);
+  const root = isPartnerFile(record, file) ? path.dirname(file) : realpath(record.root);
   const resolved = realpath(file);
   if (!root || !resolved) {
     throw recordedFileUnavailable(record.name);
@@ -78,7 +78,7 @@ function exportRecordedChunk(record, params) {
     if (bytesRead !== buffer.length || !sameFile(stat, await handle.stat())) throw conflict();
     const end = offset + bytesRead;
     return {
-      name: path.basename(file), path: path.relative(record.root, file), size: stat.size, offset, version,
+      name: path.basename(file), path: record.partner ? path.basename(file) : path.relative(record.root, file), size: stat.size, offset, version,
       data: buffer.toString('base64'), next: end < stat.size ? end : null, edited: file === record.editPath,
     };
   });
@@ -99,12 +99,21 @@ async function withRecordedFile(verified, run) {
   }
 }
 
+// No remote path participates in this calculation. The private document survives cache cleanup.
+function partnerFolder(record) {
+  const id = crypto.createHash('sha256').update(JSON.stringify([record.sessionId, record.path])).digest('hex');
+  return path.join(homeDir(), '.cindy-office-kit', 'documents', id);
+}
+function isPartnerFile(record, file) {
+  return file !== record.path && record.partner && path.dirname(file) === partnerFolder(record) &&
+    path.basename(file) === path.basename(record.partner.target);
+}
 function verifyEditedTarget(record, file) {
   const ext = path.extname(record.path);
   const stem = path.basename(record.path, ext) + '.edited';
   const fileExt = path.extname(file);
   const name = path.basename(file, fileExt);
-  if (path.dirname(file) !== path.dirname(record.path) || fileExt.toLowerCase() !== ext.toLowerCase() ||
+  if ((!isPartnerFile(record, file) && path.dirname(file) !== path.dirname(record.path)) || fileExt.toLowerCase() !== ext.toLowerCase() ||
       !name.startsWith(stem) || !/^(?:| \(\d+\)|-[a-f0-9]{8})$/.test(name.slice(stem.length))) {
     throw new OfficeError('PATH_NOT_ALLOWED', t('recordPathChanged', record.name));
   }
@@ -114,7 +123,7 @@ function verifyEditedTarget(record, file) {
 function currentRecordedFile(record) {
   if (record.editPath) {
     verifyEditedTarget(record, record.editPath);
-    if (statRecordedPath(record.editPath, record.name)) return verifyRecordedFile(record, record.editPath);
+    if (record.partner || statRecordedPath(record.editPath, record.name)) return verifyRecordedFile(record, record.editPath);
   }
   return verifyRecordedFile(record);
 }
@@ -254,7 +263,7 @@ function resolveNewFile(file, ctx, allowedExts) {
   return { path: resolved, root, exists: fs.existsSync(resolved), display: path.relative(root, resolved) };
 }
 
-module.exports = { MAX_INPUT_BYTES, EXPORT_CHUNK, exportRecordedChunk, dirs, realpath, isInside, verifyRecordedFile, verifyEditedTarget, currentRecordedFile,
+module.exports = { partnerFolder, isPartnerFile, MAX_INPUT_BYTES, EXPORT_CHUNK, exportRecordedChunk, dirs, realpath, isInside, verifyRecordedFile, verifyEditedTarget, currentRecordedFile,
   recordedFileUnavailable, statRecordedPath, sameFile, withRecordedFile,
   assertKnownWritePermission, assertTaskWritable, requireWorkdir, resolveInput, resolvePicked, homeDir, homeDisplay,
   resolveOutput, resolveNewFile, findExistingAncestor, display };

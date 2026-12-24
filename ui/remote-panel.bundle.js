@@ -86,6 +86,7 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     const m = event.data;
     if (!m || m.to !== 'page') return;
     const entry = m.reqId ? pending.get(m.reqId) : null;
+    if (m.type === 'deliveries-changed') { window.OfficeFileBrowser?.loadShared(); return; }
     if (m.type === 'ack') { if (entry) entry.acked = true; return; }
     if (m.type === 'progress') { if (entry && entry.onProgress) entry.onProgress(m.message); return; }
     if (m.type === 'result') {
@@ -186,12 +187,13 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     const line = $('saveTo');
     if (!line) return;
     line.hidden = !saveInfo;
-    if (!saveInfo) return;
+    if (!saveInfo) { window.officeCollaboration?.show(null); return; }
     const name = $('saveToName');
     name.textContent = t.saveTo(saveInfo.saveTo.name);
-    name.title = saveInfo.saveTo.exists ? saveInfo.saveTo.path : t.saveToNew(saveInfo.saveTo.path);
+    name.title = saveInfo.saveTo.remote ? (lang === 'zh' ? '自动保存到来源电脑的 Office 副本。原任务可写时同步到原文件旁。' : 'Autosaved in Office on the source computer. Synced beside the original when the source task allows writes.') : saveInfo.saveTo.exists ? saveInfo.saveTo.path : t.saveToNew(saveInfo.saveTo.path);
     const button = $('saveToReveal');
-    if (embed?.standalone) button.hidden = !embed.local;
+    button.hidden = Boolean(saveInfo.saveTo.remote || (embed?.standalone && !embed.local));
+    window.officeCollaboration?.show(info);
     const label = $('saveToRevealLabel');
     if (label) label.textContent = t.reveal;
     else button.textContent = t.reveal;
@@ -791,15 +793,8 @@ function relativeSyncPath(value) {
   return display;
 }
 'use strict';
-window.describeOfficeShare = (share, now = Date.now()) => {
-  const remaining = share.expiresAt - now;
-  const expired = share.expired === true || remaining <= 0;
-  return {
-    visible: Number.isFinite(remaining) && remaining > -10 * 60 * 1000,
-    expired,
-    minutes: expired ? 0 : Math.ceil(remaining / 60000),
-    mode: expired ? 'expired' : share.readOnly === false ? 'editable' : 'read-only',
-  };
+window.describeOfficeShare = (share) => {
+  return { visible: true, expired: Boolean(share.stale), mode: share.readOnly ? 'read-only' : 'editable' };
 };
 
 window.createRemotePptTransport = (request, expired, currentDocId = () => undefined) => {
@@ -818,9 +813,7 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
       // The logic page can restart while the panel still has the last good list.
       for (const share of listedShares.values()) {
         if (!failedPeers.has(share.peer) || nextShares.has(share.docId)) continue;
-        const { visible, expired } = window.describeOfficeShare(share);
-        if (!visible) continue;
-        const stale = { ...share, stale: true, expired, readOnly: expired || share.readOnly, editable: !expired };
+        const stale = { ...share, stale: true, readOnly: true, editable: false };
         docs.push(stale);
         nextShares.set(stale.docId, stale);
       }
@@ -869,15 +862,13 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
       retry: 'Retry', clearFilter: 'Clear filter', info: 'About this panel',
       open: 'Open', up: 'Up one folder', home: 'Home', task: 'Task', desktop: 'Desktop', documents: 'Documents', downloads: 'Downloads', reload: 'Refresh',
       panelNote: 'Not part of a task. Edit by hand, or ask the AI: a new task is started for that file and its proposal shows up here for you to review.',
-      sharedTitle: 'Shared from other computers',
-      sharedEmpty: 'File on another computer? Ask the AI in the source task to share it with this computer.',
+      sharedTitle: 'Partner documents',
+      sharedEmpty: 'Partner documents appear here. You can also open the Office card in the conversation.',
       readOnly: 'Read-only',
       editable: 'Editable', otherComputer: 'Another computer',
-      shareExpired: 'Share expired. Share the file again from its source task.',
-      shareUnavailable: 'This share is no longer available. Ask the source task to share the file again.',
+      shareExpired: 'Source computer unavailable.', shareUnavailable: 'Open the original conversation to check this document.',
       shareStale: 'Could not refresh right now',
       from: (device, folder) => `from ${device}${folder ? ` · in ${folder}` : folder === '' ? ' · in its task folder' : ''}`,
-      minutesLeft: (minutes) => `${minutes} min left`,
       reveal: 'Show in folder', openFolder: 'Open this folder in the file manager',
       truncated: (n) => `Showing the first ${n} items of this folder.`,
       fellBack: 'The last folder is gone; showing your home folder.',
@@ -903,15 +894,13 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
       retry: '重试', clearFilter: '清除筛选', info: '关于此面板',
       open: '已打开', up: '上一级', home: '用户目录', task: '任务目录', desktop: '桌面', documents: '文稿', downloads: '下载', reload: '刷新',
       panelNote: '这里不属于任何任务，可以手动编辑；也可以直接请 AI 修改，插件会为这个文件新建一个任务，AI 的修改建议回到这里由你确认。',
-      sharedTitle: '其他电脑共享来的',
-      sharedEmpty: '文件在另一台电脑上？让源任务里的 AI 把文件共享给这台电脑。',
+      sharedTitle: '伙伴文档',
+      sharedEmpty: '伙伴交付的文档会出现在这里。也可以打开原对话的 Office 卡片。',
       readOnly: '只读',
       editable: '可编辑', otherComputer: '另一台电脑',
-      shareExpired: '共享已过期，请在源任务重新共享。',
-      shareUnavailable: '此共享已不可用，请在源任务重新共享。',
+      shareExpired: '暂时无法连接源电脑。', shareUnavailable: '暂时无法访问，请打开原对话。',
       shareStale: '暂时无法刷新',
       from: (device, folder) => `来自 ${device}${folder ? ` · 位于 ${folder}` : folder === '' ? ' · 位于任务目录' : ''}`,
-      minutesLeft: (minutes) => `还剩 ${minutes} 分钟`,
       reveal: '打开所在目录', openFolder: '打开此文件夹',
       truncated: (n) => `只显示这个文件夹的前 ${n} 项。`,
       fellBack: '上次的文件夹已不存在，已回到用户目录。',
@@ -1265,7 +1254,7 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
     const available = shared.map((doc) => ({ doc, ...window.describeOfficeShare(doc, now) })).filter((item) => item.visible);
     const matches = available.filter(({ doc }) => (filterKind === 'all' || filterKind === (doc.editor || 'ppt')) &&
       words.every((word) => doc.name.toLowerCase().includes(word)));
-    const key = JSON.stringify([P.lang, available.length > 0, opening, P.doc?.docId, matches]);
+    const key = JSON.stringify([P.lang, available.length > 0, sharedFailures, opening, P.doc?.docId, matches]);
     if (section === lastSharedSection && key === lastSharedKey) return;
     lastSharedSection = section;
     lastSharedKey = key;
@@ -1273,19 +1262,19 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
 
     if (!available.length) {
       if (inTask()) return section.replaceChildren();
-      section.replaceChildren(h('div', { class: 'fb-shared-empty' }, svg(SHARE_DEV), h('span', { text: t.sharedEmpty })));
+      section.replaceChildren(h('div', { class: 'fb-shared-empty' }, svg(SHARE_DEV), h('span', { text: sharedFailures ? t.shareStale : t.sharedEmpty })));
       return;
     }
     if (!matches.length) {
       section.replaceChildren();
       return;
     }
-    const rows = matches.map(({ doc, expired, minutes, mode }) => {
+    const rows = matches.map(({ doc, expired, mode }) => {
       const kind = doc.editor || 'ppt';
       const isCurrent = !expired && P.doc?.docId === doc.docId;
       const isOpening = opening === doc.docId;
       const source = t.from(cleanSyncDeviceName(doc.device, t.otherComputer), relativeSyncPath(doc.folder));
-      const sub = [source, expired ? t.shareExpired : t.minutesLeft(minutes), doc.stale ? t.shareStale : ''].filter(Boolean).join(' · ');
+      const sub = [source, doc.target, doc.updated ? new Date(doc.updated).toLocaleString(P.lang === 'zh' ? 'zh-CN' : 'en') : '', doc.stale ? t.shareStale : ''].filter(Boolean).join(' · ');
       return h('button', {
         class: `fb-row${isCurrent ? ' current' : ''}${isOpening ? ' is-opening' : ''}${expired ? ' expired' : ''}${doc.stale ? ' stale' : ''}`,
         type: 'button', role: 'listitem', title: sub, 'data-share-id': doc.docId,
@@ -1622,7 +1611,7 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
   }, { once: true });
 
   window.OfficeFileBrowser = {
-    open, close, isOpen,
+    open, close, isOpen, loadShared,
     backToFiles: open,
     backToFile: close,
     /** Called by task.js once the page knows what it is (and on locale updates). */
@@ -1650,6 +1639,100 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
       scheduleShared();
     },
   };
+})();
+
+// Partner edits are saved by the source plugin. The source card mirrors them into the task.
+(() => {
+  const P = window.OfficePreview;
+  const line = document.getElementById('saveTo');
+  if (!P?.embed || !line) return;
+  const bar = document.createElement('div');
+  bar.className = 'office-collaboration';
+  bar.hidden = true;
+  line.after(bar);
+  let current, timer, running, picker, shownDraft;
+  const zh = () => P.lang === 'zh';
+  const button = (text, run) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.textContent = text;
+    b.onclick = async () => {
+      b.disabled = true;
+      try { await run(); } catch (e) { P.setStatus(e.message, true); }
+      finally { b.disabled = false; }
+    };
+    return b;
+  };
+  function renderPanel(info) {
+    const docId = info.docId;
+    bar.hidden = false;
+    if (info.saveTo.remote) {
+      const draft = info.saveTo.draft;
+      if (draft) {
+        const recover = async op => {
+          if (current !== docId || shownDraft !== draft.opId) return;
+          if (P.hooks.leave && !await P.hooks.leave()) return;
+          await P.ask(op, { docId, opId: draft.opId });
+          if (current === docId) await P.hooks.reload();
+        };
+        bar.append([zh() ? '未写回的本机草稿' : 'Unpublished local draft', draft.location, draft.preview].filter(Boolean).join(' · '));
+        if (draft.retry) bar.append(button(zh() ? '按原版本重试' : 'Retry original save', () => recover('retry-draft')));
+        bar.append(button(zh() ? '清除本机草稿' : 'Delete local draft', () => recover('discard-draft')));
+      }
+      bar.append(zh() ? '伙伴文档 · 自动保存' : 'Partner document · AutoSave',
+        button(zh() ? '从列表移除' : 'Hide', () => leave('hide')),
+        button(zh() ? '停止协作' : 'Stop sharing', () => leave('stop')));
+      async function leave(op) {
+        if (P.hooks.leave && !await P.hooks.leave()) return;
+        await P.ask(op, { docId });
+        P.hooks.close?.(); P.clearDoc(); window.OfficeFileBrowser.open();
+      }
+      return;
+    }
+    bar.append(button(zh() ? '交给伙伴修改' : 'Choose a partner computer', async () => {
+      const { devices } = await P.ask('peers');
+      if (current !== docId) return;
+      if (!devices.length) throw new Error(zh() ? '没有可用的同账号电脑。' : 'No available computers on this account.');
+      picker?.remove();
+      picker = document.createElement('select');
+      picker.setAttribute('aria-label', zh() ? '改稿电脑' : 'Review computer');
+      picker.add(new Option(zh() ? '本机任务' : 'Local task', ''));
+      for (const d of devices) picker.add(new Option(d.deviceName + ' · ' + d.deviceId.slice(-6), d.deviceId));
+      picker.onchange = () => P.setStatus(picker.value ? (zh() ? '选中内容，点击「请 AI 修改」并输入要求。' : 'Select content and ask the AI for a change.') : '');
+      bar.append(picker);
+      picker.focus();
+    }));
+  }
+  async function poll() {
+    clearTimeout(timer);
+    const docId = current;
+    if (!docId || P.embed.panel || running) return;
+    running = true;
+    try {
+      if (document.hidden || P.embed.editing === false || document.body.classList.contains('browsing')) return;
+      const { linked, published } = await P.ask('delivery-sync', { docId });
+      if (current !== docId) return;
+      if (!linked) current = null;
+      if (published) P.setStatus(zh() ? '伙伴文档已同步到原件旁的编辑副本。' : 'Partner changes synced to the copy beside the original.');
+    } catch (error) {
+      if (current === docId) P.setStatus(error.message, true);
+    } finally {
+      running = false;
+      if (current && !P.embed.panel) timer = setTimeout(poll, 2500);
+    }
+  }
+  window.officeCollaboration = {
+    partner: id => id === current ? picker?.value : undefined,
+    show(info) {
+      if (info?.docId === current && shownDraft === info?.saveTo?.draft?.opId) return;
+      shownDraft = info?.saveTo?.draft?.opId;
+      clearTimeout(timer); current = info?.docId; picker = null;
+      bar.hidden = true; bar.replaceChildren();
+      if (!current || P.embed.task) return;
+      if (P.embed.panel) renderPanel(info);
+      else poll();
+    },
+  };
+  window.addEventListener('pagehide', () => { clearTimeout(timer); current = null; });
 })();
 
 
@@ -1723,6 +1806,7 @@ const TEXT = {
       failed: () => 'Failed without proposal',
       interrupted: () => 'Interrupted',
       withdrawn: () => 'Withdrawn',
+      uncertain: () => 'Delivery unconfirmed. Check the original conversation before sending again.',
       manual: () => 'Paste in chat to send',
     },
     progLong: '· check chat',
@@ -1795,6 +1879,7 @@ const TEXT = {
       failed: () => '出错，未返回建议',
       interrupted: () => '已中断',
       withdrawn: () => '已撤回',
+      uncertain: () => '尚未确认送达，请在原对话核对，避免重复发送。',
       manual: () => '请粘贴到对话发送',
     },
     progLong: '· 去对话查看',
@@ -2853,6 +2938,8 @@ async function editShape(shapeId) {
     status(deck.readOnly ? T.readOnly : T.locked[shape.reason] || T.locked.special);
     return;
   }
+  let savedText = original(shape), savedVersion = model.version;
+  let autoTimer, writing = false, composing = false;
   const baseStyle = (shape.style && typeof shape.style === 'object') ? { ...shape.style } : {};
   const stylePatch = {};
   const effectiveStyle = () => ({ ...baseStyle, ...stylePatch });
@@ -2885,10 +2972,43 @@ async function editShape(shapeId) {
   }, iconEl('btnSpark'), T.menuAsk) : null;
 
   const syncDirty = () => {
-    const unchanged = same(readBody(body), original(shape)) && !cleanStyleOut();
-    saveBtn.disabled = unchanged;
-    if (askBtn) askBtn.disabled = !unchanged;
+    const unchanged = same(readBody(body), savedText) && !cleanStyleOut();
+    saveBtn.disabled = writing || unchanged;
+    if (askBtn) askBtn.disabled = writing || !unchanged;
+    if (deck?.shared && savedVersion !== model.version) cancelBtn.textContent = unchanged
+      ? (P.lang === 'zh' ? '完成' : 'Done') : (P.lang === 'zh' ? '放弃未保存修改' : 'Discard unsaved edits');
+    return !unchanged;
   };
+  function queueShapeSave() {
+    clearTimeout(autoTimer);
+    if (!deck?.shared || composing || writing || !body.isConnected || !syncDirty()) return;
+    autoTimer = setTimeout(async () => {
+      if (!body.isConnected || writing || composing || deck?.readOnly || !syncDirty()) return;
+      const paragraphs = readBody(body), style = cleanStyleOut();
+      const change = { shapeId, paragraphs, ...(style ? { style } : {}) };
+      writing = cancelBtn.disabled = true;
+      syncDirty();
+      status(T.saving, false, null, 0);
+      let saved = false;
+      try {
+        const result = await P.ask('deck-save', { docId: deckId(), slideId: meta.slideId, baseVersion: savedVersion, changes: [change] });
+        if (!body.isConnected) return;
+        savedVersion = result.version;
+        savedText = paragraphs;
+        Object.assign(baseStyle, style);
+        saved = true;
+        status(T.saved(deck.saveTo?.name || result.editing));
+        await reload();
+      } catch (error) {
+        if (body.isConnected) status(error.message || P.t.failed, true);
+      } finally {
+        writing = cancelBtn.disabled = false;
+        if (body.isConnected && syncDirty() && saved) queueShapeSave();
+      }
+    }, 900);
+  }
+  body.addEventListener('compositionstart', () => { composing = true; clearTimeout(autoTimer); });
+  body.addEventListener('compositionend', () => { composing = false; queueShapeSave(); });
 
   // Formatting bar (font family, size, A+/A-, bold, italic, underline).
   const fontSel = h('select', { class: 'dfmt-font', title: T.fmtFont, 'aria-label': T.fmtFont });
@@ -2952,7 +3072,7 @@ async function editShape(shapeId) {
     }
     P.embed?.changed?.();
     syncFmtUi();
-    syncDirty();
+    syncDirty(); queueShapeSave();
   };
 
   for (const btn of [growBtn, shrinkBtn, boldBtn, italicBtn, underlineBtn]) {
@@ -2978,7 +3098,7 @@ async function editShape(shapeId) {
   );
   syncFmtUi();
 
-  body.addEventListener('input', () => { P.embed?.changed?.(); syncDirty(); });
+  body.addEventListener('input', () => { P.embed?.changed?.(); syncDirty(); queueShapeSave(); });
   body.addEventListener('keydown', (e) => {
     if (e.isComposing) return;
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); saveBtn.click(); }
@@ -3003,15 +3123,17 @@ async function editShape(shapeId) {
   };
 
   const save = async (automatic) => {
+    clearTimeout(autoTimer);
+    if (writing) return false;
     const paragraphs = readBody(body);
     const styleOut = cleanStyleOut();
-    if (same(paragraphs, original(shape)) && !styleOut) { activeDeckFmt = null; closeDialog(); return; }
+    if (same(paragraphs, savedText) && !styleOut) { activeDeckFmt = null; closeDialog(); return; }
     saveBtn.disabled = true;
     cancelBtn.disabled = true;
     activeDeckFmt = null;
     body.inert = fmtBar.inert = true;
     try {
-      let version = approvedVersion || model.version;
+      let version = approvedVersion || savedVersion;
       if (retry && !approvedVersion) {
         const valid = P.guardEdit();
         const latest = await P.ask('deck-slide', { docId: deckId(), slideId: meta.slideId, remember: false });
@@ -3106,7 +3228,7 @@ async function saveShape(slideId, baseVersion, shapeId, paragraphs, style) {
   } catch (error) {
     // A remote write can fail before delivery. Keep the user's text and formatting
     // available for copying or manual retry. Never automatically replay a write.
-    if (error.code === 'VERSION_CONFLICT' && !P.embed?.standalone) {
+    if (error.code === 'VERSION_CONFLICT' && !P.embed?.standalone && !deck?.shared) {
       closeDialog();
       await reload();
       await dialogAsk(T.conflictTitle, T.conflictBody, [{ label: T.ok, value: 'ok', primary: true }]);
@@ -3267,10 +3389,12 @@ async function sendAsk(button) {
     if (!valid()) return;
     composer = null;
     status('');
+    if (r.selected) status(P.lang === 'zh' ? '选区已准备好，请在目标伙伴对话说「修改我选好的内容」。' : 'Ask your partner to edit the selected content in their conversation.', false, null, 0);
     if (!r.sent && r.fallback) {
       fallback = { requestId: r.request.requestId, text: r.fallback.text, reason: r.fallback.reason };
       copyText(fallback.text);
     }
+    pollStep = 0;
     focusRequest = r.request.requestId;
     await loadState();
     if (!valid()) return;
@@ -3296,6 +3420,7 @@ async function cancelRequest(r) {
 }
 
 async function resolve(r, action, button) {
+  let saved;
   const valid = P.guardEdit();
   const unchanged = P.guardEdit(true);
   if (button) button.disabled = true;
@@ -3304,13 +3429,17 @@ async function resolve(r, action, button) {
     await P.ask('deck-resolve', { docId: deckId(), requestId: r.requestId, action });
     afterImages.delete(r.requestId);
     if (!valid()) return;
+    if (action === 'apply' && deck.shared) {
+      saved = T.saved(deck.saveTo?.name || deck.name);
+      status(saved);
+    }
     await loadState();
     if (!valid()) return;
     renderAll();
     if (action === 'apply') {
       if (!unchanged()) return;
       await setCurrent(r.slideId, { scroll: r.slideId !== currentId });
-      if (valid()) status(T.applied(r.slideNumber), false, deck.undo ? { label: T.undo, run: undo } : null);
+      if (valid()) status(saved || T.applied(r.slideNumber), false, deck.undo ? { label: T.undo, run: undo } : null);
     } else {
       status(T.discarded);
     }
@@ -3365,11 +3494,12 @@ function refreshVisible() {
 document.addEventListener('visibilitychange', refreshVisible);
 window.addEventListener('focus', refreshVisible);
 
+let pollStep = 0;
 function schedulePoll() {
   clearTimeout(pollTimer);
   if (!active || !deck || !pollsRequests() || document.visibilityState !== 'visible' ||
       !deck.requests.some((r) => r.status === 'waiting' && !['ended', 'failed', 'interrupted', 'withdrawn'].includes(phaseOf(r)))) return;
-  pollTimer = setTimeout(pollNow, 4000);
+  pollTimer = setTimeout(pollNow, [2000, 5000, 10000][Math.min(2, pollStep++)]);
 }
 
 async function pollNow() {
@@ -3404,7 +3534,7 @@ function chrome() {
   syncLang();
   els.meta.textContent = deck && deck.readOnly ? T.readOnly : '';
   els.meta.title = els.meta.textContent;
-  // Files shared from another computer are saved there: no line for them.
+  // For partner files the source computer supplies the copy name.
   P.setSaveLine(deck && deck.saveTo ? { docId: deck.docId, saveTo: deck.saveTo } : null);
   if (deck) {
     const tip = [deck.path, deck.editing ? `→ ${deck.editing}` : ''].filter(Boolean).join(' ');
@@ -3797,6 +3927,7 @@ const TEXT = {
       failed: () => 'Failed without proposal',
       interrupted: () => 'Interrupted',
       withdrawn: () => 'Withdrawn',
+      uncertain: () => 'Delivery unconfirmed. Check the original conversation before sending again.',
       manual: () => 'Paste in chat to send',
     },
     progLong: '· check chat',
@@ -3931,6 +4062,7 @@ const TEXT = {
       failed: () => '出错，未返回建议',
       interrupted: () => '已中断',
       withdrawn: () => '已撤回',
+      uncertain: () => '尚未确认送达，请在原对话核对，避免重复发送。',
       manual: () => '请粘贴到对话发送',
     },
     progLong: '· 去对话查看',
@@ -4155,7 +4287,7 @@ const isWritable = () => Boolean(docState && !docState.readOnly && !needsReload)
 const isRemote = () => Boolean((docState && docState.remote) || (P.embed && P.embed.kind === 'remote-ppt'));
 // The global Office panel can still ask the AI: the plugin hands the file to a new task.
 const aiOff = () => isRemote() && !(docState && docState.panelAi === true);
-// A file shared from another computer over device sync (media chunks stay on the source computer).
+// A file shared from another computer over device sync.
 const isShared = () => Boolean(docState && docState.shared);
 const canAsk = () => isWritable() && !aiOff();
 
@@ -4214,6 +4346,7 @@ function isItemDirty(id) {
   return drafts.has(id) || formatDrafts.has(id) || cellStyleDrafts.has(id);
 }
 function clearAllDrafts() {
+  clearTimeout(autoTimer); autoTimer = null; composing = false;
   checkVersion = false;
   drafts.clear();
   formatDrafts.clear();
@@ -4224,6 +4357,7 @@ function setDraft(id, nextValue) {
   const it = itemById(id);
   if (!it || !it.editable) return;
   P.embed?.changed?.();
+  queuePartnerSave();
   const normalized = String(nextValue ?? '');
   if (normalized === it.value) drafts.delete(id);
   else drafts.set(id, normalized);
@@ -4345,10 +4479,72 @@ function refreshProgressLabels() {
 // Part of the Word and Excel editor: scripts/build.cjs joins ui/doc/*.js into one function, so
 // these files share their variables.
 
+// Keep the active input and selection in place while the other computer writes the file.
+let autoTimer, composing = false, autoWrite;
+function queuePartnerSave() {
+  clearTimeout(autoTimer);
+  if (!active || !isShared() || composing || !isWritable()) return;
+  const unit = currentUnit;
+  autoTimer = setTimeout(() => {
+    if (unit === currentUnit && !saving && !undoing && !loadingUnit && !modalOpenByUs &&
+        !externalChanged && !composing && dirtyItemCount()) saveEdits({ automatic: true });
+  }, 900);
+}
+root.addEventListener('compositionstart', () => { composing = true; clearTimeout(autoTimer); });
+root.addEventListener('compositionend', () => { composing = false; queuePartnerSave(); });
+
+async function savePartnerEdits(target, unit, edits) {
+  const sent = edits.map(edit => ({ edit, runs: isWord() && currentRunsOf(itemById(edit.id)), format: formatDrafts.get(edit.id) }));
+  saving = true;
+  renderToolbar(); P.renderChrome();
+  status(T.saving, false, null, 0);
+  try {
+    const result = await sendEdits(target, unit, edits);
+    if (!active || currentUnit !== unit || docIdOf() !== target.docId) return true;
+    unit.version = docState.version = result.version;
+    if (result.undo) docState.undo = { id: result.undo, unitId: unit.id };
+    docState.editing = result.editing;
+    if (docState.saveTo) docState.saveTo.exists = true;
+    for (const { edit, runs, format } of sent) {
+      const { id, value, style } = edit;
+      const item = itemById(id);
+      // Read before changing the baseline. The user may have typed the old value again.
+      const now = valueOf(id);
+      if (runs) item.savedRuns = runs;
+      if (style) item.savedStyle = { ...item.savedStyle, ...style };
+      if (isExcel() && item.look && item.value !== value) { delete item.look.d; delete item.look.r; }
+      item.value = value;
+      if (now === value) drafts.delete(id);
+      else drafts.set(id, now);
+      if (formatDrafts.get(id) === format) formatDrafts.delete(id);
+      if (cellStyleDrafts.get(id) === style) cellStyleDrafts.delete(id);
+    }
+    syncWorkspaceMarks(); syncAiDraftHint();
+    if (dirtyItemCount()) { queuePartnerSave(); status(T.unsaved(dirtyItemCount())); }
+    else status(T.saved(docState.saveTo?.name || result.editing));
+    return true;
+  } catch (error) {
+    clearTimeout(autoTimer);
+    if (currentUnit === unit) {
+      if (error.code === 'VERSION_CONFLICT') { externalChanged = true; renderBanners(); }
+      status(error.message || P.t.failed, true);
+    }
+    return false;
+  } finally {
+    saving = false;
+    autoWrite = null;
+    if (active) { renderToolbar(); P.renderChrome(); }
+  }
+}
+
 // ------------------------------------------------------------------ Draft protection
 async function confirmDiscardDrafts(options) {
+  if (autoWrite && !await autoWrite) return false;
   if (saving || undoing) return false;
   const opts = options || {};
+  if (autoTimer && isShared() && dirtyItemCount() && !externalChanged && !composing && opts.allowSave !== false && isWritable()) {
+    if (await saveEdits({ automatic: true })) return dirtyItemCount() === 0;
+  }
   const count = dirtyItemCount();
   if (count === 0) return true;
   const buttons = [];
@@ -4516,32 +4712,8 @@ async function loadUnit(unitId, range, opts) {
   }
 }
 
-/**
- * One save for all edits. A computer sharing the file may run an earlier version of this plugin,
- * which takes the edits of one page view at a time: those go one after the other.
- */
-async function sendEdits(target, unit, edits) {
-  if (!isWord() || !isShared()) return P.ask('doc-save', { ...target, baseVersion: unit.version, edits });
-  const number = (id) => Number(String(id).slice(1));
-  const batches = new Map();
-  for (const edit of edits) {
-    const view = docState.views.findLast((v) => number(v.id) <= number(edit.id)) || docState.views[0];
-    if (!batches.has(view.id)) batches.set(view.id, []);
-    batches.get(view.id).push(edit);
-  }
-  let result;
-  for (const [unitId, batch] of batches) {
-    result = await P.ask('doc-save', { ...target, unitId, baseVersion: unit.version, edits: batch });
-    // What is saved is no longer a draft, should a later part fail.
-    unit.version = result.version;
-    for (const edit of batch) {
-      const item = unit.items.find((it) => it.id === edit.id);
-      if (item) item.value = edit.value;
-      drafts.delete(edit.id);
-      formatDrafts.delete(edit.id);
-    }
-  }
-  return result;
+function sendEdits(target, unit, edits) {
+  return P.ask('doc-save', { ...target, baseVersion: unit.version, edits });
 }
 
 function saveEdits(options) {
@@ -4557,7 +4729,9 @@ async function writeEdits(options) {
     status(T.readOnly, true);
     return false;
   }
-  commitActiveCellEdit(false);
+  const background = opts.automatic && isShared();
+  clearTimeout(autoTimer); autoTimer = null;
+  if (!background) commitActiveCellEdit(false);
   const edits = [];
   for (const id of dirtyItems()) {
     const orig = itemById(id);
@@ -4599,6 +4773,7 @@ async function writeEdits(options) {
 
   const card = P.embed?.standalone;
   const target = { docId: docIdOf(), unitId: currentUnit.id, ...(isExcel() ? { range: currentUnit.range } : {}) };
+  if (background) return autoWrite = savePartnerEdits(target, currentUnit, edits);
   const original = currentUnit;
   let written = false;
   let reloadTurn;
@@ -4848,6 +5023,7 @@ async function sendAsk(custom) {
   if (!active || !currentUnit || asking) return;
   const instruction = String((custom ? custom.instruction : composer && composer.text) || '').trim();
   if (!instruction) return;
+  if (dirtyItemCount() && !await saveEdits()) return;
   const targetId = custom ? (custom.targetId || null) : (composer && composer.targetId) || null;
   const validTarget = targetId && itemById(targetId) && itemById(targetId).editable ? targetId : null;
 
@@ -4868,10 +5044,12 @@ async function sendAsk(custom) {
     if (!valid()) return;
     if (!custom) composer = null;
     status('');
+    if (r.selected) status(P.lang === 'zh' ? '选区已准备好，请在目标伙伴对话说「修改我选好的内容」。' : 'Ask your partner to edit the selected content in their conversation.', false, null, 0);
     if (!r.sent && r.fallback) {
       fallbacks.set(r.request.requestId, { text: r.fallback.text, reason: r.fallback.reason });
       copyText(r.fallback.text);
     }
+    pollStep = 0;
     focusRequestId = r.request.requestId;
     await loadState();
     if (!valid()) return;
@@ -4910,7 +5088,7 @@ async function cancelRequest(r) {
 }
 
 async function resolveRequest(r, action) {
-  if (resolvingIds.has(r.requestId)) return;
+  if (resolvingIds.has(r.requestId) || saving) return;
   if (action === 'apply') {
     if (!isWritable()) {
       status(T.readOnly, true);
@@ -4928,12 +5106,19 @@ async function resolveRequest(r, action) {
   }
   const valid = P.guardEdit();
   const unchanged = P.guardEdit(true);
+  const applying = action === 'apply' && isShared();
+  if (applying) root.inert = true;
+  let saved;
   resolvingIds.add(r.requestId);
   renderAiDock();
   if (action === 'apply') status(T.applying, false, null, 0);
   try {
     await P.ask('doc-resolve', { docId: docIdOf(), requestId: r.requestId, action });
     if (!valid()) return;
+    if (applying) {
+      saved = T.saved(docState.saveTo?.name || docState.name);
+      status(saved);
+    }
     fallbacks.delete(r.requestId);
     await loadState();
     if (!valid()) return;
@@ -4948,7 +5133,7 @@ async function resolveRequest(r, action) {
       const targetRange = isExcel() ? (rangeContains(currentRange, r.range) ? currentRange : (r.range || currentRange)) : undefined;
       await loadUnit(r.unitId, targetRange, { remember: true });
       if (!valid()) return;
-      status(T.applied(scopeText(r.unitId, r.range)), false, docState && docState.undo ? { label: T.undo, run: undo } : null);
+      status(saved || T.applied(scopeText(r.unitId, r.range)), false, docState && docState.undo ? { label: T.undo, run: undo } : null);
     } else {
       renderAll();
       status(T.discarded);
@@ -4958,8 +5143,9 @@ async function resolveRequest(r, action) {
     await loadState().catch(() => {});
     if (!valid()) return;
     renderAll();
-    status((error && error.message) || P.t.failed, true);
+    status(saved ? saved + ' · ' + T.reloadFailed : (error && error.message) || P.t.failed, true);
   } finally {
+    if (applying) root.inert = false;
     resolvingIds.delete(r.requestId);
     if (active) renderAiDock();
   }
@@ -5011,11 +5197,12 @@ function stateSignature(s) {
   ]);
 }
 
+let pollStep = 0;
 function schedulePoll() {
   clearTimeout(pollTimer);
   if (!active || P.embed?.editing === false || !docState || document.visibilityState !== 'visible' ||
       !(docState.requests || []).some((r) => r.status === 'waiting' && !isStuckPhase(phaseOf(r)))) return;
-  pollTimer = setTimeout(pollNow, 4000);
+  pollTimer = setTimeout(pollNow, [2000, 5000, 10000][Math.min(2, pollStep++)]);
 }
 
 async function pollNow() {
@@ -5205,7 +5392,7 @@ function effectiveExcelStyle(item) {
   const baseFont = (sheetLook() && sheetLook().font) || {};
   const cellStyle = item && item.look ? excelStyleOf(item.look.s) : null;
   const draft = item && cellStyleDrafts.get(item.id);
-  const out = { ...baseFont, ...(cellStyle || {}) };
+  const out = { ...baseFont, ...(cellStyle || {}), ...item?.savedStyle };
   if (draft) {
     if (draft.b !== undefined) out.b = draft.b ? 1 : 0;
     if (draft.i !== undefined) out.i = draft.i ? 1 : 0;
@@ -5451,6 +5638,7 @@ function applyExcelFormat(kind, val) {
   }
 
   P.embed?.changed?.();
+  queuePartnerSave();
   cellStyleDrafts.set(item.id, next);
   const td = root.querySelector(`.de-cell[data-item-id="${CSS.escape(item.id)}"]`);
   if (td) {
@@ -6425,6 +6613,7 @@ function baseRunStyleOf(item) {
 }
 
 function initialRunsOf(item) {
+  if (item?.savedRuns) return item.savedRuns;
   const look = (item && item.look) || {};
   const value = (item && item.value) || '';
   const base = baseRunStyleOf(item);
@@ -6701,7 +6890,7 @@ function imageEl(token, pad) {
   holder.style.width = `${phW}px`;
   holder.style.aspectRatio = `${phW} / ${phH}`;
   holder.append(h('span', { text: T.image }));
-  if (isShared() || !currentUnit) return holder;
+  if (!currentUnit) return holder;
   const docId = docIdOf();
   const key = `${docId}:${currentUnit.version}:${token.img}`;
   if (!images.has(key)) {
@@ -7043,6 +7232,7 @@ function applyWordFormat(kind, val) {
   }
 
   P.embed?.changed?.();
+  queuePartnerSave();
   formatDrafts.set(item.id, nextRuns);
   const fullText = nextRuns.map((r) => r.text).join('');
   if (fullText !== item.value) drafts.set(item.id, fullText);
@@ -8177,7 +8367,7 @@ function chrome() {
   syncLang();
   els.meta.textContent = docState?.readOnly ? T.readOnly : '';
   els.meta.title = els.meta.textContent;
-  // Files shared from another computer are saved there: no line for them.
+  // The source computer owns shared files and supplies the copy name.
   P.setSaveLine(docState && docState.saveTo ? { docId: docState.docId, saveTo: docState.saveTo } : null);
   if (docState) {
     const tip = [docState.path || docState.name, docState.editing ? `→ ${docState.editing}` : ''].filter(Boolean).join(' ');
@@ -8247,7 +8437,7 @@ async function reload() {
 }
 
 async function fileChanged() {
-  if (!active || !docState) return;
+  if (saving || !active || !docState) return;
   const prevVersion = currentUnit && currentUnit.version;
   const valid = P.guardEdit(true);
   await loadState().catch(() => {});
@@ -8367,7 +8557,7 @@ syncLang();
   embed.signal = lifetime.signal;
   window.addEventListener('pagehide', () => lifetime.abort(), { once: true });
   let locale = 'en';
-  const expired = () => new Error(locale === 'zh' ? '共享已过期，请从源任务重新共享。' : 'Share expired. Share the file again from its source task.');
+  const expired = () => new Error(locale === 'zh' ? '暂时无法访问，请打开原对话。' : 'Open the original conversation to check this document.');
   const remote = window.createRemotePptTransport(
     (args, progress) => preview.channelRequest('remote', { args }, progress, args.op === 'state'
       ? { timeout: 20000, signal: lifetime.signal } : undefined), expired, () => preview.doc?.docId);
@@ -8383,11 +8573,16 @@ syncLang();
         if (op === 'state' && data.current) embed.transport.initial ||= { docId: data.current };
         return data;
       }
+      if (op === 'peers') return preview.channelRequest('remote', { args: { op } });
       if (op === 'shared') return remote('state', {}, onProgress);
       if (remote.has(fields.docId)) return remote(op, fields, onProgress);
       if (op === 'state') {
         const own = await local('state', fields, onProgress);
         return { ...own, docs: [...own.docs, ...remote.openableFiles()] };
+      }
+      if (op === 'doc-ask' || op === 'deck-ask') {
+        const partnerDevice = window.officeCollaboration?.partner(fields.docId);
+        if (partnerDevice) fields = { ...fields, partnerDevice };
       }
       return local(op, fields, onProgress);
     },

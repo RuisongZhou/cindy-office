@@ -4,10 +4,13 @@
 // ------------------------------------------------------------ presentation editor
 
 async function taskSession(ctx) {
-  if (ctx && ctx.sessionId) return ctx.sessionId;
-  const peek = await cindy.taskView({ peek: true });
-  if (peek && peek.ok && peek.sessionId) return peek.sessionId;
-  throw new ToolError('NO_TASK', t('noTask'));
+  return localSource(ctx);
+}
+
+async function syncOpenedCopy(ctx, doc, ppt) {
+  if (!doc.managed || ctx.readOnly !== false) return;
+  const result = await worker('office/publish-copy', { sessionId: ctx.sessionId, docId: doc.docId, access: ctx, ppt });
+  if (result.published) { doc.editing = result.editing; delete doc.managed; }
 }
 
 MODEL_TOOLS.presentation_open = async function (msg, args, ctx) {
@@ -16,9 +19,10 @@ MODEL_TOOLS.presentation_open = async function (msg, args, ctx) {
   const sessionId = await taskSession(ctx);
   const out = await callWorker(msg, 'deck/open', { input: args.input, slide: args.slide, ctx, sessionId });
   const d = out.result;
+  await syncOpenedCopy(ctx, d, true);
   navigate(sessionId, { docId: d.docId, slideId: d.slideId });
   const forModel = {
-    input: d.path, slideCount: d.slideCount, ...(d.hiddenCount ? { hiddenSlides: d.hiddenCount } : {}),
+    ...await offerDocument(ctx, args.delivery_device, d, 'ppt'), input: d.path, slideCount: d.slideCount, ...(d.hiddenCount ? { hiddenSlides: d.hiddenCount } : {}),
     ...(d.editing ? { editedCopy: d.editing } : {}), note: t('openNote'),
   };
   // The editor card (ui/editor.html) reads the deck from _meta; the AI sees content only.
@@ -32,6 +36,8 @@ MODEL_TOOLS.presentation_open = async function (msg, args, ctx) {
 };
 
 MODEL_TOOLS.presentation_read_slide = async function (msg, args, ctx) {
+  const remote = await partnerTool(ctx, args, true, false);
+  if (remote) return remote;
   optional(args, 'request_id', 'string');
   optional(args, 'input', 'string');
   optional(args, 'slide', 'integer');
@@ -56,6 +62,8 @@ MODEL_TOOLS.presentation_read_slide = async function (msg, args, ctx) {
 };
 
 MODEL_TOOLS.presentation_propose_slide_edit = async function (msg, args, ctx) {
+  const remote = await partnerTool(ctx, args, true, true);
+  if (remote) return remote;
   optional(args, 'request_id', 'string');
   optional(args, 'input', 'string');
   optional(args, 'slide', 'integer');
@@ -83,9 +91,10 @@ MODEL_TOOLS.document_open = async function (msg, args, ctx) {
   optional(args, 'unit_id', 'string');
   const sessionId = await taskSession(ctx);
   const { result: document } = await callWorker(msg, 'doc/open', { input: args.input, unitId: args.unit_id, ctx, sessionId });
+  await syncOpenedCopy(ctx, document, false);
   navigate(sessionId, { docId: document.docId, slideId: document.unitId, editor: document.kind });
   const forModel = {
-    input: document.path, kind: document.kind, unitId: document.unitId, units: document.units,
+    ...await offerDocument(ctx, args.delivery_device, document, document.kind), input: document.path, kind: document.kind, unitId: document.unitId, units: document.units,
     ...(document.editing ? { editedCopy: document.editing } : {}),
     note: t('documentOpenNote'),
   };
@@ -108,10 +117,14 @@ async function documentToolParams(args, ctx) {
 }
 
 MODEL_TOOLS.document_read_section = async function (msg, args, ctx) {
+  const remote = await partnerTool(ctx, args, false, false);
+  if (remote) return remote;
   return callWorker(msg, 'doc/read', await documentToolParams(args, ctx));
 };
 
 MODEL_TOOLS.document_propose_edit = async function (msg, args, ctx) {
+  const remote = await partnerTool(ctx, args, false, true);
+  if (remote) return remote;
   optional(args, 'base_version', 'string');
   optional(args, 'summary', 'string');
   optional(args, 'edits', 'array');

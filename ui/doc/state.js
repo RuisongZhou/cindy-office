@@ -193,7 +193,7 @@ const isWritable = () => Boolean(docState && !docState.readOnly && !needsReload)
 const isRemote = () => Boolean((docState && docState.remote) || (P.embed && P.embed.kind === 'remote-ppt'));
 // The global Office panel can still ask the AI: the plugin hands the file to a new task.
 const aiOff = () => isRemote() && !(docState && docState.panelAi === true);
-// A file shared from another computer over device sync (media chunks stay on the source computer).
+// A file shared from another computer over device sync.
 const isShared = () => Boolean(docState && docState.shared);
 const canAsk = () => isWritable() && !aiOff();
 
@@ -252,6 +252,7 @@ function isItemDirty(id) {
   return drafts.has(id) || formatDrafts.has(id) || cellStyleDrafts.has(id);
 }
 function clearAllDrafts() {
+  clearTimeout(autoTimer); autoTimer = null; composing = false;
   checkVersion = false;
   drafts.clear();
   formatDrafts.clear();
@@ -262,6 +263,7 @@ function setDraft(id, nextValue) {
   const it = itemById(id);
   if (!it || !it.editable) return;
   P.embed?.changed?.();
+  queuePartnerSave();
   const normalized = String(nextValue ?? '');
   if (normalized === it.value) drafts.delete(id);
   else drafts.set(id, normalized);

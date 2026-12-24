@@ -22,7 +22,7 @@ const TEXT = {
     saved: (name) => `Saved to ${name}`, unsaved: 'Unsaved changes. Click to continue editing.',
     openTimeout: 'Opening timed out. Try again.',
     previewUnavailable: 'Preview unavailable.',
-    syncExpired: 'Connection expired. Share the file again from the source task.',
+    syncExpired: 'Open the original conversation to check this document.',
     stripHidden: 'Hidden', stripFailed: 'Unavailable', stripBack: 'Previous slides', stripMore: 'Next slides',
     stripShow: (n) => `Show slide ${n}`,
     sidebarOpened: 'Requested the Office sidebar on the computer running this task.',
@@ -40,7 +40,7 @@ const TEXT = {
     saved: (name) => `已保存到 ${name}`, unsaved: '有未保存的修改，点击继续编辑',
     openTimeout: '打开超时，请重试。',
     previewUnavailable: '预览不可用。',
-    syncExpired: '连接已过期，请在源任务重新共享。',
+    syncExpired: '请打开原对话检查文档。',
     stripHidden: '隐藏页', stripFailed: '不可用', stripBack: '上一批', stripMore: '下一批',
     stripShow: (n) => `查看第 ${n} 页`,
     sidebarOpened: '已向运行任务的电脑请求打开 Office 侧栏。',
@@ -649,7 +649,13 @@ try {
   // The task sidebar fills its host. Signal first layout without measuring
   // max-content on later resizes, which resets the editor's scroll position.
   if (viewId === 'slide-editor') {
-    app.sendSizeChanged({ width: innerWidth, height: innerHeight }).catch(() => {});
+    const sendInitialSize = () => {
+      if (!innerWidth || !innerHeight) return;
+      window.removeEventListener('resize', sendInitialSize);
+      app.sendSizeChanged({ width: innerWidth, height: innerHeight }).catch(() => {});
+    };
+    window.addEventListener('resize', sendInitialSize, { signal: lifetime.signal });
+    sendInitialSize();
   } else sizeInline(true);
   if (E.standalone || viewId === 'slide-editor') {
     if (app.getHostCapabilities?.()?.downloadFile && typeof app.downloadFile === 'function') {

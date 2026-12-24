@@ -20,7 +20,7 @@ joins the files below in this order. They share one script scope; only `core.js`
 | `office-tools.js` | `document_*` tools: render, convert, recalculate, preview, OfficeCLI tools |
 | `editor-tools.js` | the AI's tools for the sidebar editors (open, read, propose) |
 | `requests.js` | sidebar requests added to the conversation, and their progress |
-| `device-sync.js` | experimental device sync and the remote PowerPoint sidebar |
+| `device-sync.js` | same-account handoff, partner inbox, selected-content review, drafts and write receipts |
 | `pages.js` | the sidebar, Office page / slide card (`presentation_ui`) and settings page |
 | `host.js` | the message handler for everything Cindy sends |
 
@@ -31,7 +31,9 @@ joins the files below in this order. They share one script scope; only `core.js`
 | Folder / file | What it holds |
 |---|---|
 | `ops/shared.cjs` | cache housekeeping, the cached PDF of a document (one Office export shared by every page asked for meanwhile: `util.shared`), page helpers |
+| `ops/collaboration.cjs` | per-installation journal of atomic changes and periodic checkpoints |
 | `ops/tools.cjs` | status, render, convert, recalculate |
+| `partner-copy.cjs` | private Office documents on the source computer, conflict checks and automatic sync beside the original |
 | `ops/preview.cjs` | the sidebar preview, pages drawn ahead in the background (`warmAhead`), and the per-task file index the editors share |
 | `deck/` | the presentation editor: `store.cjs` (saved state, edited copy), `slides.cjs`, `requests.cjs`; `render-copy.cjs` prepares the copy OfficeCLI draws slides from (always a private copy, so OfficeCLI may keep it in memory: see the resident helpers in `officecli.cjs`) |
 | `document/` | the Word / Excel editor (`editor.cjs`), reading / writing the package (`content.cjs`), and formatting (`word-look.cjs`, `excel-look.cjs`) |
@@ -42,29 +44,56 @@ joins the files below in this order. They share one script scope; only `core.js`
 `node/vendor/` holds third-party code (pdf-lib) and is kept exactly as published.
 
 Indexed previews, editors and exports reject stale or substituted symlinks and paths outside
-the recorded root. Package reads, exports and checksum validation compare the opened descriptor
+the recorded root or the document’s dedicated Office storage folder. Package reads, exports and checksum validation compare the opened descriptor
 to the checked file identity, then read from that descriptor. Preview engines and document
 rendering receive a private snapshot. The worker trims old snapshots on startup and after
 new snapshots are written, at most once per minute. Recent snapshots are protected while
 renderers may still be using them. SVG chunks require a short-lived worker grant for the
-session and document. The UI requests one fresh image when a ticket expires. Device sync uses
-image grants tied to the file lease. Task file writes require explicit permission. Plan-mode
-conversion and recalculation publish only to plugin temporary storage.
+session and document. The UI requests one fresh image when a ticket expires. The source checks the delivery again for each remote image chunk. Task writes require
+explicit permission. Plan-mode conversion and recalculation publish only to plugin temporary storage.
 
-Device sync checks task state observed at sharing and on later tool calls. An observed change
-that blocks writing during sharing, a stale observation, or a restart makes the share read-only.
-Worker requests carry the permission snapshot from dispatch. A later observation does not revoke
-a request already submitted to the worker. Panel saves are user edits to sibling `.edited`
-copies, including after a user-picked file is adopted by an AI task.
+### Cross-device editing on Cindy Desktop 0.1.204+
 
-The receiving Office Files list gets source names from approved sync peers and polls while
-the panel is visible, every 30 seconds after successful requests. Refreshes wait up to 10 seconds
-for each peer in parallel. Failed peers keep their last-seen entries marked as stale and
-consecutive failures space refreshes 30, 60, then 120 seconds apart. The existing inbox protocol allows
-an optional expiry marker. Recently expired entries stay visible for about 10 minutes as
-in-memory display metadata, with no access to file operations. Older peers can omit the marker.
-Known limitation: there are no push notifications. The receiver discovers shares by opening
-Office Files and letting the list refresh.
+The resident logic page uses `host_devices` and `deviceSync.status` together. Only an online,
+remote-enabled peer of the same account with the same plugin namespace and ID can use
+`office-edit/2`. A sessionless `office_receive` consumes an announced offer using the sender
+identified by the host. An offer lasts two minutes. A claimed document remains linked until
+stopped or invalidated. No list of other documents, task IDs or absolute paths is sent for
+discovery. The panel refreshes on receipt and when the list is visible. The two packet slots prioritize saves over previews. The sender splits escaped UTF-8
+payloads to fit both the host limit and the 48 KiB plugin budget. Image responses can
+fetch two pieces in parallel. Each piece checks the host-authenticated peer and the live
+delivery. The same immutable response can share directory and file checks for up to 500 ms.
+
+The source stores the original session, resolved task or bot, document ID and source
+identity. Requests use the same source worker and queue as the card. The conversation is
+resolved again before sending with a stable request key. An uncertain send is checked by that
+key. A new request is never sent automatically to compensate for a lost acknowledgement.
+For a user-picked file in the independent panel, the partner can read the selected snapshot and
+suggest changes. The review and publication both stay on the computer that opened the file.
+
+The host's `/kv` stores an opaque per-instance identifier. A serialized worker queue
+writes only changed entries under `~/.cindy-office-kit/collaboration/`. The worker compacts
+64 changes into a checkpoint and streams each restored snapshot from one read. Selection
+claims replay the same request ID for the original peer, offer and reference within the
+offer window. New claims prune routes older than 30 days. An offline draft can be retried
+or explicitly discarded after peer verification. The next edit cannot silently replace it.
+
+The durable document index under `~/.cindy-office-kit/documents/` has separate active
+and recent sections. The 12-per-session and 300-total limits apply to recent previews.
+An active delivery or an unpublished copy retains its entry. Stop rejects queued writes
+and drains accepted writes and their receipts before acknowledging completion.
+The source records the operation ID and payload digest. After 900 ms of inactivity the panel
+saves edits without rebuilding the focused input. Apply and undo save immediately. Each
+accepted write creates or updates a real Office package under `~/.cindy-office-kit/documents/`,
+keyed by session and canonical source. The editor index, reads, preview, undo and downloads
+follow this version. Only an explicitly writable source card, open or delivery status call
+can mirror the saved bytes beside the original. The same editor queue checks source and
+previous sibling identity before publication. A changed sibling blocks replacement.
+A restart drops writable observations. The receiver checks receipts after a lost reply.
+A crash during publication with no final receipt requires inspection.
+The 256-entry receipt cache is bounded. There is no cross-process transaction with Office.
+
+See [the design](agentnet-office.md) and [two-computer test scope](agentnet-office-test.md).
 
 PPT saves serialize by canonical source within one plugin worker process. First saves use an
 exclusive link or an exclusive copy where links are unsupported, and recheck the parent and

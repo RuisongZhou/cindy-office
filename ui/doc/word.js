@@ -84,6 +84,7 @@ function baseRunStyleOf(item) {
 }
 
 function initialRunsOf(item) {
+  if (item?.savedRuns) return item.savedRuns;
   const look = (item && item.look) || {};
   const value = (item && item.value) || '';
   const base = baseRunStyleOf(item);
@@ -360,7 +361,7 @@ function imageEl(token, pad) {
   holder.style.width = `${phW}px`;
   holder.style.aspectRatio = `${phW} / ${phH}`;
   holder.append(h('span', { text: T.image }));
-  if (isShared() || !currentUnit) return holder;
+  if (!currentUnit) return holder;
   const docId = docIdOf();
   const key = `${docId}:${currentUnit.version}:${token.img}`;
   if (!images.has(key)) {
@@ -702,6 +703,7 @@ function applyWordFormat(kind, val) {
   }
 
   P.embed?.changed?.();
+  queuePartnerSave();
   formatDrafts.set(item.id, nextRuns);
   const fullText = nextRuns.map((r) => r.text).join('');
   if (fullText !== item.value) drafts.set(item.id, fullText);

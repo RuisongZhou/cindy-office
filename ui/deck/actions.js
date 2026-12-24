@@ -54,6 +54,8 @@ async function editShape(shapeId) {
     status(deck.readOnly ? T.readOnly : T.locked[shape.reason] || T.locked.special);
     return;
   }
+  let savedText = original(shape), savedVersion = model.version;
+  let autoTimer, writing = false, composing = false;
   const baseStyle = (shape.style && typeof shape.style === 'object') ? { ...shape.style } : {};
   const stylePatch = {};
   const effectiveStyle = () => ({ ...baseStyle, ...stylePatch });
@@ -86,10 +88,43 @@ async function editShape(shapeId) {
   }, iconEl('btnSpark'), T.menuAsk) : null;
 
   const syncDirty = () => {
-    const unchanged = same(readBody(body), original(shape)) && !cleanStyleOut();
-    saveBtn.disabled = unchanged;
-    if (askBtn) askBtn.disabled = !unchanged;
+    const unchanged = same(readBody(body), savedText) && !cleanStyleOut();
+    saveBtn.disabled = writing || unchanged;
+    if (askBtn) askBtn.disabled = writing || !unchanged;
+    if (deck?.shared && savedVersion !== model.version) cancelBtn.textContent = unchanged
+      ? (P.lang === 'zh' ? '完成' : 'Done') : (P.lang === 'zh' ? '放弃未保存修改' : 'Discard unsaved edits');
+    return !unchanged;
   };
+  function queueShapeSave() {
+    clearTimeout(autoTimer);
+    if (!deck?.shared || composing || writing || !body.isConnected || !syncDirty()) return;
+    autoTimer = setTimeout(async () => {
+      if (!body.isConnected || writing || composing || deck?.readOnly || !syncDirty()) return;
+      const paragraphs = readBody(body), style = cleanStyleOut();
+      const change = { shapeId, paragraphs, ...(style ? { style } : {}) };
+      writing = cancelBtn.disabled = true;
+      syncDirty();
+      status(T.saving, false, null, 0);
+      let saved = false;
+      try {
+        const result = await P.ask('deck-save', { docId: deckId(), slideId: meta.slideId, baseVersion: savedVersion, changes: [change] });
+        if (!body.isConnected) return;
+        savedVersion = result.version;
+        savedText = paragraphs;
+        Object.assign(baseStyle, style);
+        saved = true;
+        status(T.saved(deck.saveTo?.name || result.editing));
+        await reload();
+      } catch (error) {
+        if (body.isConnected) status(error.message || P.t.failed, true);
+      } finally {
+        writing = cancelBtn.disabled = false;
+        if (body.isConnected && syncDirty() && saved) queueShapeSave();
+      }
+    }, 900);
+  }
+  body.addEventListener('compositionstart', () => { composing = true; clearTimeout(autoTimer); });
+  body.addEventListener('compositionend', () => { composing = false; queueShapeSave(); });
 
   // Formatting bar (font family, size, A+/A-, bold, italic, underline).
   const fontSel = h('select', { class: 'dfmt-font', title: T.fmtFont, 'aria-label': T.fmtFont });
@@ -153,7 +188,7 @@ async function editShape(shapeId) {
     }
     P.embed?.changed?.();
     syncFmtUi();
-    syncDirty();
+    syncDirty(); queueShapeSave();
   };
 
   for (const btn of [growBtn, shrinkBtn, boldBtn, italicBtn, underlineBtn]) {
@@ -179,7 +214,7 @@ async function editShape(shapeId) {
   );
   syncFmtUi();
 
-  body.addEventListener('input', () => { P.embed?.changed?.(); syncDirty(); });
+  body.addEventListener('input', () => { P.embed?.changed?.(); syncDirty(); queueShapeSave(); });
   body.addEventListener('keydown', (e) => {
     if (e.isComposing) return;
     if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); saveBtn.click(); }
@@ -204,15 +239,17 @@ async function editShape(shapeId) {
   };
 
   const save = async (automatic) => {
+    clearTimeout(autoTimer);
+    if (writing) return false;
     const paragraphs = readBody(body);
     const styleOut = cleanStyleOut();
-    if (same(paragraphs, original(shape)) && !styleOut) { activeDeckFmt = null; closeDialog(); return; }
+    if (same(paragraphs, savedText) && !styleOut) { activeDeckFmt = null; closeDialog(); return; }
     saveBtn.disabled = true;
     cancelBtn.disabled = true;
     activeDeckFmt = null;
     body.inert = fmtBar.inert = true;
     try {
-      let version = approvedVersion || model.version;
+      let version = approvedVersion || savedVersion;
       if (retry && !approvedVersion) {
         const valid = P.guardEdit();
         const latest = await P.ask('deck-slide', { docId: deckId(), slideId: meta.slideId, remember: false });
@@ -307,7 +344,7 @@ async function saveShape(slideId, baseVersion, shapeId, paragraphs, style) {
   } catch (error) {
     // A remote write can fail before delivery. Keep the user's text and formatting
     // available for copying or manual retry. Never automatically replay a write.
-    if (error.code === 'VERSION_CONFLICT' && !P.embed?.standalone) {
+    if (error.code === 'VERSION_CONFLICT' && !P.embed?.standalone && !deck?.shared) {
       closeDialog();
       await reload();
       await dialogAsk(T.conflictTitle, T.conflictBody, [{ label: T.ok, value: 'ok', primary: true }]);
@@ -468,10 +505,12 @@ async function sendAsk(button) {
     if (!valid()) return;
     composer = null;
     status('');
+    if (r.selected) status(P.lang === 'zh' ? '选区已准备好，请在目标伙伴对话说「修改我选好的内容」。' : 'Ask your partner to edit the selected content in their conversation.', false, null, 0);
     if (!r.sent && r.fallback) {
       fallback = { requestId: r.request.requestId, text: r.fallback.text, reason: r.fallback.reason };
       copyText(fallback.text);
     }
+    pollStep = 0;
     focusRequest = r.request.requestId;
     await loadState();
     if (!valid()) return;
@@ -497,6 +536,7 @@ async function cancelRequest(r) {
 }
 
 async function resolve(r, action, button) {
+  let saved;
   const valid = P.guardEdit();
   const unchanged = P.guardEdit(true);
   if (button) button.disabled = true;
@@ -505,13 +545,17 @@ async function resolve(r, action, button) {
     await P.ask('deck-resolve', { docId: deckId(), requestId: r.requestId, action });
     afterImages.delete(r.requestId);
     if (!valid()) return;
+    if (action === 'apply' && deck.shared) {
+      saved = T.saved(deck.saveTo?.name || deck.name);
+      status(saved);
+    }
     await loadState();
     if (!valid()) return;
     renderAll();
     if (action === 'apply') {
       if (!unchanged()) return;
       await setCurrent(r.slideId, { scroll: r.slideId !== currentId });
-      if (valid()) status(T.applied(r.slideNumber), false, deck.undo ? { label: T.undo, run: undo } : null);
+      if (valid()) status(saved || T.applied(r.slideNumber), false, deck.undo ? { label: T.undo, run: undo } : null);
     } else {
       status(T.discarded);
     }
@@ -566,11 +610,12 @@ function refreshVisible() {
 document.addEventListener('visibilitychange', refreshVisible);
 window.addEventListener('focus', refreshVisible);
 
+let pollStep = 0;
 function schedulePoll() {
   clearTimeout(pollTimer);
   if (!active || !deck || !pollsRequests() || document.visibilityState !== 'visible' ||
       !deck.requests.some((r) => r.status === 'waiting' && !['ended', 'failed', 'interrupted', 'withdrawn'].includes(phaseOf(r)))) return;
-  pollTimer = setTimeout(pollNow, 4000);
+  pollTimer = setTimeout(pollNow, [2000, 5000, 10000][Math.min(2, pollStep++)]);
 }
 
 async function pollNow() {

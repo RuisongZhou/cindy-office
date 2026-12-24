@@ -1,13 +1,6 @@
 'use strict';
-window.describeOfficeShare = (share, now = Date.now()) => {
-  const remaining = share.expiresAt - now;
-  const expired = share.expired === true || remaining <= 0;
-  return {
-    visible: Number.isFinite(remaining) && remaining > -10 * 60 * 1000,
-    expired,
-    minutes: expired ? 0 : Math.ceil(remaining / 60000),
-    mode: expired ? 'expired' : share.readOnly === false ? 'editable' : 'read-only',
-  };
+window.describeOfficeShare = (share) => {
+  return { visible: true, expired: Boolean(share.stale), mode: share.readOnly ? 'read-only' : 'editable' };
 };
 
 window.createRemotePptTransport = (request, expired, currentDocId = () => undefined) => {
@@ -26,9 +19,7 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
       // The logic page can restart while the panel still has the last good list.
       for (const share of listedShares.values()) {
         if (!failedPeers.has(share.peer) || nextShares.has(share.docId)) continue;
-        const { visible, expired } = window.describeOfficeShare(share);
-        if (!visible) continue;
-        const stale = { ...share, stale: true, expired, readOnly: expired || share.readOnly, editable: !expired };
+        const stale = { ...share, stale: true, readOnly: true, editable: false };
         docs.push(stale);
         nextShares.set(stale.docId, stale);
       }

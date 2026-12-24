@@ -61,6 +61,7 @@ module.exports = async function editorTab(sandbox, { width = 460, height = 820 }
   };
   vm.runInNewContext(fs.readFileSync(path.join(ROOT, 'main.js'), 'utf8'), {
     cindy, console, setTimeout, clearTimeout, TextEncoder, crypto: globalThis.crypto,
+    fetch: async () => ({ ok: true, json: async () => ({}) }),
     localStorage: { getItem: () => null, setItem() {} },
     BroadcastChannel: class {
       constructor(name) { this.name = name; ends.set(name, this); }

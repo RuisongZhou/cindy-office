@@ -85,6 +85,7 @@ const loadLogic = () => {
       constructor(name) { this.name = name; this.replies = []; channels.set(name, this); }
       postMessage(message) { this.replies.push(message); }
     },
+    fetch: async () => ({ ok: true, json: async () => ({}) }),
     localStorage: { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) },
   });
   vm.runInContext(fs.readFileSync(path.join(ROOT, 'main.js'), 'utf8'), context, { filename: 'main.js' });

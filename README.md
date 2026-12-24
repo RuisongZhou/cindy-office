@@ -27,7 +27,7 @@ GitHub: [RuisongZhou/cindy-office](https://github.com/RuisongZhou/cindy-office).
 
 ### Opening files from a conversation
 
-In Cindy 0.1.200 or later on the desktop, right-click a `.docx`, `.xlsx` or `.pptx` link in a conversation and choose **Open with Office**. The file opens for editing in the current task's right sidebar, wherever it is on this computer. Requests to the AI go to that same task, and saving still writes `<name>.edited.<ext>` next to the original. Files on other computers do not show this item.
+In Cindy 0.1.204 or later on the desktop, right-click a `.docx`, `.xlsx` or `.pptx` link in a conversation and choose **Open with Office**. The file opens for editing in the current task's right sidebar, wherever it is on this computer. Requests to the AI go to that same task, and saving still writes `<name>.edited.<ext>` next to the original. Files on other computers do not show this item.
 
 While this is on, opening these three types with your default app goes to the Office plugin first as well. To keep using Word, Excel or PowerPoint for that, turn off **Open Files with This Plugin** in the plugin's details; the right-click item then disappears too.
 
@@ -55,20 +55,14 @@ Requests from the editor are added to the conversation as messages sent by the p
 
 It also installs an **office** skill that tells the AI how to edit Office files without silently losing formatting (run formatting in Word, East Asian fonts, text overflow in slides, formula results in Excel).
 
-### Device sync prototype
+### Working with a companion on another computer
 
-1. **Set up both computers.** Install Office from the same source, enable device sync, and approve the receiving device in Cindy. Keep both computers online.
-2. **Ask the AI in the source task to share.** Name the PPTX, DOCX or XLSX and the receiving computer. Shares start read-only. Say explicitly if you want to edit. For example, “Share `report.docx` with my MacBook so I can edit it.”
-3. **Open the file on the receiving computer.** Choose **Office Files (Office 文件)** from the right sidebar's **+** menu, or from the context menu on a local task where the entry is available. Use the **+** menu for remote-device tasks, guests, archived tasks or restricted tasks. Shared files appear at the top with their source computer, access mode and time remaining. Presentations use the slide editor, and Word and Excel use the document editor.
-4. **Save on the source computer.** Save and Undo affect an edited copy beside the original on the source computer. The share lasts 15 minutes. The panel marks recently expired shares for about 10 minutes.
+Use Cindy Desktop 0.1.204 or later on both computers, signed in to the same account with remote control enabled. For the panel use matching Office sources and collaboration protocols. Cindy may ask once for device discovery and resident operation when updating. Office adds no per-document approvals or timed renewals.
 
-- **The file is missing.** Check the plugin source, sync settings, device approval and connection on both computers. Open the panel and allow it to refresh, or click Refresh.
-- **The share expired.** Ask the AI in the source task to share it again.
-- **The share is read-only.** Ask for editable access in the source task. Write access follows the task state at sharing and any later state Office observes. If the share becomes read-only, including after a source plugin restart, share it again to restore editing.
-
-The **+** menu panel belongs to no task and shows files in your home folder. It opens in the working folder of the task in front, and moves to the new one when you come back to it after switching tasks; **Task** in the shortcuts goes there at any time. When no task is in front, or its folder is outside your home folder or on another computer, it opens in the folder you were last in. Asking the AI about a home-folder file starts an “Office · <file name>” task whose proposals return to the panel. To ask the AI about a shared file, use the task on the source computer.
-
-For Word and Excel, `office_sync_edit` can read a section and save edits to a copy with the returned version. Use `peer: "loopback"` in the same task to test on one computer. The issuing task can revoke a share with `office_sync_revoke`.
+- **Review a document.** Open its Office card in the original conversation, or find delivered documents under + → Office Files → Partner documents. Select a paragraph, cell or slide, ask the original companion for changes, then review the proposal.
+- **Automatic saves.** Partner documents save text and formatting about 0.9 seconds after you pause. AI suggestions save only when you click Apply. Office keeps a complete edited file on the source computer even with the conversation closed. The next writable source card refresh, file open or delivery status check syncs that file beside the original. After reconnecting, review the pending draft before making another edit. Retry the original save if offered, or copy any text you need before discarding the draft. Other edits cannot replace a pending offline draft.
+- **Review a local selection.** Open a local file in Office Files before handing it to any task. Choose a partner computer, select content and ask the AI to change it. Within two minutes tell the companion to edit the prepared selection. Apply suggestions locally.
+- **Stop sharing.** Hide removes the list entry. Stop sharing blocks new changes, waits for any accepted write to finish and ends the delivery. Files are kept. If the plugins are from different sources, use the original conversation card.
 
 ## Requirements
 
@@ -90,7 +84,7 @@ The plugin never downloads or installs external tools at runtime. The settings p
 
 ## Good to know
 
-- Results name the program that made them (`converter`, `convertedWith`, `recalculatedWith`), and the sidebar shows it under the file name. When the Microsoft Office app for a file is not installed, modern `.docx/.xlsx/.pptx` files use bundled OfficeCLI. When it is installed, page pictures come only from it: if it fails (for example a sign-in or recovery window is open), the sidebar shows what went wrong and what to do; fix it and click Reload (for 30 seconds after a failure, requests return the same error at once).
+- Results name the program that made them (`converter`, `convertedWith`, `recalculatedWith`), and the sidebar shows it under the file name. When the Microsoft Office app for a file is not installed, modern `.docx/.xlsx/.pptx` files use bundled OfficeCLI. The partner panel uses OfficeCLI for PPTX thumbnails when available so a PowerPoint dialog on the source computer cannot block the preview. For local page previews, the installed Microsoft Office app is used exclusively. If it fails (for example a sign-in or recovery window is open), the sidebar shows what went wrong and what to do; fix it and click Reload (for 30 seconds after a failure, requests return the same error at once).
 - OfficeCLI's HTML/screenshot layout can differ slightly from Microsoft Office (line breaks, page breaks).
 - Previews are drawn ahead. Opening a file starts Microsoft Office's PDF export at once, and every page waits for that one export (Office exports a file only once, however many pages are asked for). While you look at a page, the next ones are drawn in the background, so paging and scrolling usually find them ready. Without Office, OfficeCLI keeps the plugin's temporary copy of a deck in memory while its slides are drawn (never your own file). It is closed after 45 seconds without use and when the plugin stops. Slides too large for one reply are sent in pieces instead of being drawn again as an image.
 - Without Microsoft Office, slides are drawn as SVG by Cindy itself, including large slides with pictures. OfficeCLI draws them from a temporary copy that matches PowerPoint more closely: the layout's prompt text ("Click to edit Master title style") is left out, logos placed on the layout or master are shown, Wingdings/Symbol bullets become ordinary characters, and shapes coloured by the theme keep their colour. Your file is not changed. OfficeCLI uses an installed Chrome, Edge or Chromium only for Word/Excel page images and the AI's `document_render`; on macOS it starts that browser in the background with a temporary profile of its own and without the keychain, so your browser profile and keychain are untouched.

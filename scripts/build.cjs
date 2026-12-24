@@ -82,6 +82,7 @@ ${safe(read('shared/editor-kit.js'), 'shared/editor-kit.js')}
 ${safe(syncDisplay, 'shared/sync-display.js')}
 ${safe(read('shared/remote-ppt.js'), 'shared/remote-ppt.js')}
 ${safe(read('file-browser.js'), 'file-browser.js')}
+${safe(read('shared/collaboration.js'), 'shared/collaboration.js')}
 </script>
 <script>
 ${joined('deck', DECK)}

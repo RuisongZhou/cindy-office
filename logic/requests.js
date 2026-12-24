@@ -8,12 +8,12 @@ async function askDocument(m) {
   const text = t('askDocVisible', where, request.instruction);
   const brief = t('askDocBrief', request.requestId);
   const context = [brief, request.targetId && t('askDocSelected', request.targetId)].filter(Boolean).join('\n');
-  const sent = await deliverRequest(m.session, { text, brief, context }, `office-kit:${request.requestId}`);
-  const delivery = sent.ok ? sent.delivery : 'manual';
+  const sent = await deliverRequest(m.session, { text, brief, context }, `office-kit:${request.requestId}`, m.expectedTarget);
+  const delivery = sent.ok ? sent.delivery : sent.uncertain ? 'uncertain' : 'manual';
   await documentWorker('request-mark', { ...m, requestId: request.requestId, delivery }).catch(() => {});
   return {
     request: { ...request, delivery }, sent: sent.ok,
-    ...(sent.ok ? {} : { fallback: { reason: sent.message, code: sent.code, text: `${text}\n\n${brief}` } }),
+    ...(sent.ok || sent.uncertain ? {} : { fallback: { reason: sent.message, code: sent.code, text: `${text}\n\n${brief}` } }),
   };
 }
 
@@ -76,10 +76,11 @@ function requestMessage(created) {
 }
 
 /** Add the request to the task's own conversation (the same task, or the companion's main chat). */
-async function deliverRequest(sessionId, message, requestKey) {
+async function deliverRequest(sessionId, message, requestKey, expected) {
   if (!cindy.targets || typeof cindy.targets.send !== 'function') return { ok: false, code: 'UNSUPPORTED', message: t('sendUnavailable') };
   try {
     const target = await cindy.targets.resolve({ session: sessionId });
+    if (expected && (target.kind !== expected.kind || target.id !== expected.id)) throw syncError('TARGET_UNAVAILABLE', 'sendUnavailable');
     let useContext = false;
     try {
       const caps = await cindy.tasks.capabilities();
@@ -88,26 +89,32 @@ async function deliverRequest(sessionId, message, requestKey) {
     const res = await cindy.targets.send(Object.assign({
       target: { kind: target.kind, id: target.id }, requestKey, delivery: 'queue',
     }, useContext ? { text: message.text, context: message.context } : { text: `${message.text}\n\n${message.brief}` }));
+    if (res?.taskId && res.taskId !== sessionId) return { ok: false, code: 'TARGET_CHANGED', uncertain: true };
     return { ok: true, delivery: (res && res.delivery) || 'queue', target: target.kind };
   } catch (error) {
+    if (error?.code === 'DELIVERY_UNCERTAIN') return { ok: false, code: error.code, uncertain: true };
     return { ok: false, code: (error && error.code) || 'SEND_FAILED', message: (error && error.message) || t('sendUnavailable') };
   }
 }
 
-async function askAi(m) {
-  const created = await worker('deck/request', {
+async function createSlideRequest(m) {
+  return worker('deck/request', {
     sessionId: m.session, docId: m.docId, slideId: m.slideId, baseVersion: m.baseVersion,
     instruction: m.instruction, selection: m.selection, replaces: m.replaces,
   }, m.reqId);
+}
+
+async function askAi(m) {
+  const created = await createSlideRequest(m);
   const message = requestMessage(created);
-  const sent = await deliverRequest(m.session, message, `office-kit:${created.request.requestId}`);
+  const sent = await deliverRequest(m.session, message, `office-kit:${created.request.requestId}`, m.expectedTarget);
   await worker('deck/request-mark', {
-    sessionId: m.session, docId: m.docId, requestId: created.request.requestId, delivery: sent.ok ? sent.delivery : 'manual',
+    sessionId: m.session, docId: m.docId, requestId: created.request.requestId, delivery: sent.ok ? sent.delivery : sent.uncertain ? 'uncertain' : 'manual',
   }, m.reqId).catch(() => {});
   return {
-    request: Object.assign({}, created.request, { delivery: sent.ok ? sent.delivery : 'manual' }),
+    request: Object.assign({}, created.request, { delivery: sent.ok ? sent.delivery : sent.uncertain ? 'uncertain' : 'manual' }),
     sent: sent.ok,
-    ...(sent.ok ? {} : { fallback: { reason: sent.message, code: sent.code, text: `${message.text}\n\n${message.brief}` } }),
+    ...(sent.ok || sent.uncertain ? {} : { fallback: { reason: sent.message, code: sent.code, text: `${message.text}\n\n${message.brief}` } }),
   };
 }
 
@@ -148,6 +155,7 @@ async function requestProgress(sessionId, r) {
   if (cindy.targets && typeof cindy.targets.get === 'function') {
     try { receipt = await cindy.targets.get({ requestKey: `office-kit:${r.requestId}` }); } catch { receipt = null; }
   }
+  if (r.delivery === 'uncertain' && (!receipt?.found || receipt.status === 'pending' || receipt.taskId && receipt.taskId !== sessionId)) return { phase: 'uncertain' };
   const sentAt = r.createdAt || 0;
   if (receipt && receipt.found) {
     if (receipt.status === 'cancelled') return { phase: 'withdrawn' };

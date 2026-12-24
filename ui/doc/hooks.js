@@ -249,7 +249,7 @@ function chrome() {
   syncLang();
   els.meta.textContent = docState?.readOnly ? T.readOnly : '';
   els.meta.title = els.meta.textContent;
-  // Files shared from another computer are saved there: no line for them.
+  // The source computer owns shared files and supplies the copy name.
   P.setSaveLine(docState && docState.saveTo ? { docId: docState.docId, saveTo: docState.saveTo } : null);
   if (docState) {
     const tip = [docState.path || docState.name, docState.editing ? `→ ${docState.editing}` : ''].filter(Boolean).join(' ');
@@ -319,7 +319,7 @@ async function reload() {
 }
 
 async function fileChanged() {
-  if (!active || !docState) return;
+  if (saving || !active || !docState) return;
   const prevVersion = currentUnit && currentUnit.version;
   const valid = P.guardEdit(true);
   await loadState().catch(() => {});

@@ -1,7 +1,7 @@
 {
   "name": "Office",
-  "description": "查看、编辑、转换和预览 Office 文件，并在侧栏与 AI 一起修改 Word、Excel 和 PowerPoint。",
-  "whenToUse": "需要在 Office 侧栏和用户一起修改 Word、Excel 或 PowerPoint、回应侧栏修改请求、查看或渲染 Office 文件、转换格式、重算公式或填充模板时使用。",
+  "description": "查看、编辑、转换和预览 Office 文件，并在侧栏与 AI 一起修改 Word、Excel 和 PowerPoint。支持同账号跨电脑交付和伙伴改稿。",
+  "whenToUse": "需要在 Office 侧栏和用户一起修改 Word、Excel 或 PowerPoint、回应侧栏修改请求、查看或渲染 Office 文件、转换格式、重算公式或填充模板时使用。将成稿送到当前查看电脑，或请原伙伴修改另一台电脑选定的文档内容。",
   "tools": {
     "document_render": {
       "description": "把任务工作目录里 Word、Excel、PowerPoint 或 PDF 文件的页面、幻灯片或工作表渲染成 PNG 图片，用来检查版面、文字溢出、重叠和字体。前两页会直接给你看；每张渲染图都存成临时文件夹里的 PNG 并返回路径。在 macOS 或 Windows 上装了 Microsoft Word、Excel、PowerPoint 时优先用它们渲染，否则对现代 .docx/.xlsx/.pptx 自动使用内置 OfficeCLI；结果的 converter 字段写明用的是哪个程序。不修改原文件。",
@@ -205,7 +205,7 @@
       "description": "报告这台电脑可用的 Office 引擎（macOS/Windows 上的 Microsoft Word、Excel、PowerPoint，内置 OfficeCLI，Poppler，macOS QuickLook）及其版本和路径。只读。"
     },
     "presentation_open": {
-      "description": "为任务工作目录中的 .pptx 准备带文件名、页数和缩略图的卡片。在支持编辑的客户端，点选卡片可全屏打开编辑器，有侧栏入口时可在 Office 侧栏打开。点击缩略图可定位到该页、编辑文字并审核 presentation_propose_slide_edit 生成的建议。请在回复中写一次准确的 input 路径。客户端提供文件入口时，用户可尝试用它打开或下载。生成演示文稿后，或和用户一起编辑时使用。修改保存为独立副本（<文件名>.edited.pptx）。",
+      "description": "为任务工作目录中的 .pptx 准备带文件名、页数和缩略图的卡片。在支持编辑的客户端，点选卡片可全屏打开编辑器，有侧栏入口时可在 Office 侧栏打开。点击缩略图可定位到该页、编辑文字并审核 presentation_propose_slide_edit 生成的建议。请在回复中写一次准确的 input 路径。客户端提供文件入口时，用户可尝试用它打开或下载。生成演示文稿后，或和用户一起编辑时使用。修改保存为独立副本（<文件名>.edited.pptx）。向已知的查看电脑交付成稿时传 delivery_device，再到该电脑调用 office_receive 认领。",
       "parameters": {
         "/properties/input": {
           "description": ".pptx 路径，相对任务工作目录，或工作目录内的绝对路径（.ppt / .odp 先用 document_convert 转换）。"
@@ -255,23 +255,29 @@
         }
       }
     },
-    "office_sync_status": {
-      "description": "用户想在另一台电脑上打开或编辑 Office 文件，或要求测试同步时，用此工具列出已批准设备。只说想在别处打开或编辑时，先询问是否要共享。只有用户明确要求共享或询问后明确同意时才共享。确认接收设备和模式，默认只读，只有用户明确要求编辑才设置 writable:true。目标设备未列出时，说明 note 中的前提。"
-    },
-    "office_sync_share": {
-      "description": "只有用户明确要求共享，或在询问后明确同意时才调用。用户只说想在另一台电脑打开或编辑时，先询问是否要共享。将当前本机任务的一个 DOCX、XLSX 或 PPTX 向已确认的设备共享 15 分钟。先确认权限模式，默认只读，只有用户明确要求编辑才设置 writable:true。用返回字段说明接收设备、文件、实际权限、到期时间、可编辑时的预计保存位置和打开方式。"
-    },
     "presentation_ui": {
       "description": "处理 Office 演示文稿卡片和侧栏编辑器的操作，仅 Office 页面可调用。"
     },
     "document_open": {
-      "description": "为 .docx 或 .xlsx 准备 Office 文件卡片。在支持编辑的客户端，点选卡片可全屏打开编辑器，有侧栏入口时可在 Office 侧栏打开。点击段落组或工作表可直接定位。请在回复中写一次准确的 input 路径。客户端提供文件入口时，用户可尝试用它打开或下载。Word 支持段落文字，Excel 支持普通单元格值和公式。修改保存为独立副本。PowerPoint 请使用 presentation_open。"
+      "description": "为 .docx 或 .xlsx 准备 Office 文件卡片。在支持编辑的客户端，点选卡片可全屏打开编辑器，有侧栏入口时可在 Office 侧栏打开。点击段落组或工作表可直接定位。请在回复中写一次准确的 input 路径。客户端提供文件入口时，用户可尝试用它打开或下载。Word 支持段落文字，Excel 支持普通单元格值和公式。修改保存为独立副本。PowerPoint 请使用 presentation_open。向已知的查看电脑交付成稿时传 delivery_device，再到该电脑调用 office_receive 认领。"
     },
     "document_read_section": {
       "description": "读取 Office 侧栏中一组 Word 段落或一块 Excel 单元格。给出 request_id 时读取用户发出请求的原始快照和修改要求。否则传 input，可另传 unit_id 和 range。结果包含可编辑状态、文本编号和版本。"
     },
     "document_propose_edit": {
       "description": "生成 Word 或 Excel 修改建议，此时尚未写入文件。如果 Office 侧栏可用，用户可比较修改前后的内容，并决定应用或放弃。回应侧栏请求时用 request_id。回应聊天中的要求时使用 document_read_section 返回的 input、unit_id、range 和 base_version。edits 写每个段落或单元格的 id 和完整的新 value，只修改用户要求的内容。"
+    },
+    "office_receive": {
+      "description": "仅通过跨机调用在接收电脑认领成稿，或匹配用户选好的本机内容。禁止传路径。"
+    },
+    "office_attach_selection": {
+      "description": "在当前会话用 prepare 准备接收用户在另一台电脑选择的内容。到文件端调用 office_receive(selected)，再用 claim 绑定修改请求。"
+    },
+    "office_delivery_status": {
+      "description": "在原对话查询交付或保存回执。原任务可写时自动把已保存的 Office 副本同步到原件旁。"
+    },
+    "office_delivery_stop": {
+      "description": "从原对话停止指定文档的跨设备协作，保留文件。"
     }
   },
   "taskView": {

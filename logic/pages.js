@@ -36,6 +36,7 @@ const PAGE_OPS = {
   // chunked: a slide too large for one reply comes back as { chunks } and the page fetches it
   // with image-chunk, then draws the SVG itself (no external browser).
   page: (m) => worker('office/preview-page', Object.assign({ sessionId: m.session, docId: m.docId, page: m.page, chunked: true },
+    m.partnerSlide === true ? { partnerSlide: true } : {},
     m.refresh === true ? { refresh: true } : {}, m.remember === false ? { remember: false } : {}), m.reqId),
   check: (m) => worker('office/preview-check', { sessionId: m.session, docId: m.docId, revision: m.revision }, m.reqId),
   forget: (m) => worker('office/preview-forget', { sessionId: m.session, docId: m.docId }, m.reqId),
@@ -385,7 +386,7 @@ async function panelOperation(args) {
   if (task) {
     if (args.docId !== undefined) await worker('office/panel-owner', { docId: args.docId, panelSession: PANEL_SESSION, task });
   } else if (typeof args.docId === 'string') {
-    session = PANEL_ASK.has(op) ? await panelTaskFor(args.docId)
+    session = PANEL_ASK.has(op) && !args.partnerDevice ? await panelTaskFor(args.docId)
       : (await worker('office/panel-owner', { docId: args.docId, panelSession: PANEL_SESSION })).owner;
   }
   const access = { sessionId: session, workdir: home.dir, local: true, readOnly: false };
@@ -401,6 +402,10 @@ async function panelOperation(args) {
     return { docs: editable, current: editable.length ? editable[0].docId : null };
   }
   if (op === 'open-file' && task) return openPicked(m, { opened: true });
+  if (args.partnerDevice && PANEL_ASK.has(op)) {
+    ensure(!task);
+    return selectForPartner(args.partnerDevice, op, m);
+  }
   const data = await UI_OPS[op](m);
   if (op === 'open-file') {
     const merged = await worker('office/panel-merge', { docId: data.docId, panelSession: PANEL_SESSION }, m.reqId);
@@ -458,6 +463,10 @@ async function onOpenFile(msg) {
  */
 MODEL_TOOLS.presentation_ui = async function (msg, args, ctx) {
   requireString(args, 'op');
+  if (args.op === 'delivery-sync') {
+    localSource(ctx);
+    return uiData(await syncPartnerCopy(ctx, args.docId));
+  }
   const handler = Object.hasOwn(UI_OPS, args.op) && UI_OPS[args.op];
   if (!handler) throw new ToolError('INVALID_ARGS', t('unknownRequest'));
   if (!ctx || !ctx.sessionId) throw new ToolError('NO_SESSION', t('noSession'));

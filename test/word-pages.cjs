@@ -171,7 +171,7 @@ function document(file, body) {
     assert(!saved().includes('FirstEdit') && !saved().includes('FarEdit'), 'and one undo takes both back');
     ok('edits anywhere in a long document save and undo together');
 
-    // ---- a long document shared from a computer whose plugin saves one page view at a time
+    // ---- a long document shared from a computer using office-edit/2
     await page.evaluate(() => {
       const { ask } = window.OfficePreview;
       window.saves = [];
@@ -186,11 +186,10 @@ function document(file, body) {
     await page.locator('.de-toolbar .de-primary').click();
     await page.waitForFunction(() => !document.querySelector('.is-dirty') && !document.querySelector('#docEditor').inert && window.saves.length);
     const saves = await page.evaluate(() => window.saves);
-    assert.deepEqual(saves.map((batch) => batch.slice(1)), [['p2', 'p5'], ['p450']], 'one save per page view');
-    assert.notEqual(saves[0][0], saves[1][0]);
+    assert.deepEqual(saves.map((batch) => batch.slice(1)), [['p2', 'p5', 'p450']], 'one atomic save across page views');
     const sharedCopy = zip.inflate(zip.parse(fs.readFileSync(shared.replace(/\.docx$/, '.edited.docx'))).find((e) => e.name === 'word/document.xml')).toString();
     for (const id of ['p2', 'p5', 'p450']) assert(sharedCopy.includes(`Shared-${id}`));
-    ok('a shared long document saves page view by page view');
+    ok('one versioned edit saves every changed page in a shared document');
     assert.deepEqual(errors, []);
   } finally {
     await close();

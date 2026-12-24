@@ -1,11 +1,11 @@
 {
   "schemaVersion": 3,
-  "minCindyVersion": "0.1.170",
+  "minCindyVersion": "0.1.204",
   "id": "office-kit",
   "name": "Office",
   "icon": "assets/icon.png",
-  "description": "Read, edit, convert and preview Office files, and edit Word, Excel and PowerPoint files with the AI in the Office sidebar.",
-  "whenToUse": "Open a Word document, Excel workbook or PowerPoint deck in the Office sidebar to edit it with the user, propose edits from a sidebar request, inspect or render Office files, convert formats, recalculate formulas or fill templates.",
+  "description": "Read, edit, convert and preview Office files, and edit Word, Excel and PowerPoint files with the AI in the Office sidebar. Collaborate with a companion on another computer signed in to your account.",
+  "whenToUse": "Open, edit, inspect, render or convert Office files, recalculate formulas, fill templates, deliver a finished document to another computer or review a selection with the original companion.",
   "readme": {
     "en": "README.md",
     "zh-CN": "README.zh-CN.md"
@@ -17,7 +17,7 @@
   "version": "0.19.1",
   "releaseNotes": "升级内置 OfficeCLI 至 1.0.166（前版本 1.0.164）。",
   "entry": "main.js",
-  "launch": "on-demand",
+  "launch": "resident",
   "command": "office",
   "settingsHtml": "settings.html",
   "sessionContext": true,
@@ -449,7 +449,7 @@
     },
     {
       "name": "presentation_open",
-      "description": "Prepare a card for a .pptx in the task's working folder with its file name, slide count and thumbnails. Where supported, users can select the card to open the full-screen editor or use the Office sidebar if offered. Click a thumbnail to edit that slide and review proposals from presentation_propose_slide_edit. Include the exact input path once in your reply. If the client offers a file action, the user can try opening or downloading the file there. Use after creating a deck or to work on one together. Changes save to a separate copy (<name>.edited.pptx).",
+      "description": "Prepare a card for a .pptx in the task's working folder with its file name, slide count and thumbnails. Where supported, users can select the card to open the full-screen editor or use the Office sidebar if offered. Click a thumbnail to edit that slide and review proposals from presentation_propose_slide_edit. Include the exact input path once in your reply. If the client offers a file action, the user can try opening or downloading the file there. Use after creating a deck or to work on one together. Changes save to a separate copy (<name>.edited.pptx). For final delivery use delivery_device when the viewing computer is known. Call office_receive(action=claim, offerId) on that computer.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -461,6 +461,11 @@
             "type": "integer",
             "minimum": 1,
             "description": "Slide to start on; default the slide last shown, or 1."
+          },
+          "delivery_device": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "Exact same-account viewing device ID for the final document only. After an offer, use office_receive on that computer."
           }
         },
         "required": [
@@ -553,7 +558,7 @@
     },
     {
       "name": "document_open",
-      "description": "Prepare an Office file card for a .docx or .xlsx. Where supported, users can select the card to open the full-screen editor or use the Office sidebar if offered. Click a paragraph group or worksheet to go directly to it. Include the exact input path once in your reply. If the client offers a file action, the user can try opening or downloading the file there. Word supports paragraph text and Excel supports ordinary cell values and formulas. Changes save to a separate edited copy. For PowerPoint use presentation_open.",
+      "description": "Prepare an Office file card for a .docx or .xlsx. Where supported, users can select the card to open the full-screen editor or use the Office sidebar if offered. Click a paragraph group or worksheet to go directly to it. Include the exact input path once in your reply. If the client offers a file action, the user can try opening or downloading the file there. Word supports paragraph text and Excel supports ordinary cell values and formulas. Changes save to a separate edited copy. For PowerPoint use presentation_open. For final delivery use delivery_device when the viewing computer is known. Call office_receive(action=claim, offerId) on that computer.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -565,6 +570,11 @@
             "type": "string",
             "maxLength": 32,
             "description": "Unit ID from document_open or document_read_section. Word IDs identify a group of paragraphs. Excel IDs identify a visible worksheet."
+          },
+          "delivery_device": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$",
+            "description": "Exact same-account viewing device ID for the final document only. After an offer, use office_receive on that computer."
           }
         },
         "required": [
@@ -706,7 +716,9 @@
               "open-preview-sidebar",
               "files",
               "open-file",
-              "reveal"
+              "reveal",
+              "delivery-sync",
+              "image-chunk"
             ]
           },
           "docId": {
@@ -946,6 +958,14 @@
           "mediaId": {
             "type": "string",
             "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+          },
+          "opId": {
+            "type": "string",
+            "pattern": "^[a-f0-9-]{36}$"
+          },
+          "chunk": {
+            "type": "string",
+            "maxLength": 128
           }
         },
         "required": [
@@ -956,7 +976,7 @@
     },
     {
       "name": "office_remote_ppt_ui",
-      "description": "Read or update a granted PowerPoint, Word or Excel file from the Office 文件 tab on the viewing device.",
+      "description": "Open partner documents and submit changes from the Office Files panel on this computer.",
       "parameters": {
         "type": "object",
         "properties": {
@@ -972,7 +992,21 @@
               "doc-state",
               "doc-unit",
               "doc-save",
-              "doc-undo"
+              "doc-undo",
+              "deck-ask",
+              "deck-cancel",
+              "deck-resolve",
+              "deck-proposal-preview",
+              "doc-ask",
+              "doc-cancel",
+              "doc-resolve",
+              "doc-media",
+              "hide",
+              "stop",
+              "peers",
+              "image-chunk",
+              "retry-draft",
+              "discard-draft"
             ]
           },
           "sourceDeviceId": {
@@ -1111,6 +1145,58 @@
               ],
               "additionalProperties": false
             }
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "apply",
+              "discard"
+            ]
+          },
+          "instruction": {
+            "type": "string"
+          },
+          "selection": {
+            "type": "object",
+            "properties": {
+              "shapeId": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          },
+          "replaces": {
+            "type": "string"
+          },
+          "requestId": {
+            "type": "string"
+          },
+          "targetId": {
+            "type": "string",
+            "maxLength": 16
+          },
+          "revision": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "mediaId": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "chunk": {
+            "type": "string",
+            "maxLength": 128
+          },
+          "opId": {
+            "type": "string",
+            "pattern": "^[a-f0-9-]{36}$"
           }
         },
         "required": [
@@ -1120,129 +1206,98 @@
       }
     },
     {
-      "name": "office_sync_status",
-      "description": "List approved devices when the user wants to access or edit an Office file on another computer, or requests a sync test. Asking to open or edit elsewhere is a reason to ask about sharing, not permission to share. Share only when explicitly requested or confirmed. Confirm the receiving device and mode, defaulting to read-only. Set writable:true only when the user explicitly asks to edit. Explain the prerequisites in the note if the device is missing.",
+      "name": "office_receive",
+      "description": "On the receiving computer via ghost_call(device) only. Claim a final document offer or match a user-selected local file. Never pass a path.",
       "parameters": {
         "type": "object",
-        "properties": {},
-        "required": [],
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "claim",
+              "selected"
+            ]
+          },
+          "offerId": {
+            "type": "string",
+            "pattern": "^[a-f0-9-]{36}$"
+          }
+        },
+        "required": [
+          "action",
+          "offerId"
+        ],
         "additionalProperties": false
       }
     },
     {
-      "name": "office_sync_share",
-      "description": "Call only when the user explicitly requests sharing or explicitly agrees after being asked. If the user only asks to open or edit a file on another computer, ask whether they want to share it. Share one DOCX, XLSX or PPTX from this local task with the confirmed device for 15 minutes. Confirm the requested mode, defaulting to read-only. Set writable:true only when the user explicitly asks to edit. Report the receiving device, file, actual mode, expiry, expected save location when editable, and how to open it from the returned fields.",
+      "name": "office_attach_selection",
+      "description": "In the current conversation prepare a pickup from ownerDevice. On the owner call office_receive(selected), then claim here with offerId and selectionRef. Use the returned request_id to read and propose edits.",
       "parameters": {
         "type": "object",
         "properties": {
-          "input": {
-            "type": "string",
-            "minLength": 1,
-            "description": "DOCX, XLSX or PPTX path in the current task working folder."
-          },
-          "peer": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Approved peer device ID from office_sync_status. Use loopback for the single-machine test."
-          },
-          "writable": {
-            "type": "boolean",
-            "description": "Allow writing an edited copy, default false."
-          }
-        },
-        "required": [
-          "input",
-          "peer"
-        ],
-        "additionalProperties": false
-      },
-      "approval": "each-call"
-    },
-    {
-      "name": "office_sync_edit",
-      "description": "Read a section or save edits through the experimental Office sync channel. Save only when explicitly requested. Read first and reuse the section ID, exact range and version. If a request times out, read to check whether it took effect before retrying.",
-      "parameters": {
-        "type": "object",
-        "properties": {
-          "peer": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128,
-            "description": "Approved peer device ID from office_sync_status. Use loopback for the single-machine test."
-          },
-          "share_id": {
-            "type": "string",
-            "pattern": "^[a-f0-9-]{36}$",
-            "description": "A short-lived, peer-bound share_id returned by office_sync_share."
-          },
           "action": {
             "type": "string",
             "enum": [
-              "read",
-              "save"
+              "prepare",
+              "claim"
             ]
           },
-          "unit_id": {
-            "type": "string",
-            "maxLength": 32,
-            "description": "A Word paragraph group or Excel worksheet ID. For save, use the exact value returned by read."
-          },
-          "range": {
-            "type": "string",
-            "maxLength": 32,
-            "description": "Excel only. A cell or range such as A1:J20. For save, reuse the range from read."
-          },
-          "base_version": {
+          "ownerDevice": {
             "type": "string",
             "pattern": "^[a-f0-9]{64}$"
           },
-          "edits": {
-            "type": "array",
-            "minItems": 1,
-            "maxItems": 360,
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string",
-                  "maxLength": 16
-                },
-                "value": {
-                  "type": "string",
-                  "maxLength": 32767
-                }
-              },
-              "required": [
-                "id",
-                "value"
-              ],
-              "additionalProperties": false
-            }
+          "offerId": {
+            "type": "string",
+            "pattern": "^[a-f0-9-]{36}$"
+          },
+          "selectionRef": {
+            "type": "string",
+            "pattern": "^[a-f0-9-]{36}$"
           }
         },
         "required": [
-          "peer",
-          "share_id",
           "action"
         ],
         "additionalProperties": false
       }
     },
     {
-      "name": "office_sync_revoke",
-      "description": "Revoke an Office sync share from the same local task that created it.",
+      "name": "office_delivery_status",
+      "description": "Check a delivery or save receipt in its original conversation and sync the saved Office copy beside the original if the task allows writes.",
       "parameters": {
         "type": "object",
         "properties": {
-          "share_id": {
+          "offerId": {
             "type": "string",
-            "pattern": "^[a-f0-9-]{36}$",
-            "description": "A short-lived, peer-bound share_id returned by office_sync_share."
+            "pattern": "^[a-f0-9-]{36}$"
+          },
+          "deliveryId": {
+            "type": "string",
+            "pattern": "^[a-f0-9-]{36}$"
+          },
+          "opId": {
+            "type": "string",
+            "pattern": "^[a-f0-9-]{36}$"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "office_delivery_stop",
+      "description": "Stop access for a single delivery from this conversation. Does not delete files.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "deliveryId": {
+            "type": "string",
+            "pattern": "^[a-f0-9-]{36}$"
           }
         },
         "required": [
-          "share_id"
+          "deliveryId"
         ],
         "additionalProperties": false
       }
@@ -1265,7 +1320,10 @@
   },
   "agent": {
     "tasks": true,
-    "targets": true
+    "targets": true,
+    "hostTools": [
+      "discovery"
+    ]
   },
   "subscribe": {
     "topics": [
