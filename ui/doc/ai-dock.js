@@ -3,9 +3,22 @@
 // these files share their variables.
 
 // ------------------------------------------------------------------ AI collaboration dock
+function mountAiHead() {
+  if (isWord() && docBarAiEl) {
+    if (aiHeadEl.parentElement !== docBarAiEl) docBarAiEl.replaceChildren(aiHeadEl);
+  } else if (isExcel()) {
+    if (docBarAiEl) docBarAiEl.hidden = true;
+    if (aiHeadEl.parentElement !== excelFooterEl) excelFooterEl.append(aiHeadEl);
+  }
+}
+
 function renderAiDock() {
-  aiEl.hidden = aiOff();
-  if (!active || !docState || aiOff()) {
+  const off = !active || !docState || aiOff();
+  aiEl.hidden = off;
+  if (off) {
+    aiHeadEl.hidden = true;
+    aiHeadEl.replaceChildren();
+    if (docBarAiEl) docBarAiEl.hidden = true;
     aiEl.replaceChildren();
     return;
   }
@@ -16,7 +29,7 @@ function renderAiDock() {
   const prevSelStart = wasAskFocused ? prevAsk.selectionStart : null;
   const prevSelEnd = wasAskFocused ? prevAsk.selectionEnd : null;
 
-  const nodes = [];
+  mountAiHead();
   const scopeEl = h('div', { class: 'de-ai-scope', 'data-role': 'ai-scope' });
   fillAiScope(scopeEl);
 
@@ -24,12 +37,17 @@ function renderAiDock() {
     ? h('button', {
       type: 'button',
       class: 'de-btn de-primary',
-      disabled: loadingUnit,
+      disabled: loadingUnit || saving || resolvingIds.size > 0,
       onclick: () => openComposer(),
     }, iconEl('spark'), T.askAi)
     : null;
 
-  nodes.push(h('div', { class: 'de-ai-head' }, scopeEl, askBtn));
+  const showHead = Boolean(askBtn || scopeEl.childElementCount);
+  aiHeadEl.hidden = !showHead;
+  aiHeadEl.replaceChildren(scopeEl, ...(askBtn ? [askBtn] : []));
+  if (docBarAiEl && isWord()) docBarAiEl.hidden = !showHead;
+
+  const nodes = [];
   if (composer) nodes.push(renderComposer());
 
   const mine = (docState.requests || []).filter(requestMatchesCurrent);
@@ -60,11 +78,12 @@ function renderAiDock() {
 }
 
 function fillAiScope(container) {
-  const tid = activeTargetId();
+  const tid = !composer && isWritable() ? activeTargetId() : null;
   if (tid) {
+    const label = itemLabel(tid);
     container.replaceChildren(
-      h('span', { class: 'de-scope-chip' },
-        h('span', { text: itemLabel(tid) }),
+      h('span', { class: 'de-scope-chip', title: label },
+        h('span', { text: label }),
         h('button', {
           type: 'button',
           title: T.clearTarget,
@@ -80,16 +99,13 @@ function fillAiScope(container) {
         }),
       ),
     );
-  } else if (isWord()) {
-    // Nothing to name: the composer says which pages a request is about.
-    container.replaceChildren();
   } else {
-    container.replaceChildren(h('span', { text: T.noSelection(scopeText(askScopeId(), isExcel() ? excelAiRange() : currentRange)) }));
+    container.replaceChildren();
   }
 }
 
 function syncAiScope() {
-  const scopeEl = aiEl.querySelector('[data-role="ai-scope"]');
+  const scopeEl = aiHeadEl.querySelector('[data-role="ai-scope"]');
   if (scopeEl) fillAiScope(scopeEl);
 }
 

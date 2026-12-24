@@ -1,7 +1,6 @@
-
-
-/* Scoped styles for Word / Excel collaborative sidebar editor (#docEditor inside #viewer).
- * Uses only host CSS tokens from task.html / embedCss so light, dark, and custom themes match. */
+/* Scoped styles for Word / Excel collaborative sidebar editor (#docEditor inside #viewer)
+ * plus the shared bottom-bar AI trigger (.doc-bar-ai).
+ * Uses only host CSS tokens from task.html / embed.css so light, dark, and custom themes match. */
 
 #docEditor {
   position: relative;
@@ -27,54 +26,84 @@
   box-sizing: border-box;
 }
 
-/* ---- Top editor toolbar ---- */
+/* ---- Unified single-row editor ribbon (formatting + save actions) ---- */
 #docEditor .de-toolbar {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
-  padding: 8px 10px;
+  height: 34px;
+  padding: 0 8px;
   background: var(--bg);
   border-bottom: 1px solid var(--line-subtle);
   flex-shrink: 0;
   min-width: 0;
 }
 
-#docEditor .de-toolbar-info {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  flex: 1 1 120px;
+#docEditor .de-toolbar[hidden] {
+  display: none !important;
 }
 
-#docEditor .de-unit-title {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--fg);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+#docEditor .de-fmt-slot {
+  flex: 1 1 auto;
   min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+
+#docEditor .de-fmt-slot::-webkit-scrollbar {
+  display: none;
+}
+
+#docEditor .de-fmt-slot.has-right {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+}
+
+#docEditor .de-fmt-slot.has-left {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 18px);
+  mask-image: linear-gradient(to right, transparent, #000 18px);
+}
+
+#docEditor .de-fmt-slot.has-left.has-right {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 18px, #000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 18px, #000 calc(100% - 18px), transparent);
 }
 
 #docEditor .de-toolbar-actions {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   flex-shrink: 0;
   margin-left: auto;
+  padding-left: 6px;
+  border-left: 1px solid transparent;
+  transition: border-color 0.14s var(--ease);
+}
+
+#docEditor .de-fmt-slot:is(.has-left, .has-right) + .de-toolbar-actions {
+  border-left-color: var(--line-subtle);
+}
+
+#docEditor .de-toolbar-actions:empty {
+  display: none;
 }
 
 #docEditor .de-dirty-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 22px;
-  padding: 0 8px;
+  gap: 4px;
+  height: 20px;
+  padding: 0 6px;
   border-radius: 999px;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
   color: color-mix(in srgb, var(--warn-color) 82%, var(--fg));
   background: color-mix(in srgb, var(--warn-color) 14%, transparent);
   white-space: nowrap;
@@ -82,26 +111,41 @@
 
 #docEditor .de-dirty-pill::before {
   content: '';
-  width: 6px;
-  height: 6px;
+  width: 5.5px;
+  height: 5.5px;
   border-radius: 50%;
   background: var(--warn-color);
+  flex-shrink: 0;
 }
 
-/* ---- Buttons & inputs scoped to #docEditor ---- */
-#docEditor .de-btn {
+#docEditor .de-dirty-pill .de-dirty-num {
+  display: none;
+}
+
+@media (max-width: 520px) {
+  #docEditor .de-dirty-pill .de-dirty-txt {
+    display: none;
+  }
+  #docEditor .de-dirty-pill .de-dirty-num {
+    display: inline;
+  }
+}
+
+/* ---- Buttons & inputs scoped to #docEditor and .doc-bar-ai ---- */
+#docEditor .de-btn,
+.doc-bar-ai .de-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  height: 26px;
-  padding: 0 10px;
+  height: 24px;
+  padding: 0 8px;
   border-radius: 999px;
   border: 1px solid var(--line);
   background: transparent;
   color: var(--fg);
   font: inherit;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
@@ -109,40 +153,55 @@
   transition: background-color 0.14s var(--ease), border-color 0.14s var(--ease), color 0.14s var(--ease), opacity 0.14s var(--ease);
 }
 
-#docEditor .de-btn:hover:enabled {
+#docEditor .de-btn:hover:enabled,
+.doc-bar-ai .de-btn:hover:enabled {
   background: var(--hover);
 }
 
-#docEditor .de-btn:disabled {
+#docEditor .de-btn:disabled,
+.doc-bar-ai .de-btn:disabled {
   opacity: 0.38;
   cursor: default;
 }
 
-#docEditor .de-btn.de-primary {
+#docEditor .de-btn.de-primary,
+.doc-bar-ai .de-btn.de-primary {
   background: var(--fg);
   color: var(--bg);
   border-color: transparent;
 }
 
-#docEditor .de-btn.de-primary:hover:enabled {
+#docEditor .de-btn.de-primary:hover:enabled,
+.doc-bar-ai .de-btn.de-primary:hover:enabled {
   background: color-mix(in srgb, var(--fg) 84%, var(--bg));
 }
 
-#docEditor .de-btn.de-ghost {
+#docEditor .de-toolbar-actions .de-btn.de-primary.has-drafts {
+  background: var(--accent);
+  color: #fff;
+}
+
+#docEditor .de-toolbar-actions .de-btn.de-primary.has-drafts:hover:enabled {
+  background: color-mix(in srgb, var(--accent) 86%, #000);
+}
+
+#docEditor .de-btn.de-ghost,
+.doc-bar-ai .de-btn.de-ghost {
   border-color: transparent;
   color: var(--muted);
 }
 
-#docEditor .de-btn.de-ghost:hover:enabled {
+#docEditor .de-btn.de-ghost:hover:enabled,
+.doc-bar-ai .de-btn.de-ghost:hover:enabled {
   background: var(--hover);
   color: var(--fg);
 }
 
 #docEditor .de-btn.de-icon {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   padding: 0;
-  border-radius: 7px;
+  border-radius: 6px;
   border-color: transparent;
   color: var(--muted);
 }
@@ -152,12 +211,13 @@
   color: var(--fg);
 }
 
-#docEditor .de-btn svg {
-  width: 14px;
-  height: 14px;
+#docEditor .de-btn svg,
+.doc-bar-ai .de-btn svg {
+  width: 13px;
+  height: 13px;
   stroke: currentColor;
   fill: none;
-  stroke-width: 1.8;
+  stroke-width: 1.85;
   stroke-linecap: round;
   stroke-linejoin: round;
   flex-shrink: 0;
@@ -169,7 +229,7 @@
   color: var(--fg);
   background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 7px;
   min-width: 0;
   transition: border-color 0.14s var(--ease), box-shadow 0.14s var(--ease), background-color 0.14s var(--ease);
 }
@@ -187,40 +247,47 @@
   cursor: default;
 }
 
-/* ---- Word formatting bar ---- */
-#docEditor .de-word-bar {
-  display: flex;
+/* ---- Inline Word & Excel formatting controls inside .de-toolbar ---- */
+#docEditor .de-word-bar,
+#docEditor .de-excel-fmt {
+  display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 5px 10px;
-  background: var(--bg);
-  border-bottom: 1px solid var(--line-subtle);
+  flex-wrap: nowrap;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
   flex-shrink: 0;
   min-width: 0;
+}
+
+#docEditor .de-word-bar[hidden],
+#docEditor .de-excel-fmt[hidden] {
+  display: none !important;
 }
 
 /* Drawn chevron with a reserved right gutter: the native arrow overlapped long font names. */
 #docEditor .de-fmt-select {
   -webkit-appearance: none;
   appearance: none;
-  height: 26px;
-  padding: 0 22px 0 8px;
+  height: 24px;
+  padding: 0 18px 0 6px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 5px;
   background-color: var(--bg);
   background-image:
     linear-gradient(45deg, transparent 50%, var(--muted) 50%),
     linear-gradient(135deg, var(--muted) 50%, transparent 50%);
-  background-position: calc(100% - 12px) 50%, calc(100% - 8px) 50%;
-  background-size: 4px 4px;
+  background-position: calc(100% - 10px) 50%, calc(100% - 6px) 50%;
+  background-size: 3.5px 3.5px;
   background-repeat: no-repeat;
   color: var(--fg);
   font: inherit;
-  font-size: 12px;
-  line-height: 24px;
+  font-size: 11.5px;
+  line-height: 22px;
   cursor: pointer;
   min-width: 0;
+  flex-shrink: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -236,18 +303,26 @@
 }
 
 #docEditor .de-fmt-font {
-  width: 144px;
-  max-width: 100%;
+  width: clamp(74px, 22vw, 126px);
 }
 
 #docEditor .de-fmt-size {
-  width: 92px;
+  width: 64px;
   font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 390px) {
+  #docEditor .de-fmt-font {
+    width: 72px;
+  }
+  #docEditor .de-fmt-size {
+    width: 56px;
+  }
 }
 
 #docEditor .de-fmt-sep {
   width: 1px;
-  height: 16px;
+  height: 14px;
   background: var(--line);
   margin: 0 2px;
   flex-shrink: 0;
@@ -257,15 +332,15 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 26px;
-  height: 26px;
-  padding: 0 6px;
-  border-radius: 6px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  border-radius: 5px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--fg);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 500;
   cursor: pointer;
   flex-shrink: 0;
@@ -288,23 +363,15 @@
 }
 
 #docEditor .de-fmt-b { font-weight: 700; }
-#docEditor .de-fmt-i { font-style: italic; font-family: Georgia, "Times New Roman", serif; font-size: 13.5px; }
+#docEditor .de-fmt-i { font-style: italic; font-family: Georgia, "Times New Roman", serif; font-size: 13px; }
 #docEditor .de-fmt-u { text-decoration: underline; text-underline-offset: 2px; }
-#docEditor .de-fmt-sz { font-size: 11.5px; font-weight: 600; letter-spacing: -0.02em; }
+#docEditor .de-fmt-sz { font-size: 11px; font-weight: 600; letter-spacing: -0.02em; }
 #docEditor .de-fmt-btn svg {
-  width: 14px;
-  height: 14px;
+  width: 13.5px;
+  height: 13.5px;
   stroke: currentColor;
   fill: none;
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-#docEditor .de-excel-fmt {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding-bottom: 5px;
-  border-bottom: 1px solid var(--line-subtle);
 }

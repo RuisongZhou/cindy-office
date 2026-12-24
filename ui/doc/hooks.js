@@ -109,6 +109,8 @@ async function open(record, options) {
   els.empty.hidden = true;
   // Word pages zoom; a sheet does not.
   const pages = (record.editor || record.kind) === 'word';
+  document.body.classList.toggle('doc-word', pages);
+  document.body.classList.toggle('doc-excel', !pages);
   for (const el of [els.zoomOut, els.zoomFit, els.zoomIn]) el.hidden = !pages;
   if (editorPane) editorPane.hidden = true;
   undoBtn.hidden = false;
@@ -226,11 +228,21 @@ function close() {
 
   root.hidden = true;
   root.classList.remove('de-word', 'de-excel', 'de-readonly');
-  toolbarEl.replaceChildren();
+  document.body.classList.remove('doc-word', 'doc-excel');
+  toolbarEl.hidden = true;
+  toolbarEl.classList.remove('has-drafts');
+  toolbarActionsEl.replaceChildren();
   wordBarEl.hidden = true;
+  excelFmtBarEl.hidden = true;
   excelBarEl.hidden = true;
+  excelFooterEl.hidden = true;
+  excelRangeSlotEl.hidden = true;
   sheetTabsEl.hidden = true;
   sheetTabsEl.replaceChildren();
+  aiHeadEl.hidden = true;
+  aiHeadEl.replaceChildren();
+  if (docBarMetaEl) { docBarMetaEl.hidden = true; docBarMetaEl.replaceChildren(); }
+  if (docBarAiEl) { docBarAiEl.hidden = true; docBarAiEl.replaceChildren(); }
   clearPages();
   bannersEl.replaceChildren();
   workspaceEl.replaceChildren();

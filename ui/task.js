@@ -223,6 +223,8 @@
     el.hidden = false;
     el.className = `doc-kind ${badge.cls}`;
     el.textContent = badge.text;
+    const engine = describeEngine(d);
+    el.title = engine ? engine.tip : '';
   }
 
   // ------------------------------------------------------------------ engine status badge

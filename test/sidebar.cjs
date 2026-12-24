@@ -133,6 +133,13 @@ module.exports = async ({ source, receiver, share, session, work, intercept, for
           assert(!contains(), 'undo persisted');
           assert.deepEqual(fs.readFileSync(path.join(work, input)), original);
           if (remote) {
+            if (!ppt) {
+              // The file can be restored before the editor replaces its old input nodes.
+              // Start composition only after the new document is interactive.
+              await page.locator('#docEditor:not([inert]) .de-toolbar-actions .de-primary').waitFor();
+              const aiHost = word ? '#docBarAi' : '.de-excel-footer';
+              await page.locator(aiHost + ' .de-ai-head .de-primary').waitFor();
+            }
             const op = ppt ? 'deck-save' : 'doc-save';
             const inputField = page.locator(ppt ? '.sbody' : word ? '[data-item-id=p3] .de-t' : '.de-cell-editor').first();
             if (ppt) await page.locator('.box:not(.locked)').first().click();

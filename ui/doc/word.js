@@ -789,6 +789,7 @@ function renderWordFormatBar() {
   wordUnderlineBtn.title = `${T.fmtUnderline} (${MOD_KEY}U)`;
   wordUnderlineBtn.setAttribute('aria-label', T.fmtUnderline);
   syncWordFormatBar();
+  syncOverflowFades();
 }
 
 function syncWordFormatBar() {

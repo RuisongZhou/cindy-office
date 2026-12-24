@@ -1,63 +1,84 @@
-/* Word / Excel editor: AI dock, proposal diff, scrollbars and narrow sidebars. */
+/* Word / Excel editor: AI dock, bottom-bar AI trigger, proposal diff, scrollbars and narrow sidebars. */
 
-/* ---- Bottom AI collaboration dock ---- */
+/* ---- Bottom AI collaboration dock (hidden completely when idle) ---- */
 #docEditor .de-ai {
   flex: none;
-  max-height: 46%;
+  max-height: 44%;
   overflow: auto;
   background: var(--bg);
   border-top: 1px solid var(--line);
-  padding: 8px 10px 10px;
+  padding: 8px 10px;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-#docEditor .de-ai-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 28px;
-  flex-wrap: wrap;
-}
-
-#docEditor .de-ai-head:has(.de-ai-scope:empty):not(:has(button)) {
+#docEditor .de-ai:empty {
   display: none;
 }
 
-#docEditor .de-ai-scope {
+/* ---- Inline AI trigger & scope chip (in Word .bar.bottom or Excel .de-excel-footer) ---- */
+.de-ai-head {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 12px;
-  color: var(--muted);
   min-width: 0;
-  flex: 1 1 110px;
+  flex-shrink: 0;
 }
 
-#docEditor .de-scope-chip {
+.de-ai-head[hidden] {
+  display: none !important;
+}
+
+.de-ai-head .de-btn.de-primary {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.de-ai-scope {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  max-width: 100%;
-  padding: 2px 6px 2px 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+  min-width: 0;
+}
+
+.de-ai-scope:empty {
+  display: none;
+}
+
+.de-scope-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 118px;
+  height: 22px;
+  padding: 0 4px 0 7px;
   border-radius: 999px;
   border: 1px solid var(--line);
   background: var(--soft);
   color: var(--fg);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 500;
+  line-height: 1;
 }
 
-#docEditor .de-scope-chip span {
+.de-card .de-scope-chip {
+  align-self: flex-start;
+  max-width: 100%;
+}
+
+.de-scope-chip span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-#docEditor .de-scope-chip button {
-  width: 16px;
-  height: 16px;
+.de-scope-chip button {
+  width: 15px;
+  height: 15px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -66,13 +87,24 @@
   display: inline-grid;
   place-items: center;
   cursor: pointer;
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1;
+  flex-shrink: 0;
 }
 
-#docEditor .de-scope-chip button:hover {
+.de-scope-chip button:hover {
   background: var(--hover);
   color: var(--fg);
+}
+
+#docEditor .de-excel-footer .de-scope-chip {
+  max-width: 84px;
+}
+
+@media (max-width: 400px) {
+  .doc-bar-ai .de-scope-chip {
+    max-width: 78px;
+  }
 }
 
 #docEditor .de-requests {
@@ -88,8 +120,8 @@
 #docEditor .de-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px;
+  gap: 7px;
+  padding: 9px 10px;
   border-radius: 11px;
   border: 1px solid var(--line);
   background: var(--soft);
@@ -118,11 +150,20 @@
   white-space: nowrap;
 }
 
-#docEditor .de-card-head .de-spark {
+#docEditor .de-spark,
+.doc-bar-ai .de-spark {
   width: 14px;
   height: 14px;
-  color: var(--accent);
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  stroke-linejoin: round;
   flex-shrink: 0;
+}
+
+#docEditor .de-card-head .de-spark {
+  color: var(--accent);
 }
 
 #docEditor .de-spacer {
@@ -167,8 +208,8 @@
 
 #docEditor .de-ask-area {
   width: 100%;
-  min-height: 54px;
-  max-height: 140px;
+  min-height: 48px;
+  max-height: 132px;
   padding: 7px 9px;
   font-size: 12.5px;
   line-height: 1.45;
@@ -220,7 +261,7 @@
 
 #docEditor .de-fallback-box {
   width: 100%;
-  min-height: 72px;
+  min-height: 68px;
   padding: 7px 9px;
   font-size: 12px;
   line-height: 1.45;
@@ -330,20 +371,21 @@
 /* ---- Narrow sidebar refinements ---- */
 @media (max-width: 360px) {
   #docEditor .de-toolbar {
-    padding: 6px 8px;
+    padding: 0 6px;
+    gap: 4px;
   }
   #docEditor .de-excel-bar {
-    padding: 6px 8px;
-  }
-  #docEditor .de-word-list {
-    padding: 8px;
+    padding: 0 6px;
   }
   #docEditor .de-cell {
     width: 82px;
     min-width: 72px;
   }
   #docEditor .de-ai {
-    padding: 7px 8px 9px;
+    padding: 7px 8px;
+  }
+  #docEditor .de-excel-footer .de-ai-head {
+    padding: 0 6px;
   }
 }
 

@@ -27,14 +27,62 @@ const autoGrow = (area, maxH) => {
 // Root container inside #viewer (all CSS is scoped to #docEditor).
 const root = h('div', { id: 'docEditor', hidden: true });
 const toolbarEl = h('div', { class: 'de-toolbar' });
+const fmtSlotEl = h('div', { class: 'de-fmt-slot' });
 const wordBarEl = h('div', { class: 'de-word-bar', hidden: true });
+const excelFmtBarEl = h('div', { class: 'de-excel-fmt', hidden: true });
+const toolbarActionsEl = h('div', { class: 'de-toolbar-actions' });
+fmtSlotEl.append(wordBarEl, excelFmtBarEl);
+toolbarEl.append(fmtSlotEl, toolbarActionsEl);
+
 const excelBarEl = h('div', { class: 'de-excel-bar', hidden: true });
 const bannersEl = h('div', { class: 'de-banners' });
 const workspaceEl = h('div', { class: 'de-workspace' });
-const sheetTabsEl = h('div', { class: 'de-sheet-tabs', hidden: true });
 const aiEl = h('div', { class: 'de-ai' });
-root.append(toolbarEl, wordBarEl, excelBarEl, bannersEl, workspaceEl, sheetTabsEl, aiEl);
+const excelFooterEl = h('div', { class: 'de-excel-footer', hidden: true });
+const sheetTabsEl = h('div', { class: 'de-sheet-tabs', hidden: true });
+const excelRangeSlotEl = h('div', { class: 'de-excel-range-slot', hidden: true });
+const aiHeadEl = h('div', { class: 'de-ai-head', hidden: true });
+excelFooterEl.append(sheetTabsEl, excelRangeSlotEl);
+root.append(toolbarEl, excelBarEl, bannersEl, workspaceEl, aiEl, excelFooterEl);
 els.viewer.append(root);
+
+const docBarMetaEl = document.getElementById('docBarMeta');
+const docBarAiEl = document.getElementById('docBarAi');
+
+function updateScrollFade(el) {
+  if (!el) return;
+  const max = el.scrollWidth - el.clientWidth;
+  el.classList.toggle('has-left', max > 2 && el.scrollLeft > 2);
+  el.classList.toggle('has-right', max > 2 && el.scrollLeft < max - 2);
+}
+
+function syncOverflowFades() {
+  requestAnimationFrame(() => {
+    updateScrollFade(fmtSlotEl);
+    updateScrollFade(sheetTabsEl);
+  });
+}
+
+function wireHorizontalScroll(el) {
+  el.addEventListener('wheel', (e) => {
+    if (el.scrollWidth <= el.clientWidth + 1) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      el.scrollLeft += e.deltaY;
+      e.preventDefault();
+    }
+  }, { passive: false });
+  el.addEventListener('scroll', () => updateScrollFade(el), { passive: true });
+}
+wireHorizontalScroll(fmtSlotEl);
+wireHorizontalScroll(sheetTabsEl);
+if (typeof ResizeObserver === 'function') {
+  const fadeObserver = new ResizeObserver(() => {
+    updateScrollFade(fmtSlotEl);
+    updateScrollFade(sheetTabsEl);
+  });
+  fadeObserver.observe(fmtSlotEl);
+  fadeObserver.observe(sheetTabsEl);
+}
 
 // ------------------------------------------------------------------ state
 let active = false;
@@ -82,7 +130,6 @@ let wordGrowBtn = null;
 let wordShrinkBtn = null;
 
 // References to live Excel formatting & formula bar elements to avoid clobbering focus on updates.
-let excelFmtBarEl = null;
 let excelFontSelectEl = null;
 let excelSizeSelectEl = null;
 let excelGrowBtn = null;

@@ -227,6 +227,8 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     el.hidden = false;
     el.className = `doc-kind ${badge.cls}`;
     el.textContent = badge.text;
+    const engine = describeEngine(d);
+    el.title = engine ? engine.tip : '';
   }
 
   // ------------------------------------------------------------------ engine status badge
@@ -1665,9 +1667,11 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
   function renderPanel(info) {
     const docId = info.docId;
     bar.hidden = false;
+    bar.classList.remove('has-draft');
     if (info.saveTo.remote) {
       const draft = info.saveTo.draft;
       if (draft) {
+        bar.classList.add('has-draft');
         const recover = async op => {
           if (current !== docId || shownDraft !== draft.opId) return;
           if (P.hooks.leave && !await P.hooks.leave()) return;
@@ -1678,8 +1682,14 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
         if (draft.retry) bar.append(button(zh() ? '按原版本重试' : 'Retry original save', () => recover('retry-draft')));
         bar.append(button(zh() ? '清除本机草稿' : 'Delete local draft', () => recover('discard-draft')));
       }
-      bar.append(zh() ? '伙伴文档 · 自动保存' : 'Partner document · AutoSave',
-        button(zh() ? '从列表移除' : 'Hide', () => leave('hide')),
+      const tag = document.createElement('span');
+      tag.className = 'oc-tag';
+      const dot = document.createElement('span');
+      dot.className = 'oc-dot';
+      dot.setAttribute('aria-hidden', 'true');
+      tag.append(dot, zh() ? '伙伴自动保存' : 'Partner AutoSave');
+      bar.append(tag,
+        button(zh() ? '隐藏' : 'Hide', () => leave('hide')),
         button(zh() ? '停止协作' : 'Stop sharing', () => leave('stop')));
       async function leave(op) {
         if (P.hooks.leave && !await P.hooks.leave()) return;
@@ -1688,7 +1698,7 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
       }
       return;
     }
-    bar.append(button(zh() ? '交给伙伴修改' : 'Choose a partner computer', async () => {
+    const partnerBtn = button(zh() ? '交给伙伴修改' : 'Partner edit', async () => {
       const { devices } = await P.ask('peers');
       if (current !== docId) return;
       if (!devices.length) throw new Error(zh() ? '没有可用的同账号电脑。' : 'No available computers on this account.');
@@ -1697,10 +1707,12 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
       picker.setAttribute('aria-label', zh() ? '改稿电脑' : 'Review computer');
       picker.add(new Option(zh() ? '本机任务' : 'Local task', ''));
       for (const d of devices) picker.add(new Option(d.deviceName + ' · ' + d.deviceId.slice(-6), d.deviceId));
-      picker.onchange = () => P.setStatus(picker.value ? (zh() ? '选中内容，点击「请 AI 修改」并输入要求。' : 'Select content and ask the AI for a change.') : '');
+      picker.onchange = () => P.setStatus(picker.value ? (zh() ? '选中内容，点击「AI 修改」并输入要求。' : 'Select content and click Ask AI.') : '');
       bar.append(picker);
       picker.focus();
-    }));
+    });
+    partnerBtn.title = zh() ? '选择另一台同账号电脑协作修改此文件' : 'Choose a partner computer on this account to review edits';
+    bar.append(partnerBtn);
   }
   async function poll() {
     clearTimeout(timer);
@@ -1726,7 +1738,7 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
       if (info?.docId === current && shownDraft === info?.saveTo?.draft?.opId) return;
       shownDraft = info?.saveTo?.draft?.opId;
       clearTimeout(timer); current = info?.docId; picker = null;
-      bar.hidden = true; bar.replaceChildren();
+      bar.hidden = true; bar.classList.remove('has-draft'); bar.replaceChildren();
       if (!current || P.embed.task) return;
       if (P.embed.panel) renderPanel(info);
       else poll();
@@ -4121,14 +4133,62 @@ const autoGrow = (area, maxH) => {
 // Root container inside #viewer (all CSS is scoped to #docEditor).
 const root = h('div', { id: 'docEditor', hidden: true });
 const toolbarEl = h('div', { class: 'de-toolbar' });
+const fmtSlotEl = h('div', { class: 'de-fmt-slot' });
 const wordBarEl = h('div', { class: 'de-word-bar', hidden: true });
+const excelFmtBarEl = h('div', { class: 'de-excel-fmt', hidden: true });
+const toolbarActionsEl = h('div', { class: 'de-toolbar-actions' });
+fmtSlotEl.append(wordBarEl, excelFmtBarEl);
+toolbarEl.append(fmtSlotEl, toolbarActionsEl);
+
 const excelBarEl = h('div', { class: 'de-excel-bar', hidden: true });
 const bannersEl = h('div', { class: 'de-banners' });
 const workspaceEl = h('div', { class: 'de-workspace' });
-const sheetTabsEl = h('div', { class: 'de-sheet-tabs', hidden: true });
 const aiEl = h('div', { class: 'de-ai' });
-root.append(toolbarEl, wordBarEl, excelBarEl, bannersEl, workspaceEl, sheetTabsEl, aiEl);
+const excelFooterEl = h('div', { class: 'de-excel-footer', hidden: true });
+const sheetTabsEl = h('div', { class: 'de-sheet-tabs', hidden: true });
+const excelRangeSlotEl = h('div', { class: 'de-excel-range-slot', hidden: true });
+const aiHeadEl = h('div', { class: 'de-ai-head', hidden: true });
+excelFooterEl.append(sheetTabsEl, excelRangeSlotEl);
+root.append(toolbarEl, excelBarEl, bannersEl, workspaceEl, aiEl, excelFooterEl);
 els.viewer.append(root);
+
+const docBarMetaEl = document.getElementById('docBarMeta');
+const docBarAiEl = document.getElementById('docBarAi');
+
+function updateScrollFade(el) {
+  if (!el) return;
+  const max = el.scrollWidth - el.clientWidth;
+  el.classList.toggle('has-left', max > 2 && el.scrollLeft > 2);
+  el.classList.toggle('has-right', max > 2 && el.scrollLeft < max - 2);
+}
+
+function syncOverflowFades() {
+  requestAnimationFrame(() => {
+    updateScrollFade(fmtSlotEl);
+    updateScrollFade(sheetTabsEl);
+  });
+}
+
+function wireHorizontalScroll(el) {
+  el.addEventListener('wheel', (e) => {
+    if (el.scrollWidth <= el.clientWidth + 1) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      el.scrollLeft += e.deltaY;
+      e.preventDefault();
+    }
+  }, { passive: false });
+  el.addEventListener('scroll', () => updateScrollFade(el), { passive: true });
+}
+wireHorizontalScroll(fmtSlotEl);
+wireHorizontalScroll(sheetTabsEl);
+if (typeof ResizeObserver === 'function') {
+  const fadeObserver = new ResizeObserver(() => {
+    updateScrollFade(fmtSlotEl);
+    updateScrollFade(sheetTabsEl);
+  });
+  fadeObserver.observe(fmtSlotEl);
+  fadeObserver.observe(sheetTabsEl);
+}
 
 // ------------------------------------------------------------------ state
 let active = false;
@@ -4176,7 +4236,6 @@ let wordGrowBtn = null;
 let wordShrinkBtn = null;
 
 // References to live Excel formatting & formula bar elements to avoid clobbering focus on updates.
-let excelFmtBarEl = null;
 let excelFontSelectEl = null;
 let excelSizeSelectEl = null;
 let excelGrowBtn = null;
@@ -5701,9 +5760,14 @@ function syncExcelFormatBar() {
 function renderExcelBar() {
   if (!isExcel()) {
     excelBarEl.hidden = true;
+    excelFmtBarEl.hidden = true;
+    excelRangeSlotEl.hidden = true;
+    excelFooterEl.hidden = true;
     return;
   }
   excelBarEl.hidden = false;
+  excelFmtBarEl.hidden = !isWritable();
+  excelFooterEl.hidden = false;
 
   const langKey = P.lang;
   if (excelBarEl.dataset.lang !== langKey || !formulaInputEl) {
@@ -5839,7 +5903,7 @@ function renderExcelBar() {
       center: mkExcelBtn('', iconEl('alignCenter'), 'align', 'center', T.fmtAlignCenter),
       right: mkExcelBtn('', iconEl('alignRight'), 'align', 'right', T.fmtAlignRight),
     };
-    excelFmtBarEl = h('div', { class: 'de-excel-fmt' },
+    excelFmtBarEl.replaceChildren(
       excelFontSelectEl,
       excelSizeSelectEl,
       excelGrowBtn,
@@ -5855,13 +5919,13 @@ function renderExcelBar() {
     );
 
     excelBarEl.replaceChildren(
-      excelFmtBarEl,
       h('div', { class: 'de-formula-row' }, cellAddrEl, fxTagEl, formulaInputEl, lockTagEl),
-      rangeBarEl,
     );
+    excelRangeSlotEl.replaceChildren(rangeBarEl);
   }
 
   syncExcelFormulaBar();
+  syncOverflowFades();
 }
 
 function syncExcelFormulaBar() {
@@ -5875,11 +5939,14 @@ function syncExcelFormulaBar() {
     || (used && (used.cols > end.col || used.rows > end.row)),
   );
   if (rangeBarEl) {
+    excelRangeSlotEl.hidden = !overflows;
     rangeBarEl.hidden = !overflows;
     if (overflows && rangeMetaEl) {
-      rangeMetaEl.textContent = used
+      const full = used
         ? T.sheetExtent(curRange, Math.max(used.cols, end.col), Math.max(used.rows, end.row))
         : curRange;
+      rangeMetaEl.textContent = curRange;
+      rangeMetaEl.title = full;
     }
   }
   navButtons.left.disabled = loadingUnit || start.col <= 1;
@@ -5904,8 +5971,15 @@ function syncExcelFormulaBar() {
 
 function renderExcelSheetTabs() {
   const units = (docState && docState.units) || [];
-  if (!isExcel() || !units.length) {
+  if (!isExcel()) {
+    excelFooterEl.hidden = true;
     sheetTabsEl.hidden = true;
+    return;
+  }
+  excelFooterEl.hidden = false;
+  if (!units.length) {
+    sheetTabsEl.hidden = true;
+    sheetTabsEl.replaceChildren();
     return;
   }
   sheetTabsEl.hidden = false;
@@ -5918,6 +5992,7 @@ function renderExcelSheetTabs() {
       onclick: () => navigateUnit(u.id, sheetRanges.get(u.id), { remember: true }),
     })),
   );
+  syncOverflowFades();
 }
 
 // ------------------------------------------------------------------ Excel Spreadsheet Grid
@@ -7318,6 +7393,7 @@ function renderWordFormatBar() {
   wordUnderlineBtn.title = `${T.fmtUnderline} (${MOD_KEY}U)`;
   wordUnderlineBtn.setAttribute('aria-label', T.fmtUnderline);
   syncWordFormatBar();
+  syncOverflowFades();
 }
 
 function syncWordFormatBar() {
@@ -7656,9 +7732,13 @@ function renderAll(opts) {
   if (!active) return;
   const options = opts || {};
   syncLang();
-  root.classList.toggle('de-word', isWord());
-  root.classList.toggle('de-excel', isExcel());
+  const word = isWord();
+  const excel = isExcel();
+  root.classList.toggle('de-word', word);
+  root.classList.toggle('de-excel', excel);
   root.classList.toggle('de-readonly', !isWritable());
+  document.body.classList.toggle('doc-word', word);
+  document.body.classList.toggle('doc-excel', excel);
   P.renderChrome();
   renderToolbar();
   renderWordFormatBar();
@@ -7673,23 +7753,34 @@ function renderAll(opts) {
 
 function renderToolbar() {
   if (!active) return;
-  const u = unitById(currentUnitId);
-  // Word names its paper and page count.
-  const label = isWord() ? paperLabel() : (currentUnit && currentUnit.label) || (u && u.label) || '';
+  const word = isWord();
   const dirtyCount = dirtyItemCount();
+  const writable = isWritable();
 
-  const info = h('div', { class: 'de-toolbar-info' },
-    h('span', {
-      class: 'de-unit-title',
-      text: label,
-      title: docState && docState.editing ? `${label} · ${T.editedCopyTip(docState.editing)}` : label,
-    }),
-  );
+  if (docBarMetaEl) {
+    if (word) {
+      const label = paperLabel();
+      docBarMetaEl.hidden = false;
+      docBarMetaEl.replaceChildren(h('span', {
+        class: 'de-unit-title',
+        text: label,
+        title: docState && docState.editing ? `${label} · ${T.editedCopyTip(docState.editing)}` : label,
+      }));
+    } else {
+      docBarMetaEl.hidden = true;
+      docBarMetaEl.replaceChildren();
+    }
+  }
 
-  const actions = h('div', { class: 'de-toolbar-actions' });
+  toolbarEl.hidden = !writable && dirtyCount === 0;
+  toolbarEl.classList.toggle('has-drafts', dirtyCount > 0);
+  const actions = [];
   if (dirtyCount > 0) {
-    actions.append(
-      h('span', { class: 'de-dirty-pill', text: T.unsaved(dirtyCount) }),
+    actions.push(
+      h('span', { class: 'de-dirty-pill', title: T.unsaved(dirtyCount) },
+        h('span', { class: 'de-dirty-num', text: String(dirtyCount) }),
+        h('span', { class: 'de-dirty-txt', text: T.unsaved(dirtyCount) }),
+      ),
       h('button', {
         type: 'button',
         class: 'de-btn de-ghost',
@@ -7699,16 +7790,17 @@ function renderToolbar() {
       }),
     );
   }
-  if (isWritable()) {
-    actions.append(h('button', {
+  if (writable) {
+    actions.push(h('button', {
       type: 'button',
-      class: 'de-btn de-primary',
+      class: `de-btn de-primary${dirtyCount > 0 ? ' has-drafts' : ''}`,
       disabled: saving || loadingUnit || dirtyCount === 0,
       title: `${T.save} (${SAVE_SHORTCUT})`,
       onclick: () => saveEdits({ announceNoop: true }),
     }, iconEl('save'), saving ? T.saving : T.save));
   }
-  toolbarEl.replaceChildren(info, actions);
+  toolbarActionsEl.replaceChildren(...actions);
+  syncOverflowFades();
 }
 
 function paperLabel() {
@@ -7843,9 +7935,22 @@ function syncWorkspaceMarks() {
 // these files share their variables.
 
 // ------------------------------------------------------------------ AI collaboration dock
+function mountAiHead() {
+  if (isWord() && docBarAiEl) {
+    if (aiHeadEl.parentElement !== docBarAiEl) docBarAiEl.replaceChildren(aiHeadEl);
+  } else if (isExcel()) {
+    if (docBarAiEl) docBarAiEl.hidden = true;
+    if (aiHeadEl.parentElement !== excelFooterEl) excelFooterEl.append(aiHeadEl);
+  }
+}
+
 function renderAiDock() {
-  aiEl.hidden = aiOff();
-  if (!active || !docState || aiOff()) {
+  const off = !active || !docState || aiOff();
+  aiEl.hidden = off;
+  if (off) {
+    aiHeadEl.hidden = true;
+    aiHeadEl.replaceChildren();
+    if (docBarAiEl) docBarAiEl.hidden = true;
     aiEl.replaceChildren();
     return;
   }
@@ -7856,7 +7961,7 @@ function renderAiDock() {
   const prevSelStart = wasAskFocused ? prevAsk.selectionStart : null;
   const prevSelEnd = wasAskFocused ? prevAsk.selectionEnd : null;
 
-  const nodes = [];
+  mountAiHead();
   const scopeEl = h('div', { class: 'de-ai-scope', 'data-role': 'ai-scope' });
   fillAiScope(scopeEl);
 
@@ -7864,12 +7969,17 @@ function renderAiDock() {
     ? h('button', {
       type: 'button',
       class: 'de-btn de-primary',
-      disabled: loadingUnit,
+      disabled: loadingUnit || saving || resolvingIds.size > 0,
       onclick: () => openComposer(),
     }, iconEl('spark'), T.askAi)
     : null;
 
-  nodes.push(h('div', { class: 'de-ai-head' }, scopeEl, askBtn));
+  const showHead = Boolean(askBtn || scopeEl.childElementCount);
+  aiHeadEl.hidden = !showHead;
+  aiHeadEl.replaceChildren(scopeEl, ...(askBtn ? [askBtn] : []));
+  if (docBarAiEl && isWord()) docBarAiEl.hidden = !showHead;
+
+  const nodes = [];
   if (composer) nodes.push(renderComposer());
 
   const mine = (docState.requests || []).filter(requestMatchesCurrent);
@@ -7900,11 +8010,12 @@ function renderAiDock() {
 }
 
 function fillAiScope(container) {
-  const tid = activeTargetId();
+  const tid = !composer && isWritable() ? activeTargetId() : null;
   if (tid) {
+    const label = itemLabel(tid);
     container.replaceChildren(
-      h('span', { class: 'de-scope-chip' },
-        h('span', { text: itemLabel(tid) }),
+      h('span', { class: 'de-scope-chip', title: label },
+        h('span', { text: label }),
         h('button', {
           type: 'button',
           title: T.clearTarget,
@@ -7920,16 +8031,13 @@ function fillAiScope(container) {
         }),
       ),
     );
-  } else if (isWord()) {
-    // Nothing to name: the composer says which pages a request is about.
-    container.replaceChildren();
   } else {
-    container.replaceChildren(h('span', { text: T.noSelection(scopeText(askScopeId(), isExcel() ? excelAiRange() : currentRange)) }));
+    container.replaceChildren();
   }
 }
 
 function syncAiScope() {
-  const scopeEl = aiEl.querySelector('[data-role="ai-scope"]');
+  const scopeEl = aiHeadEl.querySelector('[data-role="ai-scope"]');
   if (scopeEl) fillAiScope(scopeEl);
 }
 
@@ -8227,6 +8335,8 @@ async function open(record, options) {
   els.empty.hidden = true;
   // Word pages zoom; a sheet does not.
   const pages = (record.editor || record.kind) === 'word';
+  document.body.classList.toggle('doc-word', pages);
+  document.body.classList.toggle('doc-excel', !pages);
   for (const el of [els.zoomOut, els.zoomFit, els.zoomIn]) el.hidden = !pages;
   if (editorPane) editorPane.hidden = true;
   undoBtn.hidden = false;
@@ -8344,11 +8454,21 @@ function close() {
 
   root.hidden = true;
   root.classList.remove('de-word', 'de-excel', 'de-readonly');
-  toolbarEl.replaceChildren();
+  document.body.classList.remove('doc-word', 'doc-excel');
+  toolbarEl.hidden = true;
+  toolbarEl.classList.remove('has-drafts');
+  toolbarActionsEl.replaceChildren();
   wordBarEl.hidden = true;
+  excelFmtBarEl.hidden = true;
   excelBarEl.hidden = true;
+  excelFooterEl.hidden = true;
+  excelRangeSlotEl.hidden = true;
   sheetTabsEl.hidden = true;
   sheetTabsEl.replaceChildren();
+  aiHeadEl.hidden = true;
+  aiHeadEl.replaceChildren();
+  if (docBarMetaEl) { docBarMetaEl.hidden = true; docBarMetaEl.replaceChildren(); }
+  if (docBarAiEl) { docBarAiEl.hidden = true; docBarAiEl.replaceChildren(); }
   clearPages();
   bannersEl.replaceChildren();
   workspaceEl.replaceChildren();

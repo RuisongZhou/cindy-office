@@ -45,26 +45,28 @@ body{
 }
 
 /* ---- top & bottom toolbars ---- */
-.bar{display:flex;align-items:center;gap:4px;padding:7px 10px;min-width:0;flex-shrink:0;background:var(--bg)}
-.bar.top{padding:7px 10px;gap:6px;min-height:42px}
+.bar{display:flex;align-items:center;gap:4px;padding:4px 8px;min-width:0;flex-shrink:0;background:var(--bg)}
+.bar.top{padding:4px 8px;gap:5px;min-height:36px}
+.bar.bottom{padding:4px 8px;gap:4px;min-height:36px}
 .top-sep{width:1px;height:14px;background:var(--line);flex-shrink:0;margin:0 1px}
 #browse[hidden]+.top-sep{display:none}
 .doc-title-wrap{display:flex;align-items:center;gap:6px;flex:1;min-width:0}
 .doc-kind{
-  flex:0 0 20px;height:20px;border-radius:5px;
+  flex:0 0 18px;height:18px;border-radius:4px;
   display:grid;place-items:center;
-  font-size:10.5px;font-weight:700;letter-spacing:-.01em;line-height:1;
+  font-size:10px;font-weight:700;letter-spacing:-.01em;line-height:1;
   user-select:none;
 }
 .doc-kind[hidden]{display:none}
 .doc-kind.ppt{color:light-dark(#c44924,#f28b6b);background:color-mix(in srgb,#d24726 14%,var(--bg))}
 .doc-kind.word{color:light-dark(#2557b4,#76a6ff);background:color-mix(in srgb,#2b5cb8 14%,var(--bg))}
 .doc-kind.excel{color:light-dark(#1d6f42,#54c788);background:color-mix(in srgb,#21754a 14%,var(--bg))}
-.doc-kind.pdf{font-size:8px;letter-spacing:.01em;color:light-dark(#b92d1b,#f27c6d);background:color-mix(in srgb,#c4321f 14%,var(--bg))}
+.doc-kind.pdf{font-size:7.5px;letter-spacing:.01em;color:light-dark(#b92d1b,#f27c6d);background:color-mix(in srgb,#c4321f 14%,var(--bg))}
 .top-actions{display:inline-flex;align-items:center;gap:2px;flex-shrink:0}
-.bar.top .icon{width:28px;height:28px;border-radius:7px}
-.bar-tools{display:inline-flex;align-items:center;gap:6px;flex-shrink:0}
-.bar-tools:not(:has(button:not([hidden]))){display:none}
+.bar.top .icon{width:26px;height:26px;border-radius:6px}
+.bar.bottom .icon{width:24px;height:24px;border-radius:6px}
+.bar-tools{display:inline-flex;align-items:center;gap:5px;flex-shrink:0}
+.bar-tools:not(:has(> :not([hidden]))){display:none}
 .zoom-group{display:inline-flex;align-items:center;gap:1px;flex-shrink:0}
 .zoom-group:not(:has(button:not([hidden]))){display:none}
 .spacer{flex:1;min-width:4px}
@@ -102,35 +104,35 @@ button.icon:hover:enabled{background:var(--hover);color:var(--fg)}
 .btn-ico{width:14px;height:14px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
 
 #docs{
-  flex:1;min-width:0;max-width:100%;height:28px;
+  flex:1;min-width:0;max-width:100%;height:26px;
   font-weight:600;font-size:13px;letter-spacing:-.01em;
   text-overflow:ellipsis;white-space:nowrap;overflow:hidden;
-  padding:0 22px 0 6px;border-radius:7px;border-color:transparent;
+  padding:0 20px 0 5px;border-radius:6px;border-color:transparent;
   appearance:none;-webkit-appearance:none;
   background-image:linear-gradient(45deg,transparent 50%,var(--muted) 50%),linear-gradient(135deg,var(--muted) 50%,transparent 50%);
-  background-position:calc(100% - 11px) 50%,calc(100% - 7px) 50%;
+  background-position:calc(100% - 10px) 50%,calc(100% - 6px) 50%;
   background-size:4px 4px;background-repeat:no-repeat;
 }
 #docs:disabled{opacity:1;cursor:default;background-color:transparent}
 #docs.single{pointer-events:none;background-image:none;padding:0 4px 0 2px}
-#zoomFit{min-width:52px;font-variant-numeric:tabular-nums;font-size:12.5px;border-color:transparent;border-radius:8px;padding:0 8px;color:var(--muted)}
+#zoomFit{height:24px;min-width:40px;font-variant-numeric:tabular-nums;font-size:12px;border-color:transparent;border-radius:6px;padding:0 6px;color:var(--muted)}
 #zoomFit:hover:enabled{color:var(--fg)}
-#pageSelect{max-width:168px;font-variant-numeric:tabular-nums;font-size:12.5px}
+#pageSelect{height:24px;max-width:148px;padding:0 6px;font-variant-numeric:tabular-nums;font-size:12px;border-radius:6px}
 .engine-badge{
   display:inline-flex;align-items:center;gap:4px;
-  height:22px;padding:0 7px 0 6px;
+  height:20px;padding:0 6px 0 5px;
   border-radius:999px;
   border:1px solid var(--line-subtle);
   background:var(--soft);
   color:var(--muted);
-  font-size:11.5px;font-weight:500;line-height:1;
+  font-size:11px;font-weight:500;line-height:1;
   white-space:nowrap;flex-shrink:0;
-  max-width:132px;overflow:hidden;
+  max-width:124px;overflow:hidden;
   user-select:none;
 }
 .engine-badge[hidden]{display:none}
 .engine-badge svg{
-  width:12px;height:12px;
+  width:11.5px;height:11.5px;
   stroke:currentColor;fill:none;
   stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round;
   flex-shrink:0;
@@ -146,53 +148,72 @@ button.icon:hover:enabled{background:var(--hover);color:var(--fg)}
   background:color-mix(in srgb,var(--accent) 10%,var(--bg));
   border-color:color-mix(in srgb,var(--accent) 24%,transparent);
 }
-body.deck .bar.bottom{flex-wrap:wrap;gap:5px 6px;padding:6px 10px}
+body.deck .bar.bottom{flex-wrap:wrap;gap:4px 6px;padding:4px 8px}
 body.deck #slideInd{order:-2;font-size:12px}
 body.deck #engineBadge{order:-1}
 body.deck .bar-tools{margin-left:auto}
 body.deck .bar.bottom .icon{width:24px;height:24px}
 body.deck #zoomFit{height:24px;min-width:38px;padding:0 5px;font-size:12px}
 body.deck #deckAsk{height:26px;padding:0 9px;font-size:12px;gap:4px}
+body.doc-word #engineBadge,body.doc-excel #engineBadge{display:none}
+body.doc-excel .bar.bottom{display:none}
+.doc-bar-meta{display:inline-flex;align-items:center;min-width:0;overflow:hidden;margin-left:2px}
+.doc-bar-meta[hidden]{display:none}
+.doc-bar-meta .de-unit-title{font-size:11px;font-weight:500;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.doc-bar-ai{display:inline-flex;align-items:center;gap:4px;flex-shrink:0;min-width:0}
+.doc-bar-ai[hidden]{display:none}
+body.doc-word .bar.bottom{flex-wrap:nowrap;gap:2px}
+body.doc-word .bar.bottom .icon{width:22px;height:22px}
+body.doc-word #zoomFit{min-width:32px;padding:0 4px}
+body.doc-word #pageSelect{flex-shrink:0;max-width:72px;padding:0 3px}
 button:focus-visible,select:focus-visible,#viewer:focus-visible,textarea:focus-visible,.sbody:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 
 /* ---- subtle read-only bar ---- */
 .meta{
-  padding:5px 12px;
+  padding:3px 10px;
   border-top:1px solid var(--line-subtle);
   background:color-mix(in srgb,var(--warn-color) 8%,var(--bg));
   color:color-mix(in srgb,var(--warn-color) 76%,var(--fg));
-  font-size:11.5px;line-height:1.4;
+  font-size:11px;line-height:1.35;
   overflow-wrap:anywhere;
 }
 .meta:empty{display:none}
-/* ---- where the open file's changes are saved ---- */
-.saveto{
-  display:flex;align-items:center;gap:6px;min-width:0;
-  padding:4px 8px 4px 12px;
+/* ---- slim unified strip: save target + cross-device collaboration ---- */
+.subbar{
+  display:flex;align-items:center;flex-wrap:wrap;gap:3px 8px;min-width:0;
+  padding:2px 8px;min-height:24px;
   border-top:1px solid var(--line-subtle);
   background:var(--soft);
-  color:var(--muted);font-size:11.5px;line-height:1.35;
+  color:var(--muted);font-size:11px;line-height:1.3;
+  flex-shrink:0;
+}
+.subbar:not(:has(> :not([hidden]))){display:none}
+.saveto{
+  display:flex;align-items:center;gap:4px;min-width:0;flex:1 1 120px;
+  padding:0;border:0;background:transparent;
+  color:var(--muted);font-size:11px;line-height:1.3;
 }
 .saveto[hidden]{display:none}
 .saveto-ico{
-  width:13px;height:13px;stroke:currentColor;fill:none;
+  width:12px;height:12px;stroke:currentColor;fill:none;
   stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round;
-  flex-shrink:0;opacity:.72;
+  flex-shrink:0;opacity:.68;
 }
-.saveto .saveto-name{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.saveto .saveto-name{flex:0 1 auto;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .saveto .saveto-btn{
-  height:22px;padding:0 7px;gap:4px;
-  border-radius:6px;border-color:transparent;
+  height:20px;padding:0 6px;gap:3px;
+  border-radius:5px;border-color:transparent;
   background:transparent;
-  font-size:11.5px;font-weight:500;color:var(--muted);
+  font-size:11px;font-weight:500;color:var(--muted);
   flex-shrink:0;
 }
 .saveto .saveto-btn:hover:enabled{background:var(--hover);color:var(--fg)}
 .saveto .saveto-btn svg{
-  width:12.5px;height:12.5px;stroke:currentColor;fill:none;
+  width:12px;height:12px;stroke:currentColor;fill:none;
   stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;
   flex-shrink:0;
 }
+@media (max-width:540px){.saveto .saveto-btn-label{display:none}.saveto .saveto-btn{padding:0 4px}}
 
 /* ---- main viewport ---- */
 #viewer{
@@ -482,11 +503,11 @@ del{background:var(--del);color:var(--del-fg);border-radius:3px;padding:0 2px}
 .empty .browse{margin-top:6px}
 
 /* ---- file picker: the task folder's Office files ---- */
-body.browsing .bar.top,body.browsing #viewer,body.browsing .bar:not(.top),body.browsing #editor,body.browsing .meta,body.browsing .saveto,body.browsing #thumbs,
+body.browsing .bar.top,body.browsing #viewer,body.browsing .bar:not(.top),body.browsing #editor,body.browsing .meta,body.browsing .subbar,body.browsing .saveto,body.browsing #thumbs,
 body.browsing #undo,body.browsing #export,body.browsing #refresh{display:none!important}
 .browse-back{
-  height:28px;padding:0 8px 0 5px;border-radius:7px;border-color:transparent;
-  color:var(--muted);flex-shrink:0;gap:3px;font-size:12.5px;font-weight:500;
+  height:26px;padding:0 7px 0 4px;border-radius:6px;border-color:transparent;
+  color:var(--muted);flex-shrink:0;gap:3px;font-size:12px;font-weight:500;
 }
 .browse-back:hover:enabled{background:var(--hover);color:var(--fg)}
 .browse-back.on{background:var(--active);color:var(--fg)}
@@ -709,8 +730,8 @@ body.browsing #undo,body.browsing #export,body.browsing #refresh{display:none!im
 
 /* ---- transient status bar (collapsed when empty) ---- */
 .status{
-  padding:7px 12px;
-  color:var(--muted);font-size:12.5px;line-height:1.4;
+  padding:4px 10px;
+  color:var(--muted);font-size:12px;line-height:1.35;
   overflow-wrap:anywhere;display:flex;gap:8px;align-items:center;
   border-top:1px solid var(--line-subtle);background:var(--bg);
   flex-shrink:0;
@@ -718,7 +739,7 @@ body.browsing #undo,body.browsing #export,body.browsing #refresh{display:none!im
 }
 .status:empty{display:none}
 .status.error{color:var(--danger);background:color-mix(in srgb,var(--danger) 7%,var(--bg))}
-.status button{height:26px;font-size:12px;padding:0 10px;margin-left:auto}
+.status button{height:22px;font-size:11.5px;padding:0 9px;margin-left:auto}
 
 /* ---- modal dialog ---- */
 .modal{
@@ -773,7 +794,8 @@ body.browsing #undo,body.browsing #export,body.browsing #refresh{display:none!im
   background-color:var(--msg-scrollbar-hover,rgb(127 127 127 / .55));
 }
 
-@media (max-width:340px){body:not(.deck) #zoomOut,body:not(.deck) #zoomIn{display:none}}
+@media (max-width:375px){body:not(.deck) #zoomOut,body:not(.deck) #zoomIn{display:none}}
+@media (max-width:390px){body.doc-word .doc-bar-meta{max-width:64px}}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
@@ -876,7 +898,7 @@ body.inline:not(.is-fullscreen){
 /* inline card grows with content and shows only the horizontal slide strip */
 html:has(body.inline),body.inline{height:auto}
 body.inline{display:block;overflow:visible}
-body.inline .bar.top,body.inline .meta,body.inline .saveto,body.inline.deck .bar:not(.top),body.inline #slideInd,body.inline #engineBadge,body.inline .bar-tools,body.inline #deckAsk,body.inline #zoomOut,body.inline #zoomIn,body.inline #zoomFit{display:none}
+body.inline .bar.top,body.inline .meta,body.inline .subbar,body.inline .saveto,body.inline.deck .bar:not(.top),body.inline #slideInd,body.inline #engineBadge,body.inline .bar-tools,body.inline #deckAsk,body.inline #zoomOut,body.inline #zoomIn,body.inline #zoomFit{display:none}
 body.inline #viewer{max-height:none;min-height:112px;overflow:visible;border-top:0;border-bottom:0}
 body.inline #stage{padding:10px}
 body.inline #editor,body.inline.deck #editor,body.inline.deck #slides{display:none}
@@ -1010,14 +1032,35 @@ html:has(body.is-fullscreen.can-expand){height:100%!important}
 .dialog.wide:has(.shape-conflict){max-height:95vh;overflow:auto}
 body.is-fullscreen.can-expand #slides .slide:last-child{min-height:60vh}
 
-.office-collaboration:not([hidden]) {display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:12px; color:var(--muted); padding:5px 10px; max-height:9em; overflow:auto; overflow-wrap:anywhere}
-.office-collaboration button,.office-collaboration select {font:inherit; max-width:100%; padding:3px 7px; border:1px solid var(--line); border-radius:6px; color:var(--fg); background:var(--bg); cursor:pointer}
-body.browsing .office-collaboration, body.inline .office-collaboration {display:none!important}
+.office-collaboration:not([hidden]) {
+  display:inline-flex; align-items:center; gap:4px; flex-wrap:wrap; flex-shrink:0;
+  margin-left:auto; font-size:11px; color:var(--muted); padding:0;
+  max-height:7em; overflow:auto; overflow-wrap:anywhere;
+}
+.office-collaboration.has-draft:not([hidden]) {
+  flex:1 0 100%; margin-left:0; padding:3px 6px; border-radius:6px;
+  background:var(--warn-bg); border:1px solid var(--warn-line); color:var(--fg);
+}
+.office-collaboration .oc-tag {
+  display:inline-flex; align-items:center; gap:4px; color:var(--muted); font-weight:500;
+}
+.office-collaboration .oc-dot {
+  width:6px; height:6px; border-radius:50%; background:var(--ok-color); flex-shrink:0;
+}
+.office-collaboration button,.office-collaboration select {
+  font:inherit; font-size:11px; height:20px; max-width:100%; padding:0 7px;
+  border:1px solid var(--line); border-radius:999px;
+  color:var(--fg); background:var(--bg); cursor:pointer;
+}
+.office-collaboration button:hover:enabled,.office-collaboration select:hover:enabled {
+  background:var(--hover);
+}
+.office-collaboration select { border-radius:6px; padding:0 6px; }
+body.browsing .subbar, body.inline .subbar, body.browsing .office-collaboration, body.inline .office-collaboration {display:none!important}
 
-
-
-/* Scoped styles for Word / Excel collaborative sidebar editor (#docEditor inside #viewer).
- * Uses only host CSS tokens from task.html / embedCss so light, dark, and custom themes match. */
+/* Scoped styles for Word / Excel collaborative sidebar editor (#docEditor inside #viewer)
+ * plus the shared bottom-bar AI trigger (.doc-bar-ai).
+ * Uses only host CSS tokens from task.html / embed.css so light, dark, and custom themes match. */
 
 #docEditor {
   position: relative;
@@ -1043,54 +1086,84 @@ body.browsing .office-collaboration, body.inline .office-collaboration {display:
   box-sizing: border-box;
 }
 
-/* ---- Top editor toolbar ---- */
+/* ---- Unified single-row editor ribbon (formatting + save actions) ---- */
 #docEditor .de-toolbar {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
-  padding: 8px 10px;
+  height: 34px;
+  padding: 0 8px;
   background: var(--bg);
   border-bottom: 1px solid var(--line-subtle);
   flex-shrink: 0;
   min-width: 0;
 }
 
-#docEditor .de-toolbar-info {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-width: 0;
-  flex: 1 1 120px;
+#docEditor .de-toolbar[hidden] {
+  display: none !important;
 }
 
-#docEditor .de-unit-title {
-  font-size: 12.5px;
-  font-weight: 600;
-  color: var(--fg);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+#docEditor .de-fmt-slot {
+  flex: 1 1 auto;
   min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  overscroll-behavior-x: contain;
+}
+
+#docEditor .de-fmt-slot::-webkit-scrollbar {
+  display: none;
+}
+
+#docEditor .de-fmt-slot.has-right {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+}
+
+#docEditor .de-fmt-slot.has-left {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 18px);
+  mask-image: linear-gradient(to right, transparent, #000 18px);
+}
+
+#docEditor .de-fmt-slot.has-left.has-right {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 18px, #000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 18px, #000 calc(100% - 18px), transparent);
 }
 
 #docEditor .de-toolbar-actions {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   flex-shrink: 0;
   margin-left: auto;
+  padding-left: 6px;
+  border-left: 1px solid transparent;
+  transition: border-color 0.14s var(--ease);
+}
+
+#docEditor .de-fmt-slot:is(.has-left, .has-right) + .de-toolbar-actions {
+  border-left-color: var(--line-subtle);
+}
+
+#docEditor .de-toolbar-actions:empty {
+  display: none;
 }
 
 #docEditor .de-dirty-pill {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  height: 22px;
-  padding: 0 8px;
+  gap: 4px;
+  height: 20px;
+  padding: 0 6px;
   border-radius: 999px;
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 500;
+  font-variant-numeric: tabular-nums;
   color: color-mix(in srgb, var(--warn-color) 82%, var(--fg));
   background: color-mix(in srgb, var(--warn-color) 14%, transparent);
   white-space: nowrap;
@@ -1098,26 +1171,41 @@ body.browsing .office-collaboration, body.inline .office-collaboration {display:
 
 #docEditor .de-dirty-pill::before {
   content: '';
-  width: 6px;
-  height: 6px;
+  width: 5.5px;
+  height: 5.5px;
   border-radius: 50%;
   background: var(--warn-color);
+  flex-shrink: 0;
 }
 
-/* ---- Buttons & inputs scoped to #docEditor ---- */
-#docEditor .de-btn {
+#docEditor .de-dirty-pill .de-dirty-num {
+  display: none;
+}
+
+@media (max-width: 520px) {
+  #docEditor .de-dirty-pill .de-dirty-txt {
+    display: none;
+  }
+  #docEditor .de-dirty-pill .de-dirty-num {
+    display: inline;
+  }
+}
+
+/* ---- Buttons & inputs scoped to #docEditor and .doc-bar-ai ---- */
+#docEditor .de-btn,
+.doc-bar-ai .de-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 4px;
-  height: 26px;
-  padding: 0 10px;
+  height: 24px;
+  padding: 0 8px;
   border-radius: 999px;
   border: 1px solid var(--line);
   background: transparent;
   color: var(--fg);
   font: inherit;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
   cursor: pointer;
   white-space: nowrap;
@@ -1125,40 +1213,55 @@ body.browsing .office-collaboration, body.inline .office-collaboration {display:
   transition: background-color 0.14s var(--ease), border-color 0.14s var(--ease), color 0.14s var(--ease), opacity 0.14s var(--ease);
 }
 
-#docEditor .de-btn:hover:enabled {
+#docEditor .de-btn:hover:enabled,
+.doc-bar-ai .de-btn:hover:enabled {
   background: var(--hover);
 }
 
-#docEditor .de-btn:disabled {
+#docEditor .de-btn:disabled,
+.doc-bar-ai .de-btn:disabled {
   opacity: 0.38;
   cursor: default;
 }
 
-#docEditor .de-btn.de-primary {
+#docEditor .de-btn.de-primary,
+.doc-bar-ai .de-btn.de-primary {
   background: var(--fg);
   color: var(--bg);
   border-color: transparent;
 }
 
-#docEditor .de-btn.de-primary:hover:enabled {
+#docEditor .de-btn.de-primary:hover:enabled,
+.doc-bar-ai .de-btn.de-primary:hover:enabled {
   background: color-mix(in srgb, var(--fg) 84%, var(--bg));
 }
 
-#docEditor .de-btn.de-ghost {
+#docEditor .de-toolbar-actions .de-btn.de-primary.has-drafts {
+  background: var(--accent);
+  color: #fff;
+}
+
+#docEditor .de-toolbar-actions .de-btn.de-primary.has-drafts:hover:enabled {
+  background: color-mix(in srgb, var(--accent) 86%, #000);
+}
+
+#docEditor .de-btn.de-ghost,
+.doc-bar-ai .de-btn.de-ghost {
   border-color: transparent;
   color: var(--muted);
 }
 
-#docEditor .de-btn.de-ghost:hover:enabled {
+#docEditor .de-btn.de-ghost:hover:enabled,
+.doc-bar-ai .de-btn.de-ghost:hover:enabled {
   background: var(--hover);
   color: var(--fg);
 }
 
 #docEditor .de-btn.de-icon {
-  width: 26px;
-  height: 26px;
+  width: 24px;
+  height: 24px;
   padding: 0;
-  border-radius: 7px;
+  border-radius: 6px;
   border-color: transparent;
   color: var(--muted);
 }
@@ -1168,12 +1271,13 @@ body.browsing .office-collaboration, body.inline .office-collaboration {display:
   color: var(--fg);
 }
 
-#docEditor .de-btn svg {
-  width: 14px;
-  height: 14px;
+#docEditor .de-btn svg,
+.doc-bar-ai .de-btn svg {
+  width: 13px;
+  height: 13px;
   stroke: currentColor;
   fill: none;
-  stroke-width: 1.8;
+  stroke-width: 1.85;
   stroke-linecap: round;
   stroke-linejoin: round;
   flex-shrink: 0;
@@ -1185,7 +1289,7 @@ body.browsing .office-collaboration, body.inline .office-collaboration {display:
   color: var(--fg);
   background: var(--bg);
   border: 1px solid var(--line);
-  border-radius: 8px;
+  border-radius: 7px;
   min-width: 0;
   transition: border-color 0.14s var(--ease), box-shadow 0.14s var(--ease), background-color 0.14s var(--ease);
 }
@@ -1203,40 +1307,47 @@ body.browsing .office-collaboration, body.inline .office-collaboration {display:
   cursor: default;
 }
 
-/* ---- Word formatting bar ---- */
-#docEditor .de-word-bar {
-  display: flex;
+/* ---- Inline Word & Excel formatting controls inside .de-toolbar ---- */
+#docEditor .de-word-bar,
+#docEditor .de-excel-fmt {
+  display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 5px 10px;
-  background: var(--bg);
-  border-bottom: 1px solid var(--line-subtle);
+  flex-wrap: nowrap;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: transparent;
   flex-shrink: 0;
   min-width: 0;
+}
+
+#docEditor .de-word-bar[hidden],
+#docEditor .de-excel-fmt[hidden] {
+  display: none !important;
 }
 
 /* Drawn chevron with a reserved right gutter: the native arrow overlapped long font names. */
 #docEditor .de-fmt-select {
   -webkit-appearance: none;
   appearance: none;
-  height: 26px;
-  padding: 0 22px 0 8px;
+  height: 24px;
+  padding: 0 18px 0 6px;
   border: 1px solid var(--line);
-  border-radius: 6px;
+  border-radius: 5px;
   background-color: var(--bg);
   background-image:
     linear-gradient(45deg, transparent 50%, var(--muted) 50%),
     linear-gradient(135deg, var(--muted) 50%, transparent 50%);
-  background-position: calc(100% - 12px) 50%, calc(100% - 8px) 50%;
-  background-size: 4px 4px;
+  background-position: calc(100% - 10px) 50%, calc(100% - 6px) 50%;
+  background-size: 3.5px 3.5px;
   background-repeat: no-repeat;
   color: var(--fg);
   font: inherit;
-  font-size: 12px;
-  line-height: 24px;
+  font-size: 11.5px;
+  line-height: 22px;
   cursor: pointer;
   min-width: 0;
+  flex-shrink: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1252,18 +1363,26 @@ body.browsing .office-collaboration, body.inline .office-collaboration {display:
 }
 
 #docEditor .de-fmt-font {
-  width: 144px;
-  max-width: 100%;
+  width: clamp(74px, 22vw, 126px);
 }
 
 #docEditor .de-fmt-size {
-  width: 92px;
+  width: 64px;
   font-variant-numeric: tabular-nums;
+}
+
+@media (max-width: 390px) {
+  #docEditor .de-fmt-font {
+    width: 72px;
+  }
+  #docEditor .de-fmt-size {
+    width: 56px;
+  }
 }
 
 #docEditor .de-fmt-sep {
   width: 1px;
-  height: 16px;
+  height: 14px;
   background: var(--line);
   margin: 0 2px;
   flex-shrink: 0;
@@ -1273,15 +1392,15 @@ body.browsing .office-collaboration, body.inline .office-collaboration {display:
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 26px;
-  height: 26px;
-  padding: 0 6px;
-  border-radius: 6px;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 4px;
+  border-radius: 5px;
   border: 1px solid transparent;
   background: transparent;
   color: var(--fg);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 500;
   cursor: pointer;
   flex-shrink: 0;
@@ -1304,55 +1423,58 @@ body.browsing .office-collaboration, body.inline .office-collaboration {display:
 }
 
 #docEditor .de-fmt-b { font-weight: 700; }
-#docEditor .de-fmt-i { font-style: italic; font-family: Georgia, "Times New Roman", serif; font-size: 13.5px; }
+#docEditor .de-fmt-i { font-style: italic; font-family: Georgia, "Times New Roman", serif; font-size: 13px; }
 #docEditor .de-fmt-u { text-decoration: underline; text-underline-offset: 2px; }
-#docEditor .de-fmt-sz { font-size: 11.5px; font-weight: 600; letter-spacing: -0.02em; }
+#docEditor .de-fmt-sz { font-size: 11px; font-weight: 600; letter-spacing: -0.02em; }
 #docEditor .de-fmt-btn svg {
-  width: 14px;
-  height: 14px;
+  width: 13.5px;
+  height: 13.5px;
   stroke: currentColor;
   fill: none;
   stroke-width: 1.8;
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-#docEditor .de-excel-fmt {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding-bottom: 5px;
-  border-bottom: 1px solid var(--line-subtle);
-}
 
 /* Word / Excel editor: range and formula bar, banners, workspace and the Word paragraph list. */
 
-/* ---- Excel formula bar & optional range pan strip ---- */
+/* ---- Slim single-row Excel formula bar ---- */
 #docEditor .de-excel-bar {
   display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding: 6px 10px;
+  align-items: center;
+  height: 30px;
+  padding: 0 8px;
   background: var(--bg);
   border-bottom: 1px solid var(--line-subtle);
   flex-shrink: 0;
 }
 
-#docEditor .de-formula-row,
-#docEditor .de-range-bar {
+#docEditor .de-formula-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  width: 100%;
   min-width: 0;
 }
 
+#docEditor .de-range-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+
+#docEditor .de-range-bar[hidden] {
+  display: none !important;
+}
+
 #docEditor .de-name-box {
-  width: 72px;
-  height: 26px;
-  padding: 0 6px;
+  width: 58px;
+  height: 22px;
+  padding: 0 5px;
   border-radius: 5px;
   text-align: center;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 600;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   text-transform: uppercase;
@@ -1360,49 +1482,56 @@ body.browsing .office-collaboration, body.inline .office-collaboration {display:
 }
 
 #docEditor .de-fx-tag {
-  font: italic 600 13px Georgia, "Times New Roman", serif;
+  font: italic 600 12.5px Georgia, "Times New Roman", serif;
   color: var(--muted);
-  padding: 0 2px;
+  padding: 0 1px;
   user-select: none;
   flex-shrink: 0;
 }
 
 #docEditor .de-fx-tag.is-formula {
-  color: #217346;
+  color: light-dark(#1d6f42, #54c788);
 }
 
 #docEditor .de-formula-input {
   flex: 1;
-  height: 26px;
-  padding: 0 8px;
+  height: 22px;
+  padding: 0 7px;
   border-radius: 5px;
-  font-size: 12.5px;
+  font-size: 12px;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
 #docEditor .de-nav-group {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 7px;
+  gap: 1px;
+  padding: 1px;
+  border-radius: 6px;
   background: var(--soft);
   border: 1px solid var(--line-subtle);
   flex-shrink: 0;
 }
 
 #docEditor .de-nav-group .de-btn.de-icon {
-  width: 22px;
-  height: 20px;
-  border-radius: 5px;
+  width: 20px;
+  height: 18px;
+  border-radius: 4px;
 }
 
 #docEditor .de-range-meta {
-  font-size: 11.5px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
   color: var(--muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+@media (max-width: 480px) {
+  #docEditor .de-range-meta {
+    display: none;
+  }
 }
 
 #docEditor .de-lock-tag {
@@ -1419,8 +1548,8 @@ body.browsing .office-collaboration, body.inline .office-collaboration {display:
 #docEditor .de-banners {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px 10px 0;
+  gap: 5px;
+  padding: 6px 8px 0;
   flex-shrink: 0;
 }
 
@@ -1518,10 +1647,10 @@ body.browsing .office-collaboration, body.inline .office-collaboration {display:
 #docEditor .de-desk {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   width: max-content;
   min-width: 100%;
-  padding: 14px 10px 24px;
+  padding: 10px 10px 18px;
   min-height: 100%;
   box-sizing: border-box;
 }
@@ -2058,30 +2187,61 @@ body.browsing .office-collaboration, body.inline .office-collaboration {display:
   outline: none;
 }
 
-/* ---- Bottom Excel sheet tab bar ---- */
-#docEditor .de-sheet-tabs {
+/* ---- Unified Excel bottom footer (sheet tabs + optional range pager + AI action) ---- */
+#docEditor .de-excel-footer {
   display: flex;
   align-items: stretch;
-  gap: 2px;
-  padding: 0 8px;
-  height: 30px;
-  background: var(--soft);
+  height: 36px;
+  background: var(--bg);
   border-top: 1px solid var(--line);
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+#docEditor .de-excel-footer[hidden] {
+  display: none !important;
+}
+
+#docEditor .de-sheet-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: stretch;
+  gap: 1px;
+  padding: 0 4px;
+  background: var(--soft);
   overflow-x: auto;
   overflow-y: hidden;
-  flex-shrink: 0;
   scrollbar-width: none;
+  overscroll-behavior-x: contain;
 }
 
 #docEditor .de-sheet-tabs::-webkit-scrollbar {
   display: none;
 }
 
+#docEditor .de-sheet-tabs.has-right {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+}
+
+#docEditor .de-sheet-tabs.has-left {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 18px);
+  mask-image: linear-gradient(to right, transparent, #000 18px);
+}
+
+#docEditor .de-sheet-tabs.has-left.has-right {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 18px, #000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 18px, #000 calc(100% - 18px), transparent);
+}
+
 #docEditor .de-sheet-tab {
   position: relative;
   display: inline-flex;
   align-items: center;
-  padding: 0 12px;
+  height: 100%;
+  padding: 0 11px;
   border: 0 !important;
   border-right: 1px solid var(--line-subtle) !important;
   border-radius: 0 !important;
@@ -2103,71 +2263,112 @@ body.browsing .office-collaboration, body.inline .office-collaboration {display:
 
 #docEditor .de-sheet-tab.is-active {
   background: var(--bg);
-  color: #217346;
+  color: light-dark(#1d6f42, #54c788);
   font-weight: 600;
-  box-shadow: inset 0 -2.5px 0 #217346;
+  box-shadow: inset 0 -2px 0 light-dark(#1d6f42, #54c788);
 }
 
-/* Word / Excel editor: AI dock, proposal diff, scrollbars and narrow sidebars. */
+#docEditor .de-excel-range-slot {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  border-left: 1px solid var(--line-subtle);
+  background: var(--bg);
+  flex-shrink: 0;
+}
 
-/* ---- Bottom AI collaboration dock ---- */
+#docEditor .de-excel-range-slot[hidden] {
+  display: none !important;
+}
+
+#docEditor .de-excel-footer .de-ai-head {
+  padding: 0 8px;
+  border-left: 1px solid var(--line-subtle);
+  background: var(--bg);
+  flex-shrink: 0;
+}
+
+/* Word / Excel editor: AI dock, bottom-bar AI trigger, proposal diff, scrollbars and narrow sidebars. */
+
+/* ---- Bottom AI collaboration dock (hidden completely when idle) ---- */
 #docEditor .de-ai {
   flex: none;
-  max-height: 46%;
+  max-height: 44%;
   overflow: auto;
   background: var(--bg);
   border-top: 1px solid var(--line);
-  padding: 8px 10px 10px;
+  padding: 8px 10px;
   display: flex;
   flex-direction: column;
   gap: 8px;
 }
 
-#docEditor .de-ai-head {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 28px;
-  flex-wrap: wrap;
-}
-
-#docEditor .de-ai-head:has(.de-ai-scope:empty):not(:has(button)) {
+#docEditor .de-ai:empty {
   display: none;
 }
 
-#docEditor .de-ai-scope {
+/* ---- Inline AI trigger & scope chip (in Word .bar.bottom or Excel .de-excel-footer) ---- */
+.de-ai-head {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 12px;
-  color: var(--muted);
   min-width: 0;
-  flex: 1 1 110px;
+  flex-shrink: 0;
 }
 
-#docEditor .de-scope-chip {
+.de-ai-head[hidden] {
+  display: none !important;
+}
+
+.de-ai-head .de-btn.de-primary {
+  height: 26px;
+  padding: 0 8px;
+  font-size: 12px;
+}
+
+.de-ai-scope {
   display: inline-flex;
   align-items: center;
   gap: 4px;
-  max-width: 100%;
-  padding: 2px 6px 2px 8px;
+  font-size: 11.5px;
+  color: var(--muted);
+  min-width: 0;
+}
+
+.de-ai-scope:empty {
+  display: none;
+}
+
+.de-scope-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 118px;
+  height: 22px;
+  padding: 0 4px 0 7px;
   border-radius: 999px;
   border: 1px solid var(--line);
   background: var(--soft);
   color: var(--fg);
-  font-size: 11.5px;
+  font-size: 11px;
   font-weight: 500;
+  line-height: 1;
 }
 
-#docEditor .de-scope-chip span {
+.de-card .de-scope-chip {
+  align-self: flex-start;
+  max-width: 100%;
+}
+
+.de-scope-chip span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-#docEditor .de-scope-chip button {
-  width: 16px;
-  height: 16px;
+.de-scope-chip button {
+  width: 15px;
+  height: 15px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -2176,13 +2377,24 @@ body.browsing .office-collaboration, body.inline .office-collaboration {display:
   display: inline-grid;
   place-items: center;
   cursor: pointer;
-  font-size: 13px;
+  font-size: 12.5px;
   line-height: 1;
+  flex-shrink: 0;
 }
 
-#docEditor .de-scope-chip button:hover {
+.de-scope-chip button:hover {
   background: var(--hover);
   color: var(--fg);
+}
+
+#docEditor .de-excel-footer .de-scope-chip {
+  max-width: 84px;
+}
+
+@media (max-width: 400px) {
+  .doc-bar-ai .de-scope-chip {
+    max-width: 78px;
+  }
 }
 
 #docEditor .de-requests {
@@ -2198,8 +2410,8 @@ body.browsing .office-collaboration, body.inline .office-collaboration {display:
 #docEditor .de-card {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px;
+  gap: 7px;
+  padding: 9px 10px;
   border-radius: 11px;
   border: 1px solid var(--line);
   background: var(--soft);
@@ -2228,11 +2440,20 @@ body.browsing .office-collaboration, body.inline .office-collaboration {display:
   white-space: nowrap;
 }
 
-#docEditor .de-card-head .de-spark {
+#docEditor .de-spark,
+.doc-bar-ai .de-spark {
   width: 14px;
   height: 14px;
-  color: var(--accent);
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.85;
+  stroke-linecap: round;
+  stroke-linejoin: round;
   flex-shrink: 0;
+}
+
+#docEditor .de-card-head .de-spark {
+  color: var(--accent);
 }
 
 #docEditor .de-spacer {
@@ -2277,8 +2498,8 @@ body.browsing .office-collaboration, body.inline .office-collaboration {display:
 
 #docEditor .de-ask-area {
   width: 100%;
-  min-height: 54px;
-  max-height: 140px;
+  min-height: 48px;
+  max-height: 132px;
   padding: 7px 9px;
   font-size: 12.5px;
   line-height: 1.45;
@@ -2330,7 +2551,7 @@ body.browsing .office-collaboration, body.inline .office-collaboration {display:
 
 #docEditor .de-fallback-box {
   width: 100%;
-  min-height: 72px;
+  min-height: 68px;
   padding: 7px 9px;
   font-size: 12px;
   line-height: 1.45;
@@ -2440,20 +2661,21 @@ body.browsing .office-collaboration, body.inline .office-collaboration {display:
 /* ---- Narrow sidebar refinements ---- */
 @media (max-width: 360px) {
   #docEditor .de-toolbar {
-    padding: 6px 8px;
+    padding: 0 6px;
+    gap: 4px;
   }
   #docEditor .de-excel-bar {
-    padding: 6px 8px;
-  }
-  #docEditor .de-word-list {
-    padding: 8px;
+    padding: 0 6px;
   }
   #docEditor .de-cell {
     width: 82px;
     min-width: 72px;
   }
   #docEditor .de-ai {
-    padding: 7px 8px 9px;
+    padding: 7px 8px;
+  }
+  #docEditor .de-excel-footer .de-ai-head {
+    padding: 0 6px;
   }
 }
 
@@ -2493,13 +2715,15 @@ body.browsing .office-collaboration, body.inline .office-collaboration {display:
   </div>
 </div>
 <div class="meta" id="meta"></div>
-<div class="saveto" id="saveTo" hidden>
-  <svg class="saveto-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
-  <span class="saveto-name" id="saveToName"></span>
-  <button class="saveto-btn" type="button" id="saveToReveal">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
-    <span class="saveto-btn-label" id="saveToRevealLabel"></span>
-  </button>
+<div class="subbar" id="subBar">
+  <div class="saveto" id="saveTo" hidden>
+    <svg class="saveto-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8M7 3v5h8"/></svg>
+    <span class="saveto-name" id="saveToName"></span>
+    <button class="saveto-btn" type="button" id="saveToReveal">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+      <span class="saveto-btn-label" id="saveToRevealLabel"></span>
+    </button>
+  </div>
 </div>
 <div id="browser" hidden></div>
 <div id="thumbs" hidden></div>
@@ -2521,6 +2745,7 @@ body.browsing .office-collaboration, body.inline .office-collaboration {display:
   <button class="icon" id="next" type="button" disabled>
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>
   </button>
+  <span class="doc-bar-meta" id="docBarMeta" hidden></span>
   <span class="spacer"></span>
   <span class="engine-badge" id="engineBadge" hidden></span>
   <span class="bar-tools">
@@ -2534,6 +2759,7 @@ body.browsing .office-collaboration, body.inline .office-collaboration {display:
       </button>
     </span>
     <button class="small primary" id="deckAsk" type="button" hidden></button>
+    <span class="doc-bar-ai" id="docBarAi" hidden></span>
   </span>
 </div>
 <div id="editor" hidden></div>
@@ -2768,6 +2994,8 @@ window.OfficeEmbed = (() => { let resolve; const ready = new Promise((r) => { re
     el.hidden = false;
     el.className = `doc-kind ${badge.cls}`;
     el.textContent = badge.text;
+    const engine = describeEngine(d);
+    el.title = engine ? engine.tip : '';
   }
 
   // ------------------------------------------------------------------ engine status badge
@@ -4206,9 +4434,11 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
   function renderPanel(info) {
     const docId = info.docId;
     bar.hidden = false;
+    bar.classList.remove('has-draft');
     if (info.saveTo.remote) {
       const draft = info.saveTo.draft;
       if (draft) {
+        bar.classList.add('has-draft');
         const recover = async op => {
           if (current !== docId || shownDraft !== draft.opId) return;
           if (P.hooks.leave && !await P.hooks.leave()) return;
@@ -4219,8 +4449,14 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
         if (draft.retry) bar.append(button(zh() ? '按原版本重试' : 'Retry original save', () => recover('retry-draft')));
         bar.append(button(zh() ? '清除本机草稿' : 'Delete local draft', () => recover('discard-draft')));
       }
-      bar.append(zh() ? '伙伴文档 · 自动保存' : 'Partner document · AutoSave',
-        button(zh() ? '从列表移除' : 'Hide', () => leave('hide')),
+      const tag = document.createElement('span');
+      tag.className = 'oc-tag';
+      const dot = document.createElement('span');
+      dot.className = 'oc-dot';
+      dot.setAttribute('aria-hidden', 'true');
+      tag.append(dot, zh() ? '伙伴自动保存' : 'Partner AutoSave');
+      bar.append(tag,
+        button(zh() ? '隐藏' : 'Hide', () => leave('hide')),
         button(zh() ? '停止协作' : 'Stop sharing', () => leave('stop')));
       async function leave(op) {
         if (P.hooks.leave && !await P.hooks.leave()) return;
@@ -4229,7 +4465,7 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
       }
       return;
     }
-    bar.append(button(zh() ? '交给伙伴修改' : 'Choose a partner computer', async () => {
+    const partnerBtn = button(zh() ? '交给伙伴修改' : 'Partner edit', async () => {
       const { devices } = await P.ask('peers');
       if (current !== docId) return;
       if (!devices.length) throw new Error(zh() ? '没有可用的同账号电脑。' : 'No available computers on this account.');
@@ -4238,10 +4474,12 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
       picker.setAttribute('aria-label', zh() ? '改稿电脑' : 'Review computer');
       picker.add(new Option(zh() ? '本机任务' : 'Local task', ''));
       for (const d of devices) picker.add(new Option(d.deviceName + ' · ' + d.deviceId.slice(-6), d.deviceId));
-      picker.onchange = () => P.setStatus(picker.value ? (zh() ? '选中内容，点击「请 AI 修改」并输入要求。' : 'Select content and ask the AI for a change.') : '');
+      picker.onchange = () => P.setStatus(picker.value ? (zh() ? '选中内容，点击「AI 修改」并输入要求。' : 'Select content and click Ask AI.') : '');
       bar.append(picker);
       picker.focus();
-    }));
+    });
+    partnerBtn.title = zh() ? '选择另一台同账号电脑协作修改此文件' : 'Choose a partner computer on this account to review edits';
+    bar.append(partnerBtn);
   }
   async function poll() {
     clearTimeout(timer);
@@ -4267,7 +4505,7 @@ window.createRemotePptTransport = (request, expired, currentDocId = () => undefi
       if (info?.docId === current && shownDraft === info?.saveTo?.draft?.opId) return;
       shownDraft = info?.saveTo?.draft?.opId;
       clearTimeout(timer); current = info?.docId; picker = null;
-      bar.hidden = true; bar.replaceChildren();
+      bar.hidden = true; bar.classList.remove('has-draft'); bar.replaceChildren();
       if (!current || P.embed.task) return;
       if (P.embed.panel) renderPanel(info);
       else poll();
@@ -6662,14 +6900,62 @@ const autoGrow = (area, maxH) => {
 // Root container inside #viewer (all CSS is scoped to #docEditor).
 const root = h('div', { id: 'docEditor', hidden: true });
 const toolbarEl = h('div', { class: 'de-toolbar' });
+const fmtSlotEl = h('div', { class: 'de-fmt-slot' });
 const wordBarEl = h('div', { class: 'de-word-bar', hidden: true });
+const excelFmtBarEl = h('div', { class: 'de-excel-fmt', hidden: true });
+const toolbarActionsEl = h('div', { class: 'de-toolbar-actions' });
+fmtSlotEl.append(wordBarEl, excelFmtBarEl);
+toolbarEl.append(fmtSlotEl, toolbarActionsEl);
+
 const excelBarEl = h('div', { class: 'de-excel-bar', hidden: true });
 const bannersEl = h('div', { class: 'de-banners' });
 const workspaceEl = h('div', { class: 'de-workspace' });
-const sheetTabsEl = h('div', { class: 'de-sheet-tabs', hidden: true });
 const aiEl = h('div', { class: 'de-ai' });
-root.append(toolbarEl, wordBarEl, excelBarEl, bannersEl, workspaceEl, sheetTabsEl, aiEl);
+const excelFooterEl = h('div', { class: 'de-excel-footer', hidden: true });
+const sheetTabsEl = h('div', { class: 'de-sheet-tabs', hidden: true });
+const excelRangeSlotEl = h('div', { class: 'de-excel-range-slot', hidden: true });
+const aiHeadEl = h('div', { class: 'de-ai-head', hidden: true });
+excelFooterEl.append(sheetTabsEl, excelRangeSlotEl);
+root.append(toolbarEl, excelBarEl, bannersEl, workspaceEl, aiEl, excelFooterEl);
 els.viewer.append(root);
+
+const docBarMetaEl = document.getElementById('docBarMeta');
+const docBarAiEl = document.getElementById('docBarAi');
+
+function updateScrollFade(el) {
+  if (!el) return;
+  const max = el.scrollWidth - el.clientWidth;
+  el.classList.toggle('has-left', max > 2 && el.scrollLeft > 2);
+  el.classList.toggle('has-right', max > 2 && el.scrollLeft < max - 2);
+}
+
+function syncOverflowFades() {
+  requestAnimationFrame(() => {
+    updateScrollFade(fmtSlotEl);
+    updateScrollFade(sheetTabsEl);
+  });
+}
+
+function wireHorizontalScroll(el) {
+  el.addEventListener('wheel', (e) => {
+    if (el.scrollWidth <= el.clientWidth + 1) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      el.scrollLeft += e.deltaY;
+      e.preventDefault();
+    }
+  }, { passive: false });
+  el.addEventListener('scroll', () => updateScrollFade(el), { passive: true });
+}
+wireHorizontalScroll(fmtSlotEl);
+wireHorizontalScroll(sheetTabsEl);
+if (typeof ResizeObserver === 'function') {
+  const fadeObserver = new ResizeObserver(() => {
+    updateScrollFade(fmtSlotEl);
+    updateScrollFade(sheetTabsEl);
+  });
+  fadeObserver.observe(fmtSlotEl);
+  fadeObserver.observe(sheetTabsEl);
+}
 
 // ------------------------------------------------------------------ state
 let active = false;
@@ -6717,7 +7003,6 @@ let wordGrowBtn = null;
 let wordShrinkBtn = null;
 
 // References to live Excel formatting & formula bar elements to avoid clobbering focus on updates.
-let excelFmtBarEl = null;
 let excelFontSelectEl = null;
 let excelSizeSelectEl = null;
 let excelGrowBtn = null;
@@ -8242,9 +8527,14 @@ function syncExcelFormatBar() {
 function renderExcelBar() {
   if (!isExcel()) {
     excelBarEl.hidden = true;
+    excelFmtBarEl.hidden = true;
+    excelRangeSlotEl.hidden = true;
+    excelFooterEl.hidden = true;
     return;
   }
   excelBarEl.hidden = false;
+  excelFmtBarEl.hidden = !isWritable();
+  excelFooterEl.hidden = false;
 
   const langKey = P.lang;
   if (excelBarEl.dataset.lang !== langKey || !formulaInputEl) {
@@ -8380,7 +8670,7 @@ function renderExcelBar() {
       center: mkExcelBtn('', iconEl('alignCenter'), 'align', 'center', T.fmtAlignCenter),
       right: mkExcelBtn('', iconEl('alignRight'), 'align', 'right', T.fmtAlignRight),
     };
-    excelFmtBarEl = h('div', { class: 'de-excel-fmt' },
+    excelFmtBarEl.replaceChildren(
       excelFontSelectEl,
       excelSizeSelectEl,
       excelGrowBtn,
@@ -8396,13 +8686,13 @@ function renderExcelBar() {
     );
 
     excelBarEl.replaceChildren(
-      excelFmtBarEl,
       h('div', { class: 'de-formula-row' }, cellAddrEl, fxTagEl, formulaInputEl, lockTagEl),
-      rangeBarEl,
     );
+    excelRangeSlotEl.replaceChildren(rangeBarEl);
   }
 
   syncExcelFormulaBar();
+  syncOverflowFades();
 }
 
 function syncExcelFormulaBar() {
@@ -8416,11 +8706,14 @@ function syncExcelFormulaBar() {
     || (used && (used.cols > end.col || used.rows > end.row)),
   );
   if (rangeBarEl) {
+    excelRangeSlotEl.hidden = !overflows;
     rangeBarEl.hidden = !overflows;
     if (overflows && rangeMetaEl) {
-      rangeMetaEl.textContent = used
+      const full = used
         ? T.sheetExtent(curRange, Math.max(used.cols, end.col), Math.max(used.rows, end.row))
         : curRange;
+      rangeMetaEl.textContent = curRange;
+      rangeMetaEl.title = full;
     }
   }
   navButtons.left.disabled = loadingUnit || start.col <= 1;
@@ -8445,8 +8738,15 @@ function syncExcelFormulaBar() {
 
 function renderExcelSheetTabs() {
   const units = (docState && docState.units) || [];
-  if (!isExcel() || !units.length) {
+  if (!isExcel()) {
+    excelFooterEl.hidden = true;
     sheetTabsEl.hidden = true;
+    return;
+  }
+  excelFooterEl.hidden = false;
+  if (!units.length) {
+    sheetTabsEl.hidden = true;
+    sheetTabsEl.replaceChildren();
     return;
   }
   sheetTabsEl.hidden = false;
@@ -8459,6 +8759,7 @@ function renderExcelSheetTabs() {
       onclick: () => navigateUnit(u.id, sheetRanges.get(u.id), { remember: true }),
     })),
   );
+  syncOverflowFades();
 }
 
 // ------------------------------------------------------------------ Excel Spreadsheet Grid
@@ -9859,6 +10160,7 @@ function renderWordFormatBar() {
   wordUnderlineBtn.title = `${T.fmtUnderline} (${MOD_KEY}U)`;
   wordUnderlineBtn.setAttribute('aria-label', T.fmtUnderline);
   syncWordFormatBar();
+  syncOverflowFades();
 }
 
 function syncWordFormatBar() {
@@ -10197,9 +10499,13 @@ function renderAll(opts) {
   if (!active) return;
   const options = opts || {};
   syncLang();
-  root.classList.toggle('de-word', isWord());
-  root.classList.toggle('de-excel', isExcel());
+  const word = isWord();
+  const excel = isExcel();
+  root.classList.toggle('de-word', word);
+  root.classList.toggle('de-excel', excel);
   root.classList.toggle('de-readonly', !isWritable());
+  document.body.classList.toggle('doc-word', word);
+  document.body.classList.toggle('doc-excel', excel);
   P.renderChrome();
   renderToolbar();
   renderWordFormatBar();
@@ -10214,23 +10520,34 @@ function renderAll(opts) {
 
 function renderToolbar() {
   if (!active) return;
-  const u = unitById(currentUnitId);
-  // Word names its paper and page count.
-  const label = isWord() ? paperLabel() : (currentUnit && currentUnit.label) || (u && u.label) || '';
+  const word = isWord();
   const dirtyCount = dirtyItemCount();
+  const writable = isWritable();
 
-  const info = h('div', { class: 'de-toolbar-info' },
-    h('span', {
-      class: 'de-unit-title',
-      text: label,
-      title: docState && docState.editing ? `${label} · ${T.editedCopyTip(docState.editing)}` : label,
-    }),
-  );
+  if (docBarMetaEl) {
+    if (word) {
+      const label = paperLabel();
+      docBarMetaEl.hidden = false;
+      docBarMetaEl.replaceChildren(h('span', {
+        class: 'de-unit-title',
+        text: label,
+        title: docState && docState.editing ? `${label} · ${T.editedCopyTip(docState.editing)}` : label,
+      }));
+    } else {
+      docBarMetaEl.hidden = true;
+      docBarMetaEl.replaceChildren();
+    }
+  }
 
-  const actions = h('div', { class: 'de-toolbar-actions' });
+  toolbarEl.hidden = !writable && dirtyCount === 0;
+  toolbarEl.classList.toggle('has-drafts', dirtyCount > 0);
+  const actions = [];
   if (dirtyCount > 0) {
-    actions.append(
-      h('span', { class: 'de-dirty-pill', text: T.unsaved(dirtyCount) }),
+    actions.push(
+      h('span', { class: 'de-dirty-pill', title: T.unsaved(dirtyCount) },
+        h('span', { class: 'de-dirty-num', text: String(dirtyCount) }),
+        h('span', { class: 'de-dirty-txt', text: T.unsaved(dirtyCount) }),
+      ),
       h('button', {
         type: 'button',
         class: 'de-btn de-ghost',
@@ -10240,16 +10557,17 @@ function renderToolbar() {
       }),
     );
   }
-  if (isWritable()) {
-    actions.append(h('button', {
+  if (writable) {
+    actions.push(h('button', {
       type: 'button',
-      class: 'de-btn de-primary',
+      class: `de-btn de-primary${dirtyCount > 0 ? ' has-drafts' : ''}`,
       disabled: saving || loadingUnit || dirtyCount === 0,
       title: `${T.save} (${SAVE_SHORTCUT})`,
       onclick: () => saveEdits({ announceNoop: true }),
     }, iconEl('save'), saving ? T.saving : T.save));
   }
-  toolbarEl.replaceChildren(info, actions);
+  toolbarActionsEl.replaceChildren(...actions);
+  syncOverflowFades();
 }
 
 function paperLabel() {
@@ -10384,9 +10702,22 @@ function syncWorkspaceMarks() {
 // these files share their variables.
 
 // ------------------------------------------------------------------ AI collaboration dock
+function mountAiHead() {
+  if (isWord() && docBarAiEl) {
+    if (aiHeadEl.parentElement !== docBarAiEl) docBarAiEl.replaceChildren(aiHeadEl);
+  } else if (isExcel()) {
+    if (docBarAiEl) docBarAiEl.hidden = true;
+    if (aiHeadEl.parentElement !== excelFooterEl) excelFooterEl.append(aiHeadEl);
+  }
+}
+
 function renderAiDock() {
-  aiEl.hidden = aiOff();
-  if (!active || !docState || aiOff()) {
+  const off = !active || !docState || aiOff();
+  aiEl.hidden = off;
+  if (off) {
+    aiHeadEl.hidden = true;
+    aiHeadEl.replaceChildren();
+    if (docBarAiEl) docBarAiEl.hidden = true;
     aiEl.replaceChildren();
     return;
   }
@@ -10397,7 +10728,7 @@ function renderAiDock() {
   const prevSelStart = wasAskFocused ? prevAsk.selectionStart : null;
   const prevSelEnd = wasAskFocused ? prevAsk.selectionEnd : null;
 
-  const nodes = [];
+  mountAiHead();
   const scopeEl = h('div', { class: 'de-ai-scope', 'data-role': 'ai-scope' });
   fillAiScope(scopeEl);
 
@@ -10405,12 +10736,17 @@ function renderAiDock() {
     ? h('button', {
       type: 'button',
       class: 'de-btn de-primary',
-      disabled: loadingUnit,
+      disabled: loadingUnit || saving || resolvingIds.size > 0,
       onclick: () => openComposer(),
     }, iconEl('spark'), T.askAi)
     : null;
 
-  nodes.push(h('div', { class: 'de-ai-head' }, scopeEl, askBtn));
+  const showHead = Boolean(askBtn || scopeEl.childElementCount);
+  aiHeadEl.hidden = !showHead;
+  aiHeadEl.replaceChildren(scopeEl, ...(askBtn ? [askBtn] : []));
+  if (docBarAiEl && isWord()) docBarAiEl.hidden = !showHead;
+
+  const nodes = [];
   if (composer) nodes.push(renderComposer());
 
   const mine = (docState.requests || []).filter(requestMatchesCurrent);
@@ -10441,11 +10777,12 @@ function renderAiDock() {
 }
 
 function fillAiScope(container) {
-  const tid = activeTargetId();
+  const tid = !composer && isWritable() ? activeTargetId() : null;
   if (tid) {
+    const label = itemLabel(tid);
     container.replaceChildren(
-      h('span', { class: 'de-scope-chip' },
-        h('span', { text: itemLabel(tid) }),
+      h('span', { class: 'de-scope-chip', title: label },
+        h('span', { text: label }),
         h('button', {
           type: 'button',
           title: T.clearTarget,
@@ -10461,16 +10798,13 @@ function fillAiScope(container) {
         }),
       ),
     );
-  } else if (isWord()) {
-    // Nothing to name: the composer says which pages a request is about.
-    container.replaceChildren();
   } else {
-    container.replaceChildren(h('span', { text: T.noSelection(scopeText(askScopeId(), isExcel() ? excelAiRange() : currentRange)) }));
+    container.replaceChildren();
   }
 }
 
 function syncAiScope() {
-  const scopeEl = aiEl.querySelector('[data-role="ai-scope"]');
+  const scopeEl = aiHeadEl.querySelector('[data-role="ai-scope"]');
   if (scopeEl) fillAiScope(scopeEl);
 }
 
@@ -10768,6 +11102,8 @@ async function open(record, options) {
   els.empty.hidden = true;
   // Word pages zoom; a sheet does not.
   const pages = (record.editor || record.kind) === 'word';
+  document.body.classList.toggle('doc-word', pages);
+  document.body.classList.toggle('doc-excel', !pages);
   for (const el of [els.zoomOut, els.zoomFit, els.zoomIn]) el.hidden = !pages;
   if (editorPane) editorPane.hidden = true;
   undoBtn.hidden = false;
@@ -10885,11 +11221,21 @@ function close() {
 
   root.hidden = true;
   root.classList.remove('de-word', 'de-excel', 'de-readonly');
-  toolbarEl.replaceChildren();
+  document.body.classList.remove('doc-word', 'doc-excel');
+  toolbarEl.hidden = true;
+  toolbarEl.classList.remove('has-drafts');
+  toolbarActionsEl.replaceChildren();
   wordBarEl.hidden = true;
+  excelFmtBarEl.hidden = true;
   excelBarEl.hidden = true;
+  excelFooterEl.hidden = true;
+  excelRangeSlotEl.hidden = true;
   sheetTabsEl.hidden = true;
   sheetTabsEl.replaceChildren();
+  aiHeadEl.hidden = true;
+  aiHeadEl.replaceChildren();
+  if (docBarMetaEl) { docBarMetaEl.hidden = true; docBarMetaEl.replaceChildren(); }
+  if (docBarAiEl) { docBarAiEl.hidden = true; docBarAiEl.replaceChildren(); }
   clearPages();
   bannersEl.replaceChildren();
   workspaceEl.replaceChildren();

@@ -273,30 +273,61 @@
   outline: none;
 }
 
-/* ---- Bottom Excel sheet tab bar ---- */
-#docEditor .de-sheet-tabs {
+/* ---- Unified Excel bottom footer (sheet tabs + optional range pager + AI action) ---- */
+#docEditor .de-excel-footer {
   display: flex;
   align-items: stretch;
-  gap: 2px;
-  padding: 0 8px;
-  height: 30px;
-  background: var(--soft);
+  height: 36px;
+  background: var(--bg);
   border-top: 1px solid var(--line);
+  flex-shrink: 0;
+  min-width: 0;
+}
+
+#docEditor .de-excel-footer[hidden] {
+  display: none !important;
+}
+
+#docEditor .de-sheet-tabs {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: stretch;
+  gap: 1px;
+  padding: 0 4px;
+  background: var(--soft);
   overflow-x: auto;
   overflow-y: hidden;
-  flex-shrink: 0;
   scrollbar-width: none;
+  overscroll-behavior-x: contain;
 }
 
 #docEditor .de-sheet-tabs::-webkit-scrollbar {
   display: none;
 }
 
+#docEditor .de-sheet-tabs.has-right {
+  -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(to right, #000 calc(100% - 18px), transparent);
+}
+
+#docEditor .de-sheet-tabs.has-left {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 18px);
+  mask-image: linear-gradient(to right, transparent, #000 18px);
+}
+
+#docEditor .de-sheet-tabs.has-left.has-right {
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 18px, #000 calc(100% - 18px), transparent);
+  mask-image: linear-gradient(to right, transparent, #000 18px, #000 calc(100% - 18px), transparent);
+}
+
 #docEditor .de-sheet-tab {
   position: relative;
   display: inline-flex;
   align-items: center;
-  padding: 0 12px;
+  height: 100%;
+  padding: 0 11px;
   border: 0 !important;
   border-right: 1px solid var(--line-subtle) !important;
   border-radius: 0 !important;
@@ -318,7 +349,27 @@
 
 #docEditor .de-sheet-tab.is-active {
   background: var(--bg);
-  color: #217346;
+  color: light-dark(#1d6f42, #54c788);
   font-weight: 600;
-  box-shadow: inset 0 -2.5px 0 #217346;
+  box-shadow: inset 0 -2px 0 light-dark(#1d6f42, #54c788);
+}
+
+#docEditor .de-excel-range-slot {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 6px;
+  border-left: 1px solid var(--line-subtle);
+  background: var(--bg);
+  flex-shrink: 0;
+}
+
+#docEditor .de-excel-range-slot[hidden] {
+  display: none !important;
+}
+
+#docEditor .de-excel-footer .de-ai-head {
+  padding: 0 8px;
+  border-left: 1px solid var(--line-subtle);
+  background: var(--bg);
+  flex-shrink: 0;
 }

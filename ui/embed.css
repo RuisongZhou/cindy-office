@@ -96,7 +96,7 @@ body.inline:not(.is-fullscreen){
 /* inline card grows with content and shows only the horizontal slide strip */
 html:has(body.inline),body.inline{height:auto}
 body.inline{display:block;overflow:visible}
-body.inline .bar.top,body.inline .meta,body.inline .saveto,body.inline.deck .bar:not(.top),body.inline #slideInd,body.inline #engineBadge,body.inline .bar-tools,body.inline #deckAsk,body.inline #zoomOut,body.inline #zoomIn,body.inline #zoomFit{display:none}
+body.inline .bar.top,body.inline .meta,body.inline .subbar,body.inline .saveto,body.inline.deck .bar:not(.top),body.inline #slideInd,body.inline #engineBadge,body.inline .bar-tools,body.inline #deckAsk,body.inline #zoomOut,body.inline #zoomIn,body.inline #zoomFit{display:none}
 body.inline #viewer{max-height:none;min-height:112px;overflow:visible;border-top:0;border-bottom:0}
 body.inline #stage{padding:10px}
 body.inline #editor,body.inline.deck #editor,body.inline.deck #slides{display:none}
@@ -230,6 +230,28 @@ html:has(body.is-fullscreen.can-expand){height:100%!important}
 .dialog.wide:has(.shape-conflict){max-height:95vh;overflow:auto}
 body.is-fullscreen.can-expand #slides .slide:last-child{min-height:60vh}
 
-.office-collaboration:not([hidden]) {display:flex; align-items:center; gap:6px; flex-wrap:wrap; font-size:12px; color:var(--muted); padding:5px 10px; max-height:9em; overflow:auto; overflow-wrap:anywhere}
-.office-collaboration button,.office-collaboration select {font:inherit; max-width:100%; padding:3px 7px; border:1px solid var(--line); border-radius:6px; color:var(--fg); background:var(--bg); cursor:pointer}
-body.browsing .office-collaboration, body.inline .office-collaboration {display:none!important}
+.office-collaboration:not([hidden]) {
+  display:inline-flex; align-items:center; gap:4px; flex-wrap:wrap; flex-shrink:0;
+  margin-left:auto; font-size:11px; color:var(--muted); padding:0;
+  max-height:7em; overflow:auto; overflow-wrap:anywhere;
+}
+.office-collaboration.has-draft:not([hidden]) {
+  flex:1 0 100%; margin-left:0; padding:3px 6px; border-radius:6px;
+  background:var(--warn-bg); border:1px solid var(--warn-line); color:var(--fg);
+}
+.office-collaboration .oc-tag {
+  display:inline-flex; align-items:center; gap:4px; color:var(--muted); font-weight:500;
+}
+.office-collaboration .oc-dot {
+  width:6px; height:6px; border-radius:50%; background:var(--ok-color); flex-shrink:0;
+}
+.office-collaboration button,.office-collaboration select {
+  font:inherit; font-size:11px; height:20px; max-width:100%; padding:0 7px;
+  border:1px solid var(--line); border-radius:999px;
+  color:var(--fg); background:var(--bg); cursor:pointer;
+}
+.office-collaboration button:hover:enabled,.office-collaboration select:hover:enabled {
+  background:var(--hover);
+}
+.office-collaboration select { border-radius:6px; padding:0 6px; }
+body.browsing .subbar, body.inline .subbar, body.browsing .office-collaboration, body.inline .office-collaboration {display:none!important}

@@ -22,9 +22,11 @@
   function renderPanel(info) {
     const docId = info.docId;
     bar.hidden = false;
+    bar.classList.remove('has-draft');
     if (info.saveTo.remote) {
       const draft = info.saveTo.draft;
       if (draft) {
+        bar.classList.add('has-draft');
         const recover = async op => {
           if (current !== docId || shownDraft !== draft.opId) return;
           if (P.hooks.leave && !await P.hooks.leave()) return;
@@ -35,8 +37,14 @@
         if (draft.retry) bar.append(button(zh() ? '按原版本重试' : 'Retry original save', () => recover('retry-draft')));
         bar.append(button(zh() ? '清除本机草稿' : 'Delete local draft', () => recover('discard-draft')));
       }
-      bar.append(zh() ? '伙伴文档 · 自动保存' : 'Partner document · AutoSave',
-        button(zh() ? '从列表移除' : 'Hide', () => leave('hide')),
+      const tag = document.createElement('span');
+      tag.className = 'oc-tag';
+      const dot = document.createElement('span');
+      dot.className = 'oc-dot';
+      dot.setAttribute('aria-hidden', 'true');
+      tag.append(dot, zh() ? '伙伴自动保存' : 'Partner AutoSave');
+      bar.append(tag,
+        button(zh() ? '隐藏' : 'Hide', () => leave('hide')),
         button(zh() ? '停止协作' : 'Stop sharing', () => leave('stop')));
       async function leave(op) {
         if (P.hooks.leave && !await P.hooks.leave()) return;
@@ -45,7 +53,7 @@
       }
       return;
     }
-    bar.append(button(zh() ? '交给伙伴修改' : 'Choose a partner computer', async () => {
+    const partnerBtn = button(zh() ? '交给伙伴修改' : 'Partner edit', async () => {
       const { devices } = await P.ask('peers');
       if (current !== docId) return;
       if (!devices.length) throw new Error(zh() ? '没有可用的同账号电脑。' : 'No available computers on this account.');
@@ -54,10 +62,12 @@
       picker.setAttribute('aria-label', zh() ? '改稿电脑' : 'Review computer');
       picker.add(new Option(zh() ? '本机任务' : 'Local task', ''));
       for (const d of devices) picker.add(new Option(d.deviceName + ' · ' + d.deviceId.slice(-6), d.deviceId));
-      picker.onchange = () => P.setStatus(picker.value ? (zh() ? '选中内容，点击「请 AI 修改」并输入要求。' : 'Select content and ask the AI for a change.') : '');
+      picker.onchange = () => P.setStatus(picker.value ? (zh() ? '选中内容，点击「AI 修改」并输入要求。' : 'Select content and click Ask AI.') : '');
       bar.append(picker);
       picker.focus();
-    }));
+    });
+    partnerBtn.title = zh() ? '选择另一台同账号电脑协作修改此文件' : 'Choose a partner computer on this account to review edits';
+    bar.append(partnerBtn);
   }
   async function poll() {
     clearTimeout(timer);
@@ -83,7 +93,7 @@
       if (info?.docId === current && shownDraft === info?.saveTo?.draft?.opId) return;
       shownDraft = info?.saveTo?.draft?.opId;
       clearTimeout(timer); current = info?.docId; picker = null;
-      bar.hidden = true; bar.replaceChildren();
+      bar.hidden = true; bar.classList.remove('has-draft'); bar.replaceChildren();
       if (!current || P.embed.task) return;
       if (P.embed.panel) renderPanel(info);
       else poll();

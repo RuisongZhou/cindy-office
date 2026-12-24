@@ -459,9 +459,14 @@ function syncExcelFormatBar() {
 function renderExcelBar() {
   if (!isExcel()) {
     excelBarEl.hidden = true;
+    excelFmtBarEl.hidden = true;
+    excelRangeSlotEl.hidden = true;
+    excelFooterEl.hidden = true;
     return;
   }
   excelBarEl.hidden = false;
+  excelFmtBarEl.hidden = !isWritable();
+  excelFooterEl.hidden = false;
 
   const langKey = P.lang;
   if (excelBarEl.dataset.lang !== langKey || !formulaInputEl) {
@@ -597,7 +602,7 @@ function renderExcelBar() {
       center: mkExcelBtn('', iconEl('alignCenter'), 'align', 'center', T.fmtAlignCenter),
       right: mkExcelBtn('', iconEl('alignRight'), 'align', 'right', T.fmtAlignRight),
     };
-    excelFmtBarEl = h('div', { class: 'de-excel-fmt' },
+    excelFmtBarEl.replaceChildren(
       excelFontSelectEl,
       excelSizeSelectEl,
       excelGrowBtn,
@@ -613,13 +618,13 @@ function renderExcelBar() {
     );
 
     excelBarEl.replaceChildren(
-      excelFmtBarEl,
       h('div', { class: 'de-formula-row' }, cellAddrEl, fxTagEl, formulaInputEl, lockTagEl),
-      rangeBarEl,
     );
+    excelRangeSlotEl.replaceChildren(rangeBarEl);
   }
 
   syncExcelFormulaBar();
+  syncOverflowFades();
 }
 
 function syncExcelFormulaBar() {
@@ -633,11 +638,14 @@ function syncExcelFormulaBar() {
     || (used && (used.cols > end.col || used.rows > end.row)),
   );
   if (rangeBarEl) {
+    excelRangeSlotEl.hidden = !overflows;
     rangeBarEl.hidden = !overflows;
     if (overflows && rangeMetaEl) {
-      rangeMetaEl.textContent = used
+      const full = used
         ? T.sheetExtent(curRange, Math.max(used.cols, end.col), Math.max(used.rows, end.row))
         : curRange;
+      rangeMetaEl.textContent = curRange;
+      rangeMetaEl.title = full;
     }
   }
   navButtons.left.disabled = loadingUnit || start.col <= 1;
@@ -662,8 +670,15 @@ function syncExcelFormulaBar() {
 
 function renderExcelSheetTabs() {
   const units = (docState && docState.units) || [];
-  if (!isExcel() || !units.length) {
+  if (!isExcel()) {
+    excelFooterEl.hidden = true;
     sheetTabsEl.hidden = true;
+    return;
+  }
+  excelFooterEl.hidden = false;
+  if (!units.length) {
+    sheetTabsEl.hidden = true;
+    sheetTabsEl.replaceChildren();
     return;
   }
   sheetTabsEl.hidden = false;
@@ -676,6 +691,7 @@ function renderExcelSheetTabs() {
       onclick: () => navigateUnit(u.id, sheetRanges.get(u.id), { remember: true }),
     })),
   );
+  syncOverflowFades();
 }
 
 // ------------------------------------------------------------------ Excel Spreadsheet Grid

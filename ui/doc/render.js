@@ -71,9 +71,13 @@ function renderAll(opts) {
   if (!active) return;
   const options = opts || {};
   syncLang();
-  root.classList.toggle('de-word', isWord());
-  root.classList.toggle('de-excel', isExcel());
+  const word = isWord();
+  const excel = isExcel();
+  root.classList.toggle('de-word', word);
+  root.classList.toggle('de-excel', excel);
   root.classList.toggle('de-readonly', !isWritable());
+  document.body.classList.toggle('doc-word', word);
+  document.body.classList.toggle('doc-excel', excel);
   P.renderChrome();
   renderToolbar();
   renderWordFormatBar();
@@ -88,23 +92,34 @@ function renderAll(opts) {
 
 function renderToolbar() {
   if (!active) return;
-  const u = unitById(currentUnitId);
-  // Word names its paper and page count.
-  const label = isWord() ? paperLabel() : (currentUnit && currentUnit.label) || (u && u.label) || '';
+  const word = isWord();
   const dirtyCount = dirtyItemCount();
+  const writable = isWritable();
 
-  const info = h('div', { class: 'de-toolbar-info' },
-    h('span', {
-      class: 'de-unit-title',
-      text: label,
-      title: docState && docState.editing ? `${label} · ${T.editedCopyTip(docState.editing)}` : label,
-    }),
-  );
+  if (docBarMetaEl) {
+    if (word) {
+      const label = paperLabel();
+      docBarMetaEl.hidden = false;
+      docBarMetaEl.replaceChildren(h('span', {
+        class: 'de-unit-title',
+        text: label,
+        title: docState && docState.editing ? `${label} · ${T.editedCopyTip(docState.editing)}` : label,
+      }));
+    } else {
+      docBarMetaEl.hidden = true;
+      docBarMetaEl.replaceChildren();
+    }
+  }
 
-  const actions = h('div', { class: 'de-toolbar-actions' });
+  toolbarEl.hidden = !writable && dirtyCount === 0;
+  toolbarEl.classList.toggle('has-drafts', dirtyCount > 0);
+  const actions = [];
   if (dirtyCount > 0) {
-    actions.append(
-      h('span', { class: 'de-dirty-pill', text: T.unsaved(dirtyCount) }),
+    actions.push(
+      h('span', { class: 'de-dirty-pill', title: T.unsaved(dirtyCount) },
+        h('span', { class: 'de-dirty-num', text: String(dirtyCount) }),
+        h('span', { class: 'de-dirty-txt', text: T.unsaved(dirtyCount) }),
+      ),
       h('button', {
         type: 'button',
         class: 'de-btn de-ghost',
@@ -114,16 +129,17 @@ function renderToolbar() {
       }),
     );
   }
-  if (isWritable()) {
-    actions.append(h('button', {
+  if (writable) {
+    actions.push(h('button', {
       type: 'button',
-      class: 'de-btn de-primary',
+      class: `de-btn de-primary${dirtyCount > 0 ? ' has-drafts' : ''}`,
       disabled: saving || loadingUnit || dirtyCount === 0,
       title: `${T.save} (${SAVE_SHORTCUT})`,
       onclick: () => saveEdits({ announceNoop: true }),
     }, iconEl('save'), saving ? T.saving : T.save));
   }
-  toolbarEl.replaceChildren(info, actions);
+  toolbarActionsEl.replaceChildren(...actions);
+  syncOverflowFades();
 }
 
 function paperLabel() {
